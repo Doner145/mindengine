@@ -19,7 +19,8 @@ ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"
 ## Firmas
 
 - **Formato:** JPG o PNG, con fondo claro o transparente. El fondo se quita y la firma se recorta
-  sola; no hace falta prepararlas.
+  sola; no hace falta prepararlas. Las firmas tenues, de trazo muy fino o en capturas pequeñas se
+  refuerzan automáticamente para que se lean al tamaño del cajetín.
 - **Nombre del archivo:** debe contener nombre y apellido, por ejemplo `Christopher Coica.jpg` o
   `Firma de Juan Alvarado.png`. Se reconoce por inicial + apellido, que es como aparece en el
   cajetín: `C. COICA`, `J. ALVARADO`.
@@ -31,7 +32,7 @@ ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"
   A. CALLUPE = Armando.jpg
   P. MINAYA = Firma Pilar.png
   # iniciales de la tabla de revisiones = persona
-  JQ = J. QUISPE
+  JQ = J. QUIJANO
   ```
 
 ## Dónde firma

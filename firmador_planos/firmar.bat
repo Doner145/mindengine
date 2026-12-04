@@ -131,7 +131,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pdfplumber
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
 from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
@@ -156,6 +156,10 @@ LARGO_MINIMO_LINEA = 20.0      # trazos más cortos no son líneas de la grilla
 EXTENSIONES_IMAGEN = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".gif"}
 PALABRAS_IGNORADAS = {"FIRMA", "FIRMAS", "DE", "DEL", "LA", "ING", "ARQ", "PNG", "JPG", "JPEG"}
 ANCHO_MAXIMO_FIRMA_PX = 800
+TONO_MAXIMO_TINTA = 85         # tinta más clara que esto (0-255) se oscurece, sin cambiar el color
+TRAZO_MINIMO = 1 / 55          # grosor mínimo del trazo respecto del alto de la firma
+ALTO_MINIMO_FIRMA_PX = 300     # imágenes más chicas (capturas) se amplían antes de limpiarlas
+OPACIDAD_TIPICA_TRAZO = 220    # opacidad que debe alcanzar la mitad del trazo (0-255)
 ARCHIVO_EQUIVALENCIAS = "equivalencias.txt"
 
 
@@ -196,41 +200,95 @@ def iniciales_de(nombre: str) -> str:
 # -----------------------------------------------------------------------------
 #  Firmas
 # -----------------------------------------------------------------------------
+def _percentil(hist: list[int], fraccion: float, desde_claro: bool) -> int:
+    """Tono en el que se acumula `fraccion` de los píxeles del histograma."""
+    total, acumulado = sum(hist), 0
+    tonos = range(255, -1, -1) if desde_claro else range(256)
+    for tono in tonos:
+        acumulado += hist[tono]
+        if acumulado >= total * fraccion:
+            return tono
+    return 255 if desde_claro else 0
+
+
+def _contar(mascara: Image.Image) -> int:
+    return mascara.histogram()[255]
+
+
+def _engrosar_si_fino(alfa: Image.Image, alto_firma: int) -> Image.Image:
+    """Engrosa el trazo si es muy fino para el tamaño al que se imprime la firma.
+
+    El grosor se estima comparando el trazo con su versión erosionada: en una
+    línea de grosor g, la erosión deja aproximadamente (g - 2) / g del área.
+    """
+    trazo = alfa.point(lambda v: 255 if v >= 100 else 0)
+    area = _contar(trazo)
+    if not area:
+        return alfa
+    queda = _contar(trazo.filter(ImageFilter.MinFilter(3))) / area
+    grosor = 2 / max(1 - queda, 0.05)
+    deseado = alto_firma * TRAZO_MINIMO
+    if grosor >= deseado:
+        return alfa
+    lado = 2 * max(1, round((deseado - grosor) / 2)) + 1      # 3, 5, 7...
+    return alfa.filter(ImageFilter.MaxFilter(min(lado, 9)))
+
+
 def limpiar_firma(ruta: Path) -> Image.Image:
-    """Abre una firma y devuelve RGBA con fondo transparente, recortada al trazo."""
+    """Abre una firma y devuelve RGBA con fondo transparente, recortada al trazo.
+
+    En imágenes sin transparencia (escaneos, fotos, capturas) el trazo se pinta
+    con el color real de la tinta y la transparencia sale de qué tan oscuro es
+    cada píxel respecto del papel. Así los bordes suaves no aclaran la firma y
+    las firmas tenues quedan con el trazo más fuerte opaco.
+    """
     with Image.open(ruta) as original:
         img = ImageOps.exif_transpose(original).convert("RGBA")
-    alfa = img.getchannel("A")
-    if alfa.getextrema()[0] > 250:
-        # Sin transparencia: el papel se estima con el tono claro dominante.
-        gris = img.convert("L")
-        hist = gris.histogram()
-        total, acumulado, papel = sum(hist), 0, 255
-        for tono in range(255, -1, -1):          # percentil 70 desde el lado claro
-            acumulado += hist[tono]
-            if acumulado >= total * 0.3:
-                papel = tono
-                break
-        umbral = max(min(papel - 30, 235), 110)
-        rango = max(umbral - 40, 1)
-        alfa = gris.point(lambda v: 0 if v >= umbral else min(255, int((umbral - v) * 255 / rango)))
+    if img.width > 2 * ANCHO_MAXIMO_FIRMA_PX:      # acelera fotos muy grandes
+        img = img.resize((2 * ANCHO_MAXIMO_FIRMA_PX,
+                          round(img.height * 2 * ANCHO_MAXIMO_FIRMA_PX / img.width)), Image.LANCZOS)
+    elif img.height < ALTO_MINIMO_FIRMA_PX:         # capturas chicas: trazo más suave al engrosar
+        escala = ALTO_MINIMO_FIRMA_PX / img.height
+        img = img.resize((round(img.width * escala), ALTO_MINIMO_FIRMA_PX), Image.BICUBIC)
+
+    if img.getchannel("A").getextrema()[0] > 250:
+        rgb = img.convert("RGB")
+        gris = rgb.convert("L")
+        papel = _percentil(gris.histogram(), 0.30, desde_claro=True)   # tono claro dominante
+        umbral = max(min(papel - 25, 235), 100)                         # más claro que esto: papel
+        trazo = gris.point(lambda v: 255 if v < umbral else 0)
+        if trazo.getbbox() is None:
+            raise ValueError("no se detectó trazo")
+        # Tinta: promedio del 10 % más oscuro del trazo.
+        hist_trazo = gris.histogram(mask=trazo)
+        corte = _percentil(hist_trazo, 0.10, desde_claro=False)
+        oscuros = gris.point(lambda v: 255 if v <= corte else 0)
+        tinta = ImageStat.Stat(rgb, mask=oscuros).mean
+        tono_tinta = ImageStat.Stat(gris, mask=oscuros).mean[0]
+        rango = max(umbral - tono_tinta, 1)
+        alfa = gris.point(lambda v: 0 if v >= umbral else min(255, round((umbral - v) * 255 / rango)))
+        # Trazo fino o tenue: si la mitad del trazo queda semitransparente, se refuerza.
+        hist_alfa = alfa.histogram()
+        hist_alfa[:25] = [0] * 25
+        if sum(hist_alfa):
+            mediana = _percentil(hist_alfa, 0.5, desde_claro=False)
+            if mediana < OPACIDAD_TIPICA_TRAZO:
+                k = OPACIDAD_TIPICA_TRAZO / max(mediana, 1)
+                alfa = alfa.point(lambda v: v if v < 25 else min(255, round(v * k)))
+        # Tinta muy clara (lápiz, captura de pantalla): se oscurece conservando el color.
+        factor = min(1.0, TONO_MAXIMO_TINTA / max(tono_tinta, 1))
+        tinta = tuple(round(c * factor) for c in tinta)
+        img = Image.new("RGBA", img.size, tinta + (255,))
+    else:
+        alfa = img.getchannel("A")             # ya trae transparencia: se respeta
+
     alfa = alfa.point(lambda v: 0 if v < 25 else v)   # quita motas tenues
-    # Firmas tenues: se refuerza la opacidad para que el trazo más fuerte quede opaco.
-    hist = alfa.histogram()
-    trazo = sum(hist[25:])
-    if trazo:
-        acumulado, fuerte = 0, 255
-        for nivel in range(255, 24, -1):                  # percentil 95 del trazo
-            acumulado += hist[nivel]
-            if acumulado >= trazo * 0.05:
-                fuerte = nivel
-                break
-        if fuerte < 230:
-            alfa = alfa.point(lambda v: min(255, round(v * 255 / fuerte)))
-    img.putalpha(alfa)
     caja = alfa.getbbox()
     if caja is None:
         raise ValueError("no se detectó trazo")
+    alfa = _engrosar_si_fino(alfa, alto_firma=caja[3] - caja[1])
+    img.putalpha(alfa)
+    caja = alfa.getbbox()
     m = 4
     img = img.crop((max(caja[0] - m, 0), max(caja[1] - m, 0),
                     min(caja[2] + m, img.width), min(caja[3] + m, img.height)))
