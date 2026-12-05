@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ComparaTaxi</string>
+    <string name="accessibility_label">ComparaTaxi – lector de precios</string>
+    <string name="accessibility_description">Lee el precio que muestran Uber, Cabify, Yango e inDrive mientras haces una comparación desde ComparaTaxi, y pasa a la siguiente app automáticamente. Solo actúa sobre esas cuatro apps y no envía datos a ningún servidor.</string>
+</resources>
