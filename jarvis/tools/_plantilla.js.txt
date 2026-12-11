@@ -1,0 +1,21 @@
+// PLANTILLA PARA NUEVAS HABILIDADES
+// 1. Copia este archivo como tools/mi_habilidad.js (sin el .txt)
+// 2. Cambia el nombre, la descripción, los parámetros y la función run
+// 3. Reinicia el servidor (npm start). ¡Listo!
+//
+// ctx contiene:
+//   ctx.timezone   -> zona horaria del usuario
+//   ctx.emit(obj)  -> envía un evento a la interfaz web (ver abrir_web.js)
+import { z } from "zod";
+
+export default {
+  name: "chiste_de_programadores",
+  description: "Cuenta un chiste de programadores. Úsala cuando el usuario pida un chiste friki.",
+  input: z.object({
+    tema: z.string().optional().describe("Tema opcional del chiste"),
+  }),
+  async run({ tema }, ctx) {
+    // Aquí puedes llamar a cualquier API, leer archivos, controlar domótica...
+    return "¿Por qué los programadores confunden Halloween con Navidad? Porque OCT 31 = DEC 25.";
+  },
+};
