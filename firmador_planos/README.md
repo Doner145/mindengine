@@ -37,8 +37,10 @@ ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"
 
 ## Dónde firma
 
-1. **Cajetín de responsables** (DIBUJADO, REVISADO, DISEÑADO, DIS. APRO, PROY. APRO): a la izquierda
-   del nombre, en el hueco entre el cargo y el nombre.
+1. **Cajetín de responsables** (DIBUJADO, REVISADO, DISEÑADO, DIS. APRO, PROY. APRO): a la derecha
+   del nombre, entre el final del nombre y la columna de la fecha, apoyada en la línea base del
+   texto (como una firma a mano). Con nombres largos la firma roza el final del nombre. Para volver a firmar a la izquierda, cambie `LADO_FIRMA_CAJETIN` a
+   `"izquierda"` al inicio de la sección Python de `firmar.bat`.
 2. **Tabla de revisiones**: en la revisión más reciente, en las columnas POR, REV, ING y APRO:
    - si encima de esa revisión hay una fila vacía (`.`), la firma va dentro de esa fila;
    - si la revisión ocupa la primera fila, la firma va encima del borde de la tabla.

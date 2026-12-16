@@ -143,9 +143,11 @@ CARGOS = ("DIBUJADO", "REVISADO", "DISEÑADO", "DIS. APRO", "PROY. APRO")
 COLUMNAS_REVISION = ("POR", "REV", "ING", "APRO")
 CELDA_VACIA = {"", ".", "-"}
 
+LADO_FIRMA_CAJETIN = "derecha" # "derecha": entre el nombre y la fecha; "izquierda": entre el cargo y el nombre
 ALTO_FIRMA_CAJETIN = 11.0      # alto máximo junto al nombre
 FRACCION_FILA_CAJETIN = 0.42   # ... o esta fracción del alto de la fila (lo menor)
-MARGEN_CAJETIN = 1.5           # separación mínima con el cargo y con el nombre
+MARGEN_CAJETIN = 1.5           # separación mínima con el texto vecino
+ANCHO_MINIMO_CAJETIN = 22.0    # si el hueco es más angosto, la firma pisa el final del nombre
 ALTO_FIRMA_REVISION = 10.0     # alto máximo en la tabla de revisiones
 FRACCION_FILA_REVISION = 0.8   # ... dentro de una fila vacía
 FRACCION_COLUMNA_REVISION = 0.85
@@ -472,7 +474,7 @@ class Pagina:
 #  Detección de casillas
 # -----------------------------------------------------------------------------
 def casillas_cajetin(pag: Pagina) -> list[Casilla]:
-    """Cajetín de responsables: firma a la izquierda del nombre."""
+    """Cajetín de responsables: firma junto al nombre (lado según LADO_FIRMA_CAJETIN)."""
     casillas = []
     for cargo in CARGOS:
         for etiqueta in pag.buscar(cargo):
@@ -482,10 +484,34 @@ def casillas_cajetin(pag: Pagina) -> list[Casilla]:
                 continue
             nombre = min(derecha, key=lambda p: p.caja.x0)
             arriba, abajo = pag.limites_fila(nombre.caja.x0, nombre.caja.cy, alto_defecto=28.35)
-            hueco = Caja(etiqueta.caja.x1 + MARGEN_CAJETIN, arriba, nombre.caja.x0 - MARGEN_CAJETIN, abajo)
             alto = min(ALTO_FIRMA_CAJETIN, FRACCION_FILA_CAJETIN * (abajo - arriba))
+            if LADO_FIRMA_CAJETIN == "izquierda":
+                x0 = etiqueta.caja.x1 + MARGEN_CAJETIN
+                x1 = nombre.caja.x0 - MARGEN_CAJETIN
+            else:
+                x0, x1 = _hueco_derecha_del_nombre(pag, nombre)
+                # centrada en la línea base del nombre, como una firma a mano
+                medio = min(nombre.caja.bottom - arriba, abajo - nombre.caja.bottom)
+                arriba, abajo = nombre.caja.bottom - medio, nombre.caja.bottom + medio
+            hueco = Caja(x0, arriba, x1, abajo)
             casillas.append(Casilla(pag.numero, "cajetín", cargo, nombre.texto, hueco, alto))
     return casillas
+
+
+def _hueco_derecha_del_nombre(pag: Pagina, nombre: Palabra) -> tuple[float, float]:
+    """Espacio entre el final del nombre y la fecha.
+
+    Llega hasta la línea de la columna y puede cruzarla un poco si antes de la
+    fecha queda espacio libre. Con nombres largos, la firma pisa el final del nombre.
+    """
+    celda = pag.columna(nombre.caja.cx, nombre.caja.cy)
+    siguientes = [p for p in pag.en_linea(nombre.caja.cy) if p.caja.x0 > nombre.caja.x1 + 0.5]
+    tope = min((p.caja.x0 for p in siguientes), default=nombre.caja.x1 + 40) - MARGEN_CAJETIN
+    x1 = min(celda.x1 + 2, tope) if celda else tope
+    x0 = nombre.caja.x1 + MARGEN_CAJETIN
+    if x1 - x0 < ANCHO_MINIMO_CAJETIN:
+        x0 = x1 - ANCHO_MINIMO_CAJETIN
+    return x0, x1
 
 
 def casillas_revision(pag: Pagina, por_iniciales: dict[str, str]) -> tuple[list[Casilla], list[str]]:
