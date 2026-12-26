@@ -135,7 +135,53 @@ function ordenar(txt, listo) {
   const Ls = txt.split('\n').map(x => x.trim()).filter(Boolean);
   if (!Ls.length) return;
   if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
+  const T1 = Ls.length === 1 && ordenTipo(Ls[0]);
+  if (T1) { cambiarTipo(T1.k, T1); return listo?.(); }
   agendar(Ls.map(l => { const n = leer(l, view === 'hoy' && cur > today() ? cur : today()); return { t: n.t, k: n.k, s: n.s, dur: n.s === null ? n.d || (lugar(n.t)?.[1] ? 60 : 30) : n.e - n.s, wd: n.wd, f: n.f, a: area(n.t, 'familia') }; }), listo);
+}
+// "Hoy no voy al gym", "el jueves voy a oficina": cambian el tipo de día, no agregan un bloque.
+function ordenTipo(txt) {
+  const z = sig(txt).replace(/^surgio (algo)?[\s:,]*/, ''), no = /\bno\b/.test(z), r = leer(txt), o = {};
+  if (r.s !== null || r.wd || !tipoDia(r.k) || !deOutlook(r.k)) return null;
+  if (/\b(voy|ire|ir|toca|tengo que ir|trabajo|trabajare)\b.*\boficina\b/.test(z)) o.ofi = !no;
+  else if (/\b(trabajo|trabajare|trabajar)\b.*\b(virtual|casa|remoto)\b/.test(z)) o.ofi = no;
+  if (/\b(no|voy a|ire a|ire al|voy al|toca)\b.*\b(entren\w*|gym|gimnasio)\b|^descanso\b|\bdescansar? del? (gym|entren)/.test(z)) o.ent = !no && !/^descanso|descansar/.test(z);
+  return 'ofi' in o || 'ent' in o ? { k: r.k, ...o } : null;
+}
+function cambiarTipo(k, q = {}) {
+  const t = tipoDia(k); if (!t) return;
+  if (!deOutlook(k)) return avisar('Primero conecta tu Outlook en la vista Yo.');
+  let ofi = q.ofi ?? t.ofi, ent = q.ent ?? t.ent, c = null;
+  const listo = ['listo', 'leyendo', 'error'].includes(out?.fase), ya = k < today() || k === today() && nowM() >= t.ini;
+  const h = (x, s, e) => `<p><b>${E(x)}</b> <span class="mut">${T(s)} a ${T(e)}</span></p>`, G = (n, L) => L.length ? `<div class="pr"><small>${n}</small>${L.join('')}</div>` : '';
+  dlg(F(k, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()), `<div class="tipos"><div class="seg" role="group" aria-label="Dónde trabajas"><button type="button" data-o="0">${icT('casa')}En casa</button><button type="button" data-o="1">${icT('ruta')}Oficina</button></div><div class="seg" role="group" aria-label="Entrenamiento"><button type="button" data-n="1">${icT('salud')}Entreno</button><button type="button" data-n="0"><svg class="i ic"><use href="#i-luna"/></svg>Descanso</button></div></div><div id="tC"></div>`, [['Cancelar'], ['Cambiar en Outlook', () => {
+    if (!c || c.falta || !(c.Q.length + c.V.length + c.A.length) || !listo || ya) return false;
+    aplicarTipo(k, c, nomTipo({ ofi, ent }));
+  }, 1]]);
+  const ver = () => {
+    const igual = ofi === t.ofi && ent === t.ent; c = igual ? null : cambioTipo(k, ofi, ent);
+    $('dc').querySelectorAll('[data-o]').forEach(b => b.setAttribute('aria-pressed', !!+b.dataset.o === ofi)); $('dc').querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', !!+b.dataset.n === ent));
+    const l = lunes(k), N = [...Array(7)].map((_, i) => add(l, i)).filter(d => d === k ? ent : vaEnt(d)).length, tr = ent ? tramo(k, d => d === k || vaEnt(d)) : 0, meta = cfg().entMeta || 4;
+    const dato = `<p class="${N < meta || tr > 3 ? 'ojo' : 'mut'}">Quedas con ${N} ${N === 1 ? 'entreno' : 'entrenos'} esa semana${N < meta ? ', menos que tu meta de ' + meta + '. Después te propongo otro día' : ''}.${tr > 2 ? ` Serían ${tr} días seguidos.` : ''}</p>` + (ofi && !t.ofi && wd(k) === 5 ? '<p class="ojo">Tus viernes son virtuales. Úsalo solo si es una excepción.</p>' : '');
+    $('tC').innerHTML = igual ? `<p class="mut">Hoy está así: ${E(nomTipo(t).toLowerCase())}. Elige qué cambia.</p>`.replace('Hoy está', 'Está') : ya ? '<p class="ojo">Ese día ya empezó: no se puede cambiar.</p>' : !c || c.falta ? '<p class="ojo">Aún no tengo un día así para copiar sus horas. Arma uno en tu Outlook y lo usaré de modelo.</p>'
+      : dato + G('Se quita', c.Q.map(x => h(x.t, x.s, x.e))) + G('Cambia de hora', c.V.map(v => h(v.x.t, v.s, v.e))) + G('Se agrega', c.A.map(x => h(x.t, x.s, x.e)))
+        + (c.choca.length ? `<p class="ojo">Se cruza con ${E(c.choca.join(' y '))}. Eso no se toca.</p>` : '') + (c.m ? `<p class="mut">Horas copiadas de tu ${E(F(c.m.k, { weekday: 'long', day: 'numeric', month: 'long' }))}.</p>` : '') + (listo ? '' : '<p class="ojo">Conecta tu Outlook en la vista Yo para poder guardarlo.</p>');
+    $('df').querySelector('.go').disabled = igual || ya || !listo || !c || !!c.falta;
+  };
+  $('dc').onclick = e => { const b = e.target.closest('[data-o],[data-n]'); if (!b) return; if (b.dataset.o) ofi = !!+b.dataset.o; else ent = !!+b.dataset.n; ver(); };
+  ver();
+}
+// Primero agrega y mueve, y al final quita: si algo falla a mitad, no se pierde ningún bloque.
+async function aplicarTipo(k, c, nom1) {
+  const pasos = [...c.A.map(x => ({ hace: async h => { h.id = (await out.crear({ ...x, k }))?.id; }, vuelve: h => h.id ? out.quitar(h.id) : null })),
+    ...c.V.map(v => ({ hace: () => out.cambiar(v.x.o, { k, s: v.s, e: v.e }), vuelve: () => out.cambiar(v.x.o, { k, s: v.x.s, e: v.x.e }) })),
+    ...c.Q.map(x => ({ hace: () => out.quitar(x.o), vuelve: () => out.crear({ ...x, k }) }))], H1 = [];
+  const relee = () => out.semana(lunes(k)).catch(() => {});
+  const deshacer = async () => { try { while (H1.length) { avisar('Volviendo atrás en Outlook…', null, 0); const p = H1.at(-1); await p.vuelve(p); H1.pop(); } await relee(); avisar('Outlook volvió como estaba.'); } catch (e) { await relee(); avisar('No pude deshacer todo: faltan ' + H1.length + ' cambios. ' + out.causa(e), deshacer, 15000); } };
+  try {
+    for (const p of pasos) { avisar('Cambiando en Outlook: ' + (H1.length + 1) + ' de ' + pasos.length + '…', null, 0); await p.hace(p); H1.push(p); }
+    await relee(); avisar(F(k, { weekday: 'long', day: 'numeric' }).replace(/^./, c => c.toUpperCase()) + ': ' + nom1.toLowerCase() + '.', deshacer, 15000);
+  } catch (e) { await relee(); avisar((H1.length ? 'Quedó a medias: ' + H1.length + ' de ' + pasos.length + ' cambios. ' : 'No se cambió nada. ') + out.causa(e), H1.length ? deshacer : null, 20000); }
 }
 // Pregunta día y hora de cada cosa. Lo que choca con algo fijo o no tiene hora se queda en pendientes: nunca se pone encima.
 function agendar(R, listo) {
@@ -286,7 +332,8 @@ const real1 = (b, c, s, d) => { b.est = { ...b.est, [c]: 1 }; b.real = { ...b.re
 const otraHora = (k, c, s, d) => { dia(b => real1(b, c, s, d), k); avisar('Anotado: lo hiciste a las ' + T(s) + '.'); };
 const enMapa = f => { const m = structuredClone(S.mapas[mapa]); m.h ||= []; f(m); set('mapas/' + mapa, m); draw(); };
 const A = {
-  ver: d => { view = d.v; if (view !== 'mapas') mapa = null; cam = null; draw(); scrollTo(0, 0); if (view === 'semana') { alDia(); cascada(); } },
+  ver: d => { view = d.v; poda(); draw(); scrollTo(0, 0); if (view === 'semana') { alDia(); cascada(); } },
+  verDia: d => { const n = Math.sign(desvio(d.k) - desvio(cur)); cur = d.k; draw(); desliza([...$('wk').querySelectorAll('.col,.hd')], n); },
   dia: d => { cur = d.k; view = 'hoy'; draw(); scrollTo(0, 0); },
   paso: d => { const n = +d.n; if (d.u === 'mes') { const x = P(cur); x.setDate(1); x.setMonth(x.getMonth() + n); cur = K(x); } else cur = add(cur, d.u === 'sem' ? 7 * n : n); draw(); desliza(view === 'semana' ? [...$('wk').querySelectorAll('.col,.hd')] : view === 'hoy' ? [...$('cAgenda').querySelectorAll('.ev')] : [], n); },
   filtra: d => { filtro = filtro === d.c ? null : d.c; draw(); document.querySelectorAll('#wk .bk:not(.apaga)').forEach(b => { if (filtro) { mueve(b, late('1', '1.07', '1'), 420); icono(b); } }); },
@@ -315,6 +362,7 @@ const A = {
       [...g.libro ? [['Lo terminé', () => { chispas(innerWidth / 2, innerHeight / 2, '#1fe0ff'); guardar({ 'yo/main': { ...g, libros: [...g.libros || [], { t: g.libro, f: today() }], libro: '', libroPag: 0, libroYa: 0, libroDesde: null } }, g.libro + ': terminado.'); }]] : [['Cancelar']],
       ['Guardar', () => { const t = $('fT').value.trim(); if (!t) return false; conf(b => { if (t !== b.libro || !b.libroDesde) b.libroDesde = today(); b.libro = t; b.libroPag = num(+$('fP').value || 0, 0, 5000); b.libroYa = num(+$('fY').value || 0, 0, 5000); }); }, 1]]);
   },
+  tipo: d => cambiarTipo(d.k, d.n ? { ent: d.n === '1' } : {}),
   entrena: d => agendar([{ t: 'Entrenar', k: d.k, s: +d.s, dur: 60, f: true, a: 'salud', sug: true }]),
   animo: d => dia(b => b[d.c] = b[d.c] === +d.n ? 0 : +d.n),
   fMin: d => { if (foco) foco.fin += d.n * 6e4; else conf(b => b.foco = num((b.foco || 25) + +d.n, 5, 180)); fGuarda(); draw(); },
@@ -348,13 +396,21 @@ const A = {
   meta: d => conf(b => { const m = b.metas.find(x => x.id === d.id); m.d = !m.d; }),
   metaX: d => { const a = cfg(); conf(b => b.metas = b.metas.filter(x => x.id !== d.id)); avisar('Meta borrada.', () => { set('yo/main', a); draw(); }); },
   // Mapas
-  abrir: d => { mapa = d.id; cam = null; draw(); }, todos: () => { mapa = null; cam = null; draw(); }, ajustar: () => { cam = null; dMapa(); }, zoom: d => { cam.z = num(cam.z * d.n, .3, 2.5); camara(); },
-  centro: () => pedir('Centro del mapa', 'Nombre', cfg().centro || 'Mi 2027', x => conf(b => b.centro = x)),
-  bolaMas: d => { const f = x => { set('mapas/' + nid(), { t: x, n: Date.now(), h: [] }); cam = null; draw(); }; d.t ? f(d.t) : pedir('Nuevo mapa', 'Tema', '', f); },
+  abrir: d => { poda(); view = 'mapas'; brote = -1; abre = new Set(['r', d.id]); mapa = d.id; draw(); dMapa(d.id); scrollTo(0, 0); },
+  nodo: (d, b) => {
+    const [id, p = ''] = d.k.split('/'), r = d.k === 'r' ? null : rama(S.mapas[id], p);
+    mapa = r ? id : null; rs = r ? p : ''; clearTimeout(brote); brote = -1;
+    if (!r || r.h?.length) abre.has(d.k) ? abre.delete(d.k) : abre.add(d.k);
+    dMapa(d.k); mueve(b, late('1', '1.08', '.98', '1'), 380);
+  },
+  ajustar: () => { cam = null; dMapa(); }, zoom: d => { cam.z = num(cam.z * d.n, .3, 2.5); camara(true); },
+  bolaMas: () => pedir('Nuevo mapa', 'Tema', '', x => { const id = nid(); set('mapas/' + id, { t: x, n: Date.now(), h: [] }); abre.add('r'); mapa = id; rs = ''; draw(); dMapa(id); }),
   mapaEd: () => pedir('Cambiar nombre', 'Tema', S.mapas[mapa].t, x => enMapa(m => m.t = x)),
-  mapaX: () => { const p = 'mapas/' + mapa; mapa = null; cam = null; guardar({ [p]: null }, 'Mapa borrado.'); },
-  ramaMas: d => pedir('Agregar a ' + rama(S.mapas[mapa], d.p).t, 'Una rama por línea', '', x => { enMapa(m => { const r = rama(m, d.p); r.h = [...r.h || [], ...x.split('\n').map(t => t.trim()).filter(Boolean).map(t => ({ t, h: [] }))]; }); cam = null; dMapa(); }, true),
-  ramaEd: d => { const r = rama(S.mapas[mapa], d.p); dlg(r.t, `<label class="cp">Nombre<input id="fT" maxlength="120" value="${E(r.t)}"></label>`, [['Borrar', () => { const a = S.mapas[mapa], p = 'mapas/' + mapa, q = d.p.split('.'), i = +q.pop(); enMapa(m => rama(m, q.join('.')).h.splice(i, 1)); avisar('Rama borrada.', () => { set(p, a); draw(); }); }], ['Agregar rama', () => { setTimeout(() => A.ramaMas(d)); }], ['Guardar', () => { const x = $('fT').value.trim(); if (!x) return false; enMapa(m => rama(m, d.p).t = x); }, 1]]); },
+  mapaX: () => { const p = 'mapas/' + mapa; mapa = null; rs = ''; cam = null; guardar({ [p]: null }, 'Mapa borrado.'); },
+  ramaMas: d => pedir('Agregar a ' + rama(S.mapas[mapa], d.p).t, 'Una rama por línea', '', x => { enMapa(m => { const r = rama(m, d.p); delete r.d; r.h = [...r.h || [], ...x.split('\n').map(t => t.trim()).filter(Boolean).map(t => ({ t, h: [] }))]; }); const k = mapa + (d.p === '' ? '' : '/' + d.p); abre.add('r'); abre.add(k); dMapa(k); }, true),
+  ramaEd: () => pedir('Cambiar nombre', 'Rama', rama(S.mapas[mapa], rs).t, x => enMapa(m => rama(m, rs).t = x)),
+  ramaOk: () => { let si; enMapa(m => { const r = rama(m, rs); si = r.d = !r.d; }); const q = si && vivos.get(mapa + '/' + rs)?.b.getBoundingClientRect(); if (q) chispas(q.x + q.width / 2, q.y + q.height / 2); },
+  ramaX: () => { const a = S.mapas[mapa], id = mapa, q = rs.split('.'), i = +q.pop(); rs = ''; for (const k of [...abre]) if (k.startsWith(id + '/')) abre.delete(k); enMapa(m => rama(m, q.join('.')).h.splice(i, 1)); avisar('Rama borrada.', () => { set('mapas/' + id, a); draw(); }); },
   // Notas
   nota: d => { fNota(); nota = d.id; draw(); }, notaMas: () => { fNota(); nota = nid(); set('notas/' + nota, { t: '', x: '', n: Date.now() }); draw(); $('nT').focus(); },
   notaX: () => { const p = 'notas/' + nota; clearTimeout(tNota); tNota = 0; nota = null; guardar({ [p]: null }, 'Nota borrada.'); },
@@ -413,15 +469,26 @@ const arc = (s, e, r) => `M${xy(s, r)}A${r} ${r} 0 ${e - s > 720 ? 1 : 0} 1 ${xy
 const diasDe = r => Math.max(0, Math.round((P(today()) - P(r.desde)) / 864e5));
 const nada = t => `<p class="mut">${t}</p>`, pm = (a, v, n) => `<button class="red" data-a="${a}" data-n="${v}" aria-label="${n}">${v < 0 ? '−' : '+'}</button>`;
 const icT = a => `<svg class="i ic"><use href="#i-${TIPOS[a] ? a : 'otro'}"/></svg>`;
+// Fondo de la portada: un paisaje que cambia con la hora. Se dibuja aquí mismo, sin descargar nada.
+const CIELO = [[0, '#050d2c', '#12307c'], [300, '#0d1f5c', '#5b63c9'], [390, '#1b4fb8', '#e59ac0'], [540, '#1a5fd6', '#69b4ff'], [990, '#1c57c4', '#7cb6ff'], [1080, '#1b3f9c', '#f0a27f'], [1170, '#0a1b52', '#4a4fae'], [1290, '#050d2c', '#12307c']];
+function paisaje(m) {
+  const [, a, b] = CIELO.filter(c => c[0] <= m).at(-1), sol = m >= 330 && m < 1110, estr = sol ? 0 : .8;
+  return `<svg class="fondo" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="cie" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="200" fill="url(#cie)"/>`
+    + `<g fill="#fff" opacity="${estr}">${[[30, 22], [72, 48], [118, 16], [160, 40], [205, 20], [248, 52], [290, 14], [332, 38], [374, 24], [54, 78], [182, 70], [312, 74]].map(([u, v], i) => `<circle class="est${i % 3}" cx="${u}" cy="${v}" r="${i % 3 ? .8 : 1.2}"/>`).join('')}</g>`
+    + '<path d="M0 142 L48 104 L86 130 L140 82 L190 126 L236 96 L292 134 L340 102 L400 138 V200 H0Z" fill="#1b459f" opacity=".75"/><path d="M0 164 L60 132 L112 156 L176 118 L238 158 L300 128 L352 154 L400 134 V200 H0Z" fill="#0f2f7c"/><path d="M0 184 C70 160 120 186 190 174 S320 160 400 180 V200 H0Z" fill="#081f58"/></svg>';
+}
+// El sol sube hasta el mediodía y baja; de noche sale la luna.
+const astro = m => { const sol = m >= 330 && m < 1110, p = sol ? (m - 330) / 780 : ((m + 330) % 1440) / 660; return `<svg class="astro" viewBox="0 0 160 60" aria-hidden="true"><path d="M8 54Q80 -18 152 54" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/><g transform="translate(${(8 + p * 144).toFixed(1)} ${(54 - 144 * p * (1 - p)).toFixed(1)})"><circle r="17" fill="${sol ? '#ffe9b8' : '#cfe0ff'}" opacity=".25"/><circle r="9" fill="${sol ? '#fff3cf' : '#f1f6ff'}"/>${sol ? '' : '<circle cx="4" cy="-3" r="7.5" fill="#17307f"/>'}</g></svg>`; };
 const desvio = d => Math.round((P(d) - P(today())) / 864e5);
 const EST = { 1: ['si', '✓', 'cumplido'], 0: ['no', '×', 'no cumplido'] };
 function dHoy() {
   const hoy = cur === today(), L = plan(cur), day = S.days[cur] || {}, n = nowM(), act = hoy ? L.filter(x => x.s <= n && n < x.e).pop() : null, sig1 = hoy ? L.find(x => x.s > n) : L[0], g = cfg(), ES = L.map(x => estado(cur, x));
   const sab = ES.filter(e => e.v !== null), va = sab.length ? Math.round(sab.reduce((a, e) => a + e.v, 0) / sab.length * 100) : null, d = P(cur), cum = fechas(cur).map(f => f.t).join(', '), Du = cur <= today() ? dudas(cur) : [];
   const lib = gaps(L, Math.max(360, hoy ? n : 0), 1320).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0], an = desvio(cur), X = m => Math.max(0, (m - 240) / 12);
-  pinta('cHero', `<div class="alto"><h1>${d.getDate()} ${E(d.toLocaleDateString('es-PE', { month: 'short' }).replace('.', '').slice(0, 3))}</h1>
+  const td = tipoDia(cur);
+  pinta('cHero', paisaje(hoy ? n : 600) + `<div class="alto"><h1>${d.getDate()} ${E(d.toLocaleDateString('es-PE', { month: 'short' }).replace('.', '').slice(0, 3))}</h1>
    <svg id="ring" viewBox="0 0 120 120" role="img" aria-label="${va === null ? 'Sin datos de cumplimiento' : va + '% cumplido'}"><circle cx="60" cy="60" r="50" fill="none" stroke="#ffffff33" stroke-width="11"/>${va ? `<circle cx="60" cy="60" r="50" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${va * 3.1416} 400" transform="rotate(-90 60 60)"/>` : ''}<text class="n" x="60" y="66" text-anchor="middle" font-size="34" fill="#fff">${va === null ? '–' : va}${va === null ? '' : '<tspan font-size="18">%</tspan>'}</text><text x="60" y="83" text-anchor="middle" font-size="12" fill="#e6f0ff">${va === null ? 'por medir' : 'cumplido'}</text></svg></div>
-   <p class="diaL">${E(F(cur, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}${an ? ', ' + (an === 1 ? 'mañana' : an === -1 ? 'ayer' : an > 0 ? 'en ' + an + ' días' : 'hace ' + -an + ' días') : ''}${cum ? '. <b>' + E(cum) + '</b>' : ''}</p>
+   <p class="diaL">${E(F(cur, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}${an ? ', ' + (an === 1 ? 'mañana' : an === -1 ? 'ayer' : an > 0 ? 'en ' + an + ' días' : 'hace ' + -an + ' días') : ''}${cum ? '. <b>' + E(cum) + '</b>' : ''}</p><div class="fila cielo">${td ? `<button class="chip tipo" data-a="tipo" data-k="${cur}" aria-label="${nomTipo(td)}. Cambiar">${icT(td.ofi ? 'ruta' : 'casa')}${nomTipo(td)}</button>` : ''}${astro(hoy ? n : 600)}</div>
    <div class="ahorita">${hoy ? `<div style="--c:${act ? cx(act) : '#fff'}"><small>Ahora</small><b>${E(act ? act.t : 'Libre')}</b><span>${act ? 'hasta las ' + T(act.e) + ', quedan ' + H(act.e - n) : sig1 ? 'por ' + H(sig1.s - n) : 'hasta mañana'}</span></div>` : ''}
    <div style="--c:${sig1 ? cx(sig1) : '#fff'}"><small>${hoy ? 'Después' : 'Empieza con'}</small><b>${E(sig1 ? sig1.t : hoy ? 'Nada más hoy' : 'Día libre')}</b><span>${sig1 ? 'a las ' + T(sig1.s) : ''}</span></div>
    <div style="--c:#fff"><small>Tu mejor espacio</small><b>${lib ? H(lib[1] - lib[0]) : 'Ninguno'}</b><span>${lib ? T(lib[0]) + ' a ' + T(lib[1]) : 'el día está completo'}</span></div></div>
@@ -442,7 +509,7 @@ function dHoy() {
   const lc = lectura(), lm = lectura(cur < today() ? today() : cur).ritmo || 1, le = day.leo || 0, fL = E(F(lc.fin, { day: 'numeric', month: 'long' }));
   pinta('cLectura', tit('libro', 'Lectura', lc.faltan === null ? '' : lc.leidas + ' de ' + g.libroPag + ' páginas') + `<button data-a="libro" style="text-align:left;border-style:dashed">${E(g.libro || 'Elige tu libro')}</button><b class="n g">${le}<small> / ${lm} páginas ${hoy ? 'hoy' : 'ese día'}</small></b><div class="prog"><i style="width:${Math.min(100, le / lm * 100)}%"></i></div><div class="dial">${[-5, -1, 1, 5, 10].map(n => `<button data-a="leo" data-n="${n}">${n > 0 ? '+' + n : '−' + -n}</button>`).join('')}</div>`);
   const en = entrenos(cur), mE = Math.max(en.meta, en.si), esta = lunes(cur) === lunes(today()), fal = en.meta - en.si;
-  pinta('cObj', tit('tres', 'Tus objetivos') + `<div class="obj" style="--c:${col('salud')}"><b>Entrenar ${en.meta} veces por semana</b><div class="pesas" role="img" aria-label="${en.si} de ${en.meta}">${[...Array(mE)].map((_, i) => `<span class="${i < en.si ? 's' : ''}">${icT('salud')}</span>`).join('')}<b class="n">${en.si}/${en.meta}</b></div><small>${fal <= 0 ? '¡Meta cumplida!' : (en.va ? 'Te quedan ' + en.va + ' en el calendario. ' : '') + (en.duda ? en.duda + ' por confirmar. ' : '') + (en.si + en.va + en.duda >= en.meta ? 'Vas bien.' : en.g ? 'Con lo agendado no alcanza.' : en.fin < today() ? 'Esa semana faltaron ' + fal + '.' : 'Esta semana ya no alcanza.')}</small>${en.g ? `<button class="go" data-a="entrena" data-k="${en.g.k}" data-s="${en.g.s}">Entrenar el ${E(F(en.g.k, { weekday: 'long' }))}, ${T(en.g.s)}</button>` : ''}</div>
+  pinta('cObj', tit('tres', 'Tus objetivos') + `<div class="obj" style="--c:${col('salud')}"><b>Entrenar ${en.meta} veces por semana</b><div class="pesas" role="img" aria-label="${en.si} de ${en.meta}">${[...Array(mE)].map((_, i) => `<span class="${i < en.si ? 's' : ''}">${icT('salud')}</span>`).join('')}<b class="n">${en.si}/${en.meta}</b></div><small>${fal <= 0 ? '¡Meta cumplida!' : (en.va ? 'Te quedan ' + en.va + ' en el calendario. ' : '') + (en.duda ? en.duda + ' por confirmar. ' : '') + (en.si + en.va + en.duda >= en.meta ? 'Vas bien.' : en.g ? 'Con lo agendado no alcanza.' : en.fin < today() ? 'Esa semana faltaron ' + fal + '.' : 'Esta semana ya no alcanza.')}</small>${en.g ? `<button class="go" ${en.g.tipo ? 'data-a="tipo" data-n="1"' : `data-a="entrena" data-s="${en.g.s}"`} data-k="${en.g.k}">Entrenar el ${E(F(en.g.k, { weekday: 'long' }))}${en.g.tipo ? '' : ', ' + T(en.g.s)}</button>` : ''}${en.r ? `<small>Son ${en.r.lar} días seguidos. Si descansas el ${E(F(en.r.k, { weekday: 'long' }))}, te quedan ${en.r.quedan} entrenos.</small><button data-a="tipo" data-n="0" data-k="${en.r.k}">Descansar el ${E(F(en.r.k, { weekday: 'long' }))}</button>` : ''}</div>
    <div class="obj" style="--c:${col('proyectos')}"><b>Un libro cada ${g.libMeses === 1 ? 'mes' : (g.libMeses || 2) + ' meses'}</b><div class="prog"><i style="background:var(--c);width:${lc.faltan === null ? lc.listo ? 100 : 0 : Math.min(100, lc.leidas / g.libroPag * 100)}%"></i></div><small>${lc.n} de ${lc.de} libros en 2027. ${lc.listo ? 'El de este periodo ya está.' : lc.faltan === null ? `<button class="chip" data-a="libro">${g.libro ? 'Agregar sus páginas' : 'Elegir libro'}</button> para el ${fL}.` : lc.faltan ? `Faltan ${lc.faltan} páginas para el ${fL}: ${lc.ritmo} por día.` : 'Llegaste a la última página. <button class="chip" data-a="libro">Marcar terminado</button>'}</small></div>`);
   const dial = (c, t, N) => `<div><div class="fila" style="margin-bottom:6px">${t}<b class="fin">${N[day[c] - 1] || ''}</b></div><div class="dial" role="group" aria-label="${t}">${N.map((x, i) => `<button data-a="animo" data-c="${c}" data-n="${i + 1}" aria-pressed="${day[c] === i + 1}" aria-label="${x}" title="${x}"><i>${[1, 2, 3, 4, 5].map(j => `<u class="${j > i + 1 ? 'no' : ''}" style="height:${4 + j * 2.6}px"></u>`).join('')}</i></button>`).join('')}</div></div>`;
   pinta('cAnimo', tit('pulso', 'Cómo estás') + dial('animo', 'Ánimo', ['Mal', 'Bajo', 'Bien', 'Muy bien', 'Genial']) + dial('energia', 'Energía', ['Nada', 'Poca', 'Normal', 'Alta', 'Full']));
@@ -471,12 +538,18 @@ function eOut() { // en qué va Outlook, para la semana que se mira
   const m = v ? Math.round((Date.now() - v) / 6e4) : 0;
   return `<small class="eo ${f}">${f === 'leyendo' ? `Leyendo Outlook: ${out.n} de ${out.de} semanas` : f === 'error' ? E(out.msg) : v ? 'Outlook al día, ' + (m < 1 ? 'ahora' : m < 60 ? 'hace ' + m + ' min' : m < 2880 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días') : 'Outlook: esta semana aún no se lee'}</small>${f === 'leyendo' ? '' : `<button data-a="oSinc">${f === 'error' ? 'Reintentar' : 'Actualizar'}</button>`}`;
 }
+// En el celular entran 3 días completos, sin cortarse. Los otros se eligen en la franja o deslizando.
+const movil = matchMedia('(max-width:759px)');
+const aLaVista = D => { if (!movil.matches) return D; const i = num(D.indexOf(cur) - 1, 0, 4); return D.slice(i, i + 3); };
 function dSemana() {
-  const D = dSemana7(), ar = {}, hoy = today(), n = nowM(), f = k => E(F(k, { day: 'numeric', month: 'short' }).replace('.', ''));
+  const D = dSemana7(), Vi = aLaVista(D), ar = {}, hoy = today(), n = nowM(), f = k => E(F(k, { day: 'numeric', month: 'short' }).replace('.', ''));
   pinta('cSem', `<h1 style="font-size:36px">${f(D[0])} al ${f(D[6])}</h1>${eOut()}<span class="fila fin"><button class="red" data-a="paso" data-u="sem" data-n="-1" aria-label="Semana anterior">←</button><button data-a="hoy">Esta semana</button><button class="red" data-a="paso" data-u="sem" data-n="1" aria-label="Semana siguiente">→</button></span>`);
-  pinta('wk', '<span></span>' + D.map(k => `<button class="hd ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-a="dia" data-k="${k}">${F(k, { weekday: 'short' })}<b class="n">${P(k).getDate()}</b>${fechas(k).map(f => `<em>${E(f.t.replace(/^Cumple(años)? (de |del )?/, 'Cumple: ').replace('Feriado: ', ''))}</em>`).join('')}</button>`).join('')
+  pinta('wkD', movil.matches ? D.map(k => { const t = tipoDia(k); return `<button data-a="verDia" data-k="${k}" class="${Vi.includes(k) ? 'v' : ''} ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" aria-pressed="${k === cur}" aria-label="${E(F(k, { weekday: 'long', day: 'numeric' }))}${t ? ', ' + nomTipo(t).toLowerCase() : ''}">${L7[wd(k)]}<b class="n">${P(k).getDate()}</b><span>${t?.ofi ? icT('ruta') : ''}${vaEnt(k) ? icT('salud') : ''}</span></button>`; }).join('') : '');
+  $('wk').style.setProperty('--n', Vi.length);
+  pinta('wk', '<span></span>' + Vi.map(k => `<button class="hd ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-a="dia" data-k="${k}">${F(k, { weekday: 'short' })}<b class="n">${P(k).getDate()}</b>${fechas(k).map(f => `<em>${E(f.t.replace(/^Cumple(años)? (de |del )?/, 'Cumple: ').replace('Feriado: ', ''))}</em>`).join('')}</button>`).join('')
+    + '<span></span>' + Vi.map(k => { const t = tipoDia(k); return t ? `<button class="tp ${k === hoy ? 't' : ''}" data-a="tipo" data-k="${k}" aria-label="${F(k, { weekday: 'long' })}: ${nomTipo(t)}. Cambiar">${icT(t.ofi ? 'ruta' : 'casa')}${t.ofi ? 'Oficina' : 'Casa'}${t.ent ? icT('salud') : ''}</button>` : `<span class="tp ${k === hoy ? 't' : ''}"></span>`; }).join('')
     + '<div class="hr">' + [...Array(10)].map((_, i) => `<span style="top:${i * 120 * esc}px">${4 + i * 2}</span>`).join('') + '</div>'
-    + D.map(k => `<div class="col ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-k="${k}">` + carriles(plan(k)).map(x => { const q = ar[x.a] ||= { p: 0, h: 0, d: 0 }, re = realidad(k, x); q.p += x.e - x.s; const h = Math.max(16, (x.e - Math.max(HI, x.s)) * esc - 2); const e = estado(k, x); if (e.v === 1) q.h += re ? re.e - re.s : x.e - x.s; else if (e.v === 0 && re) q.h += re.e - re.s; else if (e.duda) q.d += x.e - x.s; return (re && re.e > HI ? `<i class="real" title="Real: ${E(x.t)}, ${T(re.s)} a ${T(re.e)}" style="--c:${col(x.a)};top:${px(re.s)}px;height:${Math.max(6, (re.e - Math.max(HI, re.s)) * esc)}px"></i>` : '') + `<button class="bk ${e.v === 1 ? 'ok' : e.v === 0 ? 'mal' : ''}${h < 30 ? ' min' : ''}${paso(k, x) ? ' pas' : ''}${x.f ? ' lib' : ''}${filtro && filtro !== x.a ? ' apaga' : ''}${k === hoy && x.s <= n && n < x.e ? ' va' : ''}" style="--c:${cx(x)};--b:${bx(x)};top:${px(x.s)}px;height:${h}px;left:calc(${x.c / x.n * 100}% + 2px);width:calc(${100 / x.n}% - 4px)" data-k="${k}" data-id="${E(x.id)}" data-s="${x.s}" aria-label="${E(x.t)}, ${T(x.s)} a ${T(x.e)}"><b>${x.n < 2 ? icT(x.a) : ''}${e.v === 1 ? '✓ ' : e.v === 0 ? '× ' : ''}${E(x.t)}</b>${h > 38 ? `<span>${T(x.s)}</span>` : ''}${x.l && h > 90 && x.n < 2 ? `<span class="lug">${E(x.l)}</span>` : ''}</button>`; }).join('') + (k === hoy && n >= HI ? `<div class="ya" style="top:${px(n)}px"></div>` : '') + '</div>').join(''));
+    + D.map(k => { const c = `<div class="col ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-k="${k}">` + carriles(plan(k)).map(x => { const q = ar[x.a] ||= { p: 0, h: 0, d: 0 }, re = realidad(k, x); q.p += x.e - x.s; const h = Math.max(16, (x.e - Math.max(HI, x.s)) * esc - 2); const e = estado(k, x); if (e.v === 1) q.h += re ? re.e - re.s : x.e - x.s; else if (e.v === 0 && re) q.h += re.e - re.s; else if (e.duda) q.d += x.e - x.s; return (re && re.e > HI ? `<i class="real" title="Real: ${E(x.t)}, ${T(re.s)} a ${T(re.e)}" style="--c:${col(x.a)};top:${px(re.s)}px;height:${Math.max(6, (re.e - Math.max(HI, re.s)) * esc)}px"></i>` : '') + `<button class="bk ${e.v === 1 ? 'ok' : e.v === 0 ? 'mal' : ''}${h < 30 ? ' min' : ''}${paso(k, x) ? ' pas' : ''}${x.f ? ' lib' : ''}${filtro && filtro !== x.a ? ' apaga' : ''}${k === hoy && x.s <= n && n < x.e ? ' va' : ''}" style="--c:${cx(x)};--b:${bx(x)};top:${px(x.s)}px;height:${h}px;left:calc(${x.c / x.n * 100}% + 2px);width:calc(${100 / x.n}% - 4px)" data-k="${k}" data-id="${E(x.id)}" data-s="${x.s}" aria-label="${E(x.t)}, ${T(x.s)} a ${T(x.e)}"><b>${x.n < 2 ? icT(x.a) : ''}${e.v === 1 ? '✓ ' : e.v === 0 ? '× ' : ''}${E(x.t)}</b>${h > 38 ? `<span>${T(x.s)}</span>` : ''}${x.l && h > 90 && x.n < 2 ? `<span class="lug">${E(x.l)}</span>` : ''}</button>`; }).join('') + (k === hoy && n >= HI ? `<div class="ya" style="top:${px(n)}px"></div>` : '') + '</div>'; return Vi.includes(k) ? c : ''; }).join(''));
   const mx = Math.max(1, ...Object.values(ar).map(q => Math.max(q.p, q.h))), hs = m => (m / 60).toFixed(1).replace('.0', ''), dd = Object.values(ar).reduce((a, q) => a + q.d, 0);
   const W4 = [21, 14, 7, 0].map(n => { const l = add(lunes(cur), -n), L = [...Array(7)].flatMap((_, i) => { const k = add(l, i); return k > hoy ? [] : plan(k).map(x => estado(k, x).v).filter(v => v !== null); }); return { l, v: L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length * 100) : null }; });
   pinta('cArea', tit('pulso', 'Plan y realidad', 'hecho de lo planeado') + (Object.entries(ar).sort((a, b) => b[1].p - a[1].p).map(([a, q]) => `<button class="bar" data-a="filtra" data-c="${a}" aria-pressed="${filtro === a}" style="--c:${col(a)}"><span>${icT(a)}${E(nom(a))}</span><div class="pista" style="width:${q.p / mx * 100}%"><u style="width:${Math.min(100, q.h / q.p * 100)}%"></u></div><b>${hs(q.h)} de ${hs(q.p)} h</b></button>`).join('') || nada('Semana libre.')) + nada('Toca una categoría para resaltarla en la semana.')
@@ -510,6 +583,16 @@ const alDia = () => { const c = $('wk').querySelector('.col.t'); if (view === 's
   };
   const suelta = () => { clearTimeout(arr?.t); arr?.g?.remove(); arr?.b.classList.remove('sale'); arr = null; };
   let solto = false; // el clic que llega justo al soltar no abre el editor
+  let tq = null; // deslizar con el dedo pasa a los días siguientes
+  $('wkS').addEventListener('touchstart', e => { tq = movil.matches && e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+  $('wkS').addEventListener('touchend', e => {
+    if (!tq || arr?.va || solto) return tq = null;
+    const x = e.changedTouches[0].clientX - tq[0], y = e.changedTouches[0].clientY - tq[1]; tq = null;
+    if (Math.abs(x) < 56 || Math.abs(x) < Math.abs(y) * 1.6) return;
+    const D = dSemana7(), i = D.indexOf(aLaVista(D)[1]), n = x < 0 ? 1 : -1;
+    A.verDia({ k: n > 0 ? i >= 5 ? add(D[6], 1) : D[Math.min(5, i + 3)] : i <= 1 ? add(D[0], -1) : D[Math.max(1, i - 3)] });
+  }, { passive: true });
+  movil.addEventListener('change', () => draw());
   $('wk').addEventListener('pointerdown', e => {
     solto = false;
     const b = e.target.closest('.bk'); if (!b || e.button || !e.isPrimary) return;
@@ -549,9 +632,10 @@ const alDia = () => { const c = $('wk').querySelector('.col.t'); if (view === 's
 function metasAuto() { // se cuentan solas
   const l = lectura(), W = []; for (let k = lunes('2027-01-04'); k <= today() && k < '2028'; k = add(k, 7)) W.push(entrenos(k));
   const cum = W.filter(w => w.si >= w.meta).length;
-  return `<div class="li">${icT('salud')}<span>Entrenar ${W[0]?.meta || cfg().entMeta || 4} veces por semana</span><b class="n">${cum} de ${W.length}<small> semanas</small></b></div><div class="li">${ic('libro')}<span>Leer ${l.de} libros</span><b class="n">${l.n} de ${l.de}</b></div>`;
+  return `<div class="li">${icT('salud')}<span>Entrenar ${W[0]?.meta || cfg().entMeta || 4} veces por semana</span><b class="n">${cum} de ${W.length}<small> semanas</small></b></div><div class="li">${ic('libro')}<span>Leer ${l.de} libros</span><b class="n">${l.n} de ${l.de}</b></div>` + Object.entries(S.mapas).filter(([, m]) => !['salud', 'libros'].includes(m.u) && m.h?.length).sort((a, b) => a[1].n - b[1].n).map(([id, m]) => { const [a, b] = pasos(m); return `<button class="li meta" data-a="abrir" data-id="${E(id)}">${icM(m)}<span>${E(m.t)}<i class="prog"><i style="width:${a / b * 100}%"></i></i></span><b class="n">${a} de ${b}<small> pasos</small></b></button>`; }).join('');
 }
 function dAnio() {
+  siembra();
   const g = cfg(), Mt = g.metas || [], falta = Math.round((P('2027-01-01') - P(today())) / 864e5), van = num(Math.round((P(today()) - P('2027-01-01')) / 864e5) + 1, 0, 365);
   pinta('cLema', tit('anio', 'Tu palabra', falta > 0 ? 'empieza en ' + falta + ' días' : van + ' de 365 días') + `<b class="n lema">${E(g.palabra || 'Sin elegir')}</b><p class="mut">La ves todos los días en Hoy.</p><div class="fila" style="margin-top:auto"><button data-a="palabra">${g.palabra ? 'Cambiar' : 'Elegir palabra'}</button></div>`);
   pinta('cMetas', tit('tres', 'Metas del año', Mt.length ? Mt.filter(m => m.d).length + ' de ' + Mt.length : '') + '<input id="mtN" maxlength="120" aria-label="Agregar meta" placeholder="Escribe una meta y presiona Enter"><div>' + metasAuto() + Mt.map(m => `<div class="li"><input type="checkbox" data-a="meta" data-id="${E(m.id)}" aria-label="${E(m.t)}, lograda" ${m.d ? 'checked' : ''}><span>${E(m.t)}</span><button class="red" data-a="metaX" data-id="${E(m.id)}" aria-label="Borrar meta">×</button></div>`).join('') + '</div>');
@@ -561,36 +645,87 @@ function dAnio() {
 }
 
 // ---------- Mapas ----------
-let cajas = null;
-const camara = () => { $('mundo').style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.z})`; };
-function dMapa() {
-  const m = mapa && S.mapas[mapa]; if (mapa && !m) mapa = null;
-  const Ms = Object.entries(S.mapas).sort((a, b) => a[1].n - b[1].n), W = $('lz').clientWidth, Hh = $('lz').clientHeight;
-  let h = '', lin = '', bx = [-80, 80], by = [-80, 80];
-  if (!m) {
-    pinta('cMapa', `<h1 style="font-size:36px">Mapas mentales</h1><button class="go fin" data-a="bolaMas">Nuevo mapa</button>`);
-    const n = Ms.length, R = Math.max(215, n * 145 / (2 * Math.PI)), el = W < 600 ? .78 : 1;
-    Ms.forEach(([id, x], i) => { const a = -Math.PI / 2 + i / n * 2 * Math.PI, X = Math.cos(a) * R * el, Y = Math.sin(a) * R; lin += `<path class="pu" d="M0 0L${X} ${Y}"/>`; const c = x.h?.length || 0; h += `<button class="bola" data-a="abrir" data-id="${E(id)}" style="left:${X}px;top:${Y}px;animation-delay:${i * 45}ms"><span class="n">${E(x.t)}</span><small>${c ? c + (c > 1 ? ' ramas' : ' rama') : 'Abrir'}</small></button>`; bx = [Math.min(bx[0], X - 70), Math.max(bx[1], X + 70)]; by = [Math.min(by[0], Y - 70), Math.max(by[1], Y + 70)]; });
-    const t = cfg().centro || 'Mi 2027'; h += `<button class="bola cen" data-a="centro" style="left:0;top:0"><span class="n">${E(t)}</span></button>`;
-    const sug = [...new Set([...Object.values(S.items).filter(x => x.a === 'proyectos').map(x => x.t).slice(0, 8), 'Salud', 'Trabajo', 'Familia', 'Dinero', 'Viajes'])];
-    pinta('mAyuda', n ? 'Toca un tema para abrirlo. Arrastra el fondo para moverte.' : 'Empieza con un tema: ' + sug.map(s => `<button class="chip" data-a="bolaMas" data-t="${E(s)}">${E(s)}</button>`).join(' '));
+// Un solo árbol: nace en el centro, crecen los temas y cada uno se abre al tocarlo. mapa y rs: lo elegido.
+const TEMAS = [
+  ['m-influ', 'Influencer virtual', 'influ', /influ/, ['Crear el personaje', 'Primeros 10 videos', 'Publicar cada semana', 'Primera marca']],
+  ['m-libros', 'Leer libros', 'libros', /libro|leer|lectura/, ['Enero y febrero', 'Marzo y abril', 'Mayo y junio', 'Julio y agosto', 'Setiembre y octubre', 'Noviembre y diciembre']],
+  ['m-entreno', 'Entrenamiento', 'salud', /entren|gym/, ['Fuerza', 'Calistenia', 'Descanso', 'Comida']],
+  ['m-consul', 'Consultoría de ingeniería', 'consul', /consultor|ingenier/, ['Definir servicios', 'Armar portafolio', 'Primeros clientes', 'Precios']]
+];
+function siembra() { // las metas del año, una sola vez: si luego se borra una, no vuelve
+  if (!lista() || cfg().sem27) return;
+  set('yo/main', { ...cfg(), sem27: true });
+  TEMAS.forEach(([id, t, u, re, H], i) => { if (!Object.values(S.mapas).some(m => re.test(sig(m.t)))) set('mapas/' + id, { t, u, n: i + 1, h: H.map(t => ({ t, h: [] })) }); });
+}
+const pasos = r => r.h?.length ? r.h.map(pasos).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]) : [r.d ? 1 : 0, 1];
+const avance = m => {
+  if (m.u === 'salud') { const e = entrenos(); return e.si + ' de ' + e.meta + ' esta semana'; }
+  if (m.u === 'libros') { const l = lectura(); return l.n + ' de ' + l.de + ' libros'; }
+  if (!m.h?.length) return 'sin ramas';
+  const [a, b] = pasos(m); return a + ' de ' + b + (b === 1 ? ' paso' : ' pasos');
+};
+const icM = m => m.u === 'libros' ? ic('libro') : icT({ influ: 'influ', salud: 'salud', consul: 'trabajo' }[m.u] || 'otro');
+const TONOS = ['#aed4ee', '#b0e6ae', '#eee2ae', '#d6d1f9', '#afebef', '#fbd5b0', '#f3bcc0', '#9dd6d6'];
+let cajas = null, abre = new Set(), rs = '', brote = 0;
+const vivos = new Map();
+const poda = () => { clearTimeout(brote); brote = 0; abre = new Set(); mapa = null; rs = ''; cam = null; vivos.clear(); $('mundo').textContent = ''; };
+const camara = suave => { $('mundo').classList.toggle('suave', !!suave); $('mundo').style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.z})`; };
+function dMapa(foco) {
+  siembra();
+  if (!S.mapas[mapa]) { mapa = null; rs = ''; }
+  const W = $('lz').clientWidth, Hh = $('lz').clientHeight, cel = W < 600, N = [], m = S.mapas[mapa];
+  const Ms = Object.entries(S.mapas).sort((a, b) => a[1].n - b[1].n);
+  const ramas = (id, r, p, c) => (r.h || []).map((x, i) => { const q = p === '' ? '' + i : p + '.' + i; return { k: id + '/' + q, t: x.t, d: x.d, c, H: ramas(id, x, q, c) }; });
+  const raiz = { k: 'r', H: Ms.map(([id, x], i) => { const c = TONOS[i % TONOS.length]; return { k: id, t: x.t, m: x, c, H: ramas(id, x, '', c) }; }) };
+  const hijas = n => abre.has(n.k) ? n.H : [], alto = n => Math.max(n.m ? 84 : 52, hijas(n).reduce((a, x) => a + alto(x), 0));
+  const ancho = (n, max) => Math.min(max, n.m ? Math.max(170, n.t.length * 9.4 + 74) : n.t.length * 8.4 + (n.H.length ? 74 : 44));
+  if (cel) { // el árbol baja, con cada nivel un poco más adentro
+    let y = 118; N.push({ n: raiz, X: 58, Y: 54 });
+    const baja = (n, tx, ty) => hijas(n).forEach(x => { const a = n.k === 'r', h = x.m ? 62 : 44, w = ancho(x, W - tx - 34), Y = y + h / 2; y += h + 8; N.push({ n: x, X: tx + 22 + w / 2, Y, w, de: [tx, ty], l: `M${tx} ${ty}C${tx} ${Y} ${tx} ${Y} ${tx + 22} ${Y}` }); baja(x, tx + 40, Y + h / 2); });
+    baja(raiz, 40, 96);
+    const top = N.find(z => z.n.k === foco)?.Y - 90 || 0;
+    if (!cam || cajas !== W + 'x' + Hh || foco) cam = { z: 1, x: -W / 2 + 6, y: -Hh / 2 + 8 - num(top, 0, Math.max(0, y - Hh + 20)) };
   } else {
-    pinta('cMapa', `<button data-a="todos">← Todos</button><h1 style="font-size:36px">${E(m.t)}</h1><span class="fila fin"><button class="go" data-a="ramaMas" data-p="">Agregar rama</button><button data-a="mapaEd">Renombrar</button><button data-a="mapaX">Borrar</button></span>`);
-    const anc = t => Math.min(220, t.length * 8.4 + 34), AL = 54, hojas = r => r.h?.length ? r.h.reduce((a, x) => a + hojas(x), 0) : 1;
-    const pon = (r, p, x0, y0, yc, lado) => { // x0: borde del padre; ocupa hojas(r)*AL desde y0
-      const w = anc(r.t), X = x0 + lado * (62 + w / 2), Y = y0 + hojas(r) * AL / 2, xi = X - lado * w / 2, xf = X + lado * w / 2;
-      lin += `<path d="M${x0} ${yc}C${x0 + lado * 34} ${yc} ${xi - lado * 34} ${Y} ${xi} ${Y}"/>`;
-      h += `<button class="nodo" data-a="ramaEd" data-p="${p}" style="left:${X}px;top:${Y}px;width:${w}px" title="${E(r.t)}">${E(r.t)}</button><button class="mas" data-a="ramaMas" data-p="${p}" style="left:${xf + lado * 20}px;top:${Y}px" aria-label="Agregar a ${E(r.t)}">+</button>`;
-      bx = [Math.min(bx[0], xf - 44), Math.max(bx[1], xf + 44)]; by = [Math.min(by[0], Y - 30), Math.max(by[1], Y + 30)];
-      let y = y0; (r.h || []).forEach((c, i) => { pon(c, p + '.' + i, xf + lado * 36, y, Y, lado); y += hojas(c) * AL; });
-    };
-    for (const lado of W < 600 ? [1] : [1, -1]) { const L = (m.h || []).map((r, i) => [r, i]).filter(([, i]) => W < 600 || i % 2 === (lado > 0 ? 0 : 1)); let y = -L.reduce((a, [r]) => a + hojas(r) * AL, 0) / 2; L.forEach(([r, i]) => { pon(r, '' + i, lado * 79, y, 0, lado); y += hojas(r) * AL; }); }
-    h += `<button class="bola cen" data-a="mapaEd" style="left:0;top:0"><span class="n">${E(m.t)}</span></button>`;
-    pinta('mAyuda', m.h?.length ? 'Toca una rama para cambiarla. El + agrega un nivel más.' : 'Agrega la primera rama.');
+    N.push({ n: raiz, X: 0, Y: 0 });
+    const pon = (n, xi, yi, y0, lado) => { let y = y0; for (const x of n) { const w = ancho(x, 260), a = alto(x), Y = y + a / 2, X = xi + lado * (70 + w / 2), b = X - lado * w / 2; N.push({ n: x, X, Y, w, de: [xi, yi], l: `M${xi} ${yi}C${xi + lado * 38} ${yi} ${b - lado * 38} ${Y} ${b} ${Y}` }); const H = hijas(x); pon(H, X + lado * w / 2, Y, Y - H.reduce((s, z) => s + alto(z), 0) / 2, lado); y += a; } };
+    for (const lado of [1, -1]) { const L = hijas(raiz).filter((_, i) => i % 2 === (lado > 0 ? 0 : 1)); pon(L, lado * 70, 0, -L.reduce((s, z) => s + alto(z), 0) / 2, lado); }
+    if (!cam || cajas !== W + 'x' + Hh || foco) {
+      const x0 = Math.min(-90, ...N.map(z => z.X - (z.w || 0) / 2)), x1 = Math.max(90, ...N.map(z => z.X + (z.w || 0) / 2)), y0 = Math.min(-90, ...N.map(z => z.Y - 40)), y1 = Math.max(90, ...N.map(z => z.Y + 40)), z = num(Math.min((W - 40) / (x1 - x0), (Hh - 30) / (y1 - y0)), .45, 1.15);
+      cam = { z, x: -(x0 + x1) / 2 * z, y: -(y0 + y1) / 2 * z };
+    }
   }
-  pinta('mundo', `<svg>${lin}</svg>${h}`);
-  if (!cam || cajas !== W + 'x' + Hh) { cajas = W + 'x' + Hh; const z = num(Math.min((W - 24) / (bx[1] - bx[0]), (Hh - 24) / (by[1] - by[0])), m && W < 600 ? .62 : .3, 1.15), ancho = (bx[1] - bx[0]) * z > W; cam = { z, x: ancho ? 12 - W / 2 - bx[0] * z : -(bx[0] + bx[1]) / 2 * z, y: -(by[0] + by[1]) / 2 * z }; }
-  camara();
+  const nueva = cajas === null; cajas = W + 'x' + Hh;
+  planta(N); camara(!nueva);
+  pinta('cMapa', `<h1 style="font-size:36px">Mapas</h1><button class="go fin" data-a="bolaMas">Nuevo mapa</button>`);
+  const e = m && rama(m, rs), hoja = rs !== '' && e && !e.h?.length;
+  pinta('mAyuda', e ? `<b class="el">${E(e.t)}</b><button class="go" data-a="ramaMas" data-p="${rs}">Agregar rama</button>${hoja ? `<button data-a="ramaOk">${e.d ? 'Falta hacer' : 'Ya lo hice'}</button>` : ''}<button data-a="${rs === '' ? 'mapaEd' : 'ramaEd'}" data-p="${rs}">Cambiar nombre</button><button data-a="${rs === '' ? 'mapaX' : 'ramaX'}">Borrar</button>` : '<span class="mut">Toca el centro o un tema para abrirlo y cerrarlo. Arrastra el fondo para moverte.</span>');
+  if (!brote) brote = setTimeout(() => { abre.add('r'); if (view === 'mapas') dMapa('r'); }, quieto.matches ? 0 : 700);
+}
+// Dibuja cada rama con su propio elemento, para que crezca desde su madre y las demás se corran solas.
+function planta(N) {
+  const caja = $('mundo'), NS = 'http://www.w3.org/2000/svg', hay = new Set(); let o = 0;
+  const svg = caja.querySelector('svg') || caja.appendChild(document.createElementNS(NS, 'svg'));
+  for (const { n, X, Y, w, de, l } of N) {
+    hay.add(n.k); let v = vivos.get(n.k); const nace = !v, el = n.k === (rs === '' ? mapa : mapa + '/' + rs), ab = abre.has(n.k);
+    if (nace) { v = { b: document.createElement('button') }; if (l) v.p = svg.appendChild(document.createElementNS(NS, 'path')); vivos.set(n.k, v); caja.append(v.b); }
+    const { b, p } = v; b.dataset.a = 'nodo'; b.dataset.k = n.k;
+    b.className = n.k === 'r' ? 'bola cen' : 'nodo' + (n.m ? ' tema' : '') + (n.d ? ' ok' : '') + (el ? ' el' : '');
+    if (n.k === 'r' || n.H.length) b.setAttribute('aria-expanded', ab); else b.removeAttribute('aria-expanded');
+    b.style.left = X + 'px'; b.style.top = Y + 'px'; if (w) { b.style.width = w + 'px'; b.style.setProperty('--c', n.c); b.title = n.t; }
+    const t = n.k === 'r' ? `<span class="n">${E(cfg().centro || 'Mi 2027')}</span>` : n.m ? `${icM(n.m)}<span><b>${E(n.t)}</b><small>${E(avance(n.m))}</small></span>` : `<span>${n.d ? '✓ ' : ''}${E(n.t)}</span>${n.H.length ? `<small>${n.H.length}</small>` : ''}`;
+    if (v.t !== t) { b.innerHTML = t; v.t = t; }
+    if (p) { p.setAttribute('d', l); p.style.d = `path("${l}")`; p.style.stroke = n.c; }
+    if (nace) {
+      const op = { delay: de ? o++ * 70 : 0, fill: 'backwards' };
+      mueve(b, de ? [{ opacity: 0, scale: .2, translate: `calc(-50% + ${de[0] - X}px) calc(-50% + ${de[1] - Y}px)` }, { opacity: 1, scale: 1, translate: '-50% -50%' }] : [{ opacity: 0, scale: .2 }, { opacity: 1, scale: 1 }], 560, op);
+      if (p) { p.setAttribute('pathLength', 1); mueve(p, [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], 460, { ...op, easing: 'ease-out' }); }
+    }
+  }
+  for (const [k, { b, p }] of vivos) if (!hay.has(k)) {
+    vivos.delete(k); p?.remove(); b.disabled = true;
+    const a = mueve(b, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: .3 }], 190, { easing: 'ease-in', fill: 'forwards' });
+    if (a) a.onfinish = () => b.remove(); else b.remove();
+  }
 }
 {
   const pts = new Map(); let mv = 0;
@@ -600,7 +735,7 @@ function dMapa() {
     const p = pts.get(e.pointerId); if (!p || !cam) return;
     const dx = e.clientX - p[0], dy = e.clientY - p[1], o = [...pts].find(([i]) => i !== e.pointerId)?.[1];
     if (o) cam.z = num(cam.z * Math.hypot(e.clientX - o[0], e.clientY - o[1]) / Math.max(1, Math.hypot(p[0] - o[0], p[1] - o[1])), .3, 2.5); else { cam.x += dx; cam.y += dy; }
-    mv += Math.abs(dx) + Math.abs(dy); pts.set(e.pointerId, [e.clientX, e.clientY]); camara();
+    mv += Math.abs(dx) + Math.abs(dy); if (mv < 5 && !o) { cam.x -= dx; cam.y -= dy; } pts.set(e.pointerId, [e.clientX, e.clientY]); camara();
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => pts.delete(e.pointerId));
   lz.addEventListener('click', e => { if (mv > 8) { e.stopPropagation(); mv = 0; } }, true);
@@ -752,7 +887,7 @@ function conectar() {
   const re = () => { if (!document.activeElement?.matches('dialog *')) draw(); };
   window.claude.use('mcp').then(mcp => {
     if (!mcp) return conOut = false;
-    out = Outlook({ mcp, extras: () => cfg().cals || [], leida: k => S.cal[k]?.n === 2 ? S.cal[k].v : 0, guardar: (k, d) => set('cal/' + k, d), cambio: re });
+    out = Outlook({ mcp, extras: () => cfg().cals || [], leida: k => S.cal[k]?.n === 3 ? S.cal[k].v : 0, guardar: (k, d) => set('cal/' + k, d), cambio: re });
     const va = () => { if (!document.hidden) out.pasada(lunes(cur)); };
     va(); setInterval(va, 6e5);
   }).catch(() => { conOut = false; });

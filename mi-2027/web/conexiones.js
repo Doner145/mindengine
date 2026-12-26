@@ -29,7 +29,7 @@ function Outlook({ mcp, extras, leida, guardar, cambio }) {
     }
     const s = hora(x.start), e = hora(x.end), d = K(s), m = s.getHours() * 60 + s.getMinutes();
     if (d < k || d > fin) return [];
-    return [{ ...b, k: d, s: m, e: Math.max(m + 5, Math.min(1439, m + Math.round((e - s) / 6e4))), ...(x.showAs === 'free' ? { f: true } : {}), ...(x.location ? { l: String(x.location).slice(0, 120) } : {}) }];
+    return [{ ...b, k: d, s: m, e: Math.max(m + 5, Math.min(1439, m + Math.round((e - s) / 6e4))), ...(x.showAs === 'free' ? { f: true } : {}), ...(x.attendees?.length ? { g: true } : {}), ...(x.location ? { l: String(x.location).slice(0, 120) } : {}) }];
   }
   // Lee una semana completa. Si falta una parte, falla: nunca se guarda una semana a medias.
   async function semana(k) {
@@ -41,14 +41,14 @@ function Outlook({ mcp, extras, leida, guardar, cambio }) {
         o.falta = cal; continue;
       }
       if (cal === o.falta) o.falta = '';
-      const  total = a.fin.totalResultCount ?? null, P = [a];
+      const total = a.fin.totalResultCount ?? null, P = [a];
       if (total !== null) P.push(...await Promise.all([...Array(Math.max(0, Math.ceil(total / 25) - 1))].map((_, i) => pagina(k, cal, 25 * (i + 1)))));
       else for (let s = a.fin.nextOffset; s; ) { const b = await pagina(k, cal, s); P.push(b); s = b.fin.nextOffset; }
       const ev = P.flatMap(p => p.ev);
       if (total !== null && new Set(ev.map(x => x.id)).size < total) throw { code: 'incompleta', message: 'Outlook no entregó todos los eventos.' };
       ev.forEach(x => x.isCancelled || todo.has(x.id) || todo.set(x.id, cal ? { ...x, otro: true } : x));
     }
-    guardar(k, { n: 2, v: Date.now(), ev: [...todo.values()].flatMap(x => convertir(x, k)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.s || 0) - (b.s || 0)) });
+    guardar(k, { n: 3, v: Date.now(), ev: [...todo.values()].flatMap(x => convertir(x, k)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.s || 0) - (b.s || 0)) });
   }
   const CAUSA = {
     needs_reauth: 'Tu conexión con Outlook venció. Vuelve a conectarla en Claude, Ajustes, Conectores.', server_not_connected: 'Microsoft 365 no está conectado en Claude. Conéctalo en Ajustes, Conectores.',
@@ -71,7 +71,8 @@ function Outlook({ mcp, extras, leida, guardar, cambio }) {
   o.semana = semana;
   const cuando = (k, m) => ({ dateTime: k + 'T' + T(m) + ':00', timeZone: ZONA });
   o.cambiar = (id, x) => llamar('outlook_update_event', { eventId: id, start: cuando(x.k, x.s), end: cuando(x.k, x.e), ...(x.t ? { subject: x.t } : {}) });
-  o.crear = x => llamar('outlook_create_event', { subject: x.t, start: cuando(x.k, x.s), end: cuando(x.k, x.e) });
+  o.crear = async x => partes(await llamar('outlook_create_event', { subject: x.t.trim(), start: cuando(x.k, x.s), end: cuando(x.k, x.e), ...(x.f ? { showAs: 'free' } : {}), ...(x.l ? { location: x.l } : {}) })).find(r => r.id || r.eventId || r.event?.id);
+  o.quitar = id => llamar('outlook_delete_event', { eventId: id });
   o.causa = causa;
   return o;
 }

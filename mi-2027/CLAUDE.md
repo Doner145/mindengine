@@ -16,6 +16,7 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 ## Horario y cumplimiento
 - Outlook es el horario que manda. La página lo lee completo y solo escribe en él tras confirmar. Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes. Excepción, solo si el usuario lo acepta: `sugerencias()` ofrece ocupar un Proyecto IA, o el trabajo para oficinas (`LUGARES`), sin mover ni borrar ese bloque.
 - `estado(k, x)` dice si un bloque se cumplió: primero lo que dijo el usuario (`days.est`), luego lo detectado. Si no alcanza, se pregunta en el cierre del día.
+- Días laborales de 4 tipos: oficina o casa, con o sin entreno (`tipoDia`, `cambioTipo`). Las horas se copian del día parecido más cercano de Outlook, nunca del código. Los viernes son virtuales salvo excepción. El entreno depende de la recuperación: mínimo 4 por semana, 3 seguidos es raro y más de 3 no.
 - Falta detectar el celular (almuerzo sin usarlo) y la ubicación (entrenamiento): solo puede hacerlo la app de Android, y necesita sincronizar con la web.
 - Objetivos: entrenar 4 veces por semana y leer un libro cada 2 meses.
 

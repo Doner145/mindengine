@@ -218,14 +218,17 @@ test('el foco suma los minutos al terminar', async () => {
 test('mapas y notas se guardan', async () => {
   const p = await abrir({ ancho: 1280 });
   await p.click('nav [data-v=mapas]');
-  await p.click('#mAyuda .chip >> text=Salud');
-  await p.click('.bola:not(.cen)');
-  await p.click('#cMapa .go');
-  await p.fill('#fT', 'Pierna\nEspalda\nPecho'); await p.click('#df .go');
-  await p.click('.mas >> nth=0');
-  await p.fill('#fT', 'Sentadilla'); await p.click('#df .go');
-  await p.waitForFunction(() => Object.values(disco.mapas)[0]?.h?.[0]?.h?.length);
-  assert.deepEqual(Object.values((await disco(p)).mapas)[0].h.map(x => x.t), ['Pierna', 'Espalda', 'Pecho']);
+  assert.equal(await p.locator('#mundo button').count(), 1, 'empieza solo con el centro');
+  await p.waitForFunction(() => document.querySelectorAll('#mundo .tema').length === 4);
+  assert.deepEqual(await p.locator('#mundo .tema b').allTextContents().then(L => L.sort()), ['Consultoría de ingeniería', 'Entrenamiento', 'Influencer virtual', 'Leer libros']);
+  await p.click('#cMapa .go'); await p.fill('#fT', 'Viajes'); await p.click('#df .go');
+  await p.click('#mAyuda >> text=Agregar rama'); await p.fill('#fT', 'Cusco\nPiura'); await p.click('#df .go');
+  await p.waitForFunction(() => document.querySelectorAll('#mundo .nodo:not(.tema)').length === 2);
+  await p.waitForTimeout(900); await p.click('#mundo .nodo >> text=Cusco'); await p.click('#mAyuda >> text=Ya lo hice');
+  await p.waitForFunction(() => Object.values(disco.mapas).find(m => m.t === 'Viajes')?.h[0]?.d === true);
+  assert.match(await p.textContent('#mundo .tema >> text=Viajes >> xpath=ancestor::button'), /1 de 2 pasos/);
+  await p.waitForTimeout(500); await p.click('#mundo .cen'); await p.waitForFunction(() => document.querySelectorAll('#mundo button').length === 1);
+  await p.click('nav [data-v=anio]'); assert.match(await p.textContent('#cMetas'), /Influencer virtual0 de 4.*Consultoría de ingeniería0 de 4.*Viajes1 de 2/s);
   await p.click('nav [data-v=notas]');
   await p.click('#cNotas .go'); await p.fill('#nT', 'Ideas'); await p.fill('#nX', 'Uno');
   await p.clock.runFor(1000);
@@ -330,7 +333,7 @@ test('si algo se hace siempre a otra hora, propone corregir las próximas semana
 });
 
 test('si algo cabe en Proyecto IA lo sugiere, y una oficina va en su horario', async () => {
-  const sem = l => ({ n: 2, v: 1, ev: [0, 1, 2, 3, 4].flatMap(i => { const k = `2027-01-${String(l + i).padStart(2, '0')}`; return [{ i: 'a' + k, t: 'Trabajo', k, s: 480, e: 720 }, { i: 'b' + k, t: 'Trabajo', k, s: 780, e: 1080 }, { i: 'c' + k, t: 'Proyecto IA', k, s: 1110, e: 1170 }]; }) });
+  const sem = l => ({ n: 3, v: 1, ev: [0, 1, 2, 3, 4].flatMap(i => { const k = `2027-01-${String(l + i).padStart(2, '0')}`; return [{ i: 'a' + k, t: 'Trabajo', k, s: 480, e: 720 }, { i: 'b' + k, t: 'Trabajo', k, s: 780, e: 1080 }, { i: 'c' + k, t: 'Proyecto IA', k, s: 1110, e: 1170 }]; }) });
   const p = await abrir({ ahora: new Date('2027-01-04T07:00:00-05:00'), extra: { cal: { '2027-01-04': sem(4), '2027-01-11': sem(11) } } });
   const v = (t, d) => p.evaluate(([t, d]) => sugerencias(t, d, today()), [t, d]);
   assert.deepEqual((await v('Cortarse el cabello', 30))[0], { k: '2027-01-04', s: 1110, e: 1140, x: 'Proyecto IA' });
@@ -342,6 +345,44 @@ test('si algo cabe en Proyecto IA lo sugiere, y una oficina va en su horario', a
   assert.match(await p.textContent('#dc'), /Ocuparía tu Proyecto IA de 18:30 a 19:30/);
   await p.click('#df .go');
   await p.waitForFunction(() => Object.values(disco.items).some(x => /cabello/i.test(x.t) && x.s === '18:30' && x.date === '2027-01-04'));
+  assert.deepEqual(p.errores, []);
+});
+
+// Semanas inventadas: lunes y miércoles en oficina; se entrena todos los días laborales salvo el miércoles, y el sábado.
+const OFI = [['Alistarse', 270, 300], ['Ir a entrenar', 300, 330], ['Entrenamiento', 330, 390], ['Ir al trabajo', 420, 480], ['Trabajo', 480, 1020], ['Regresar a casa', 1020, 1080], ['Cena', 1080, 1140]];
+const CASA = [['Alistarse', 315, 330], ['Ir a entrenar', 330, 345], ['Entrenamiento', 345, 405], ['Regresar a casa', 405, 420], ['Desayuno', 420, 450], ['Trabajo', 480, 1020], ['Cena', 1050, 1110]];
+const SOLO = [['Alistarse', 360, 390], ['Ir al trabajo', 400, 480], ['Trabajo', 480, 1020], ['Regresar a casa', 1020, 1080], ['Cena', 1080, 1140]];
+const semTipos = l => [OFI, CASA, SOLO, CASA, CASA, [['Entrenamiento', 420, 480]], []].flatMap((B, i) => { const k = new Date(Date.parse(l + 'T12:00Z') + i * 864e5).toISOString().slice(0, 10); return B.map(([t, s, e]) => ({ i: `${t}-${k}`, t, k, s, e, c: '' })); });
+const calTipos = () => Object.fromEntries(['2027-01-04', '2027-01-11', '2027-01-18'].map(l => [l, { n: 3, v: 1, ev: semTipos(l) }]));
+
+test('reconoce los cuatro tipos de día y propone descansar o entrenar', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T04:00:00-05:00'), extra: { cal: calTipos() } });
+  const r = await p.evaluate(() => {
+    const n = c => c.map(x => `${(x.x || x).t} ${T(x.s)}`), c = (k, o, e) => { const z = cambioTipo(k, o, e); return [n(z.Q), n(z.V), n(z.A), z.choca]; }, E = entrenos('2027-01-04');
+    return { t: ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-09'].map(k => tipoDia(k) && nomTipo(tipoDia(k))), des: c('2027-01-05', false, false), ofi: c('2027-01-05', true, false), ent: c('2027-01-06', true, true), r: E.r, lar: E.lar, g: E.g,
+      o: ['hoy no voy al gym', 'el jueves voy a oficina', 'mañana trabajo desde casa', 'dentista jueves 4pm', 'el miércoles voy a entrenar', 'entrenar jueves 6pm'].map(x => { const z = ordenTipo(x); return z && [z.k, z.ofi ?? null, z.ent ?? null]; }) };
+  });
+  assert.deepEqual(r.t, ['Oficina y entreno', 'Casa y entreno', 'Oficina, sin entreno', null]);
+  assert.deepEqual(r.des, [['Ir a entrenar 05:30', 'Entrenamiento 05:45', 'Regresar a casa 06:45'], ['Alistarse 06:30', 'Desayuno 07:00'], [], []]);
+  assert.deepEqual(r.ofi, [['Ir a entrenar 05:30', 'Entrenamiento 05:45', 'Regresar a casa 06:45', 'Desayuno 07:00'], ['Alistarse 06:00', 'Cena 18:00'], ['Ir al trabajo 06:40', 'Regresar a casa 17:00'], []]);
+  assert.deepEqual(r.ent, [[], ['Alistarse 04:30', 'Ir al trabajo 07:00'], ['Ir a entrenar 05:00', 'Entrenamiento 05:30'], []]);
+  assert.deepEqual([r.lar, r.r, r.g], [3, { k: '2027-01-08', lar: 3, quedan: 4 }, null], 'el viernes corta los tres seguidos');
+  assert.deepEqual(r.o, [['2027-01-04', null, false], ['2027-01-07', true, null], ['2027-01-05', false, null], null, ['2027-01-06', null, true], null]);
+  assert.deepEqual(p.errores, []);
+});
+
+test('en el celular la semana muestra tres días completos y se desliza', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T12:00:00-05:00'), extra: { cal: calTipos() }, ancho: 390 });
+  if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.click('nav [data-v=semana]');
+  const dias = () => p.locator('#wk .col').evaluateAll(L => L.map(c => c.dataset.k.slice(-2)).join());
+  assert.equal(await dias(), '04,05,06');
+  assert.ok(await p.evaluate(() => { const s = document.getElementById('wkS'); return s.scrollWidth <= s.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth; }), 'nada se corta');
+  await p.click('#wkD button:nth-child(6)'); assert.equal(await dias(), '08,09,10');
+  await p.click('#wkD button:nth-child(1)');
+  const pasa = x => p.evaluate(x => { const s = document.getElementById('wkS'), t = (n, X) => { const o = new Touch({ identifier: 1, target: s, clientX: X, clientY: 300 }); s.dispatchEvent(new TouchEvent(n, { touches: n === 'touchend' ? [] : [o], changedTouches: [o], bubbles: true })); }; t('touchstart', 200); t('touchend', 200 + x); }, x);
+  await pasa(-120); assert.equal(await dias(), '07,08,09');
+  await pasa(-120); await pasa(-120); assert.equal(await dias(), '11,12,13', 'sigue en la otra semana');
   assert.deepEqual(p.errores, []);
 });
 
@@ -461,6 +502,39 @@ test('Outlook manda: se lee por páginas todo 2027, y cambiarlo pide confirmar',
   await p.click('#df .go');
   await p.waitForFunction(() => /No se cambió.*Vuelve a conectarla/.test(document.getElementById('aviso').textContent));
   assert.match(await p.getAttribute('.bk[aria-label^="Proyecto IA"][data-k="2027-01-06"]', 'aria-label'), /18:00/);
+  assert.deepEqual(p.errores, []);
+  await ctx.close();
+});
+
+test('Outlook: cambiar el tipo de día pide confirmar, y se puede deshacer', async () => {
+  const datos = { base: { main: RUTINA } }, hechos = []; let ev = ['2027-01-04', '2027-01-11'].flatMap(semTipos);
+  const f = (k, m) => ({ dateTime: `${k}T${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`, timeZone: 'SA Pacific Standard Time' }), min = d => +d.slice(11, 13) * 60 + +d.slice(14, 16);
+  const ctx = await navegador.newContext({ timezoneId: 'America/Lima', locale: 'es-PE', viewport: { width: 1280, height: 2100 } });
+  await ctx.exposeFunction('leer_', c => datos[c] || {});
+  await ctx.exposeFunction('escribir_', async (x, d) => { const [c, i] = x.split('/'); datos[c] ||= {}; if (d) datos[c][i] = d; else delete datos[c][i]; });
+  await ctx.exposeFunction('outlook_', async (s, t, x) => {
+    if (t === 'outlook_calendar_search') { const a = x.afterDateTime.slice(0, 10), b = x.beforeDateTime.slice(0, 10), L = ev.filter(e => e.k >= a && e.k < b); return [...L.slice(x.offset, x.offset + 25).map(e => ({ id: e.i, subject: e.t, start: f(e.k, e.s), end: f(e.k, e.e), showAs: 'busy', categories: [] })), { totalResultCount: L.length }]; }
+    hechos.push(t);
+    if (t === 'outlook_delete_event') ev = ev.filter(e => e.i !== x.eventId);
+    else if (t === 'outlook_update_event') Object.assign(ev.find(e => e.i === x.eventId), { s: min(x.start.dateTime), e: min(x.end.dateTime) });
+    else { const i = 'nuevo' + hechos.length; ev.push({ i, t: x.subject, k: x.start.dateTime.slice(0, 10), s: min(x.start.dateTime), e: min(x.end.dateTime) }); return [{ id: i }]; }
+    return [{ ok: true }];
+  });
+  await ctx.clock.setFixedTime(new Date('2027-01-04T04:00:00-05:00'));
+  const p = await abrirWeb(ctx, url, true);
+  await p.waitForFunction(() => typeof S !== 'undefined' && S.cal['2027-01-11']?.n === 3);
+  if (await p.isVisible('#dl')) await p.click('#df button');
+  const foto = k => ev.filter(e => e.k === k).map(e => e.t + e.s + '-' + e.e).sort(), antes = foto('2027-01-08');
+  await p.click('#cObj >> text=Descansar el viernes');
+  assert.match(await p.textContent('#dc'), /Quedas con 4 entrenos.*Se quita.*Entrenamiento.*Cambia de hora.*Alistarse/s);
+  assert.equal(hechos.length, 0, 'nada cambia antes de confirmar');
+  await p.click('#df .go');
+  await p.waitForFunction(() => /Viernes 8: casa, sin entreno/.test(document.getElementById('aviso').textContent));
+  assert.deepEqual(foto('2027-01-08'), ['Alistarse390-420', 'Cena1050-1110', 'Desayuno420-480', 'Trabajo480-1020']);
+  assert.equal(hechos.slice(0, 2).concat(hechos.slice(-3)).join().match(/update.*update.*delete.*delete.*delete/) !== null, true, 'quita al final');
+  await p.click('#aviso button');
+  await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent));
+  assert.deepEqual(foto('2027-01-08'), antes);
   assert.deepEqual(p.errores, []);
   await ctx.close();
 });
