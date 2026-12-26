@@ -17,11 +17,15 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Outlook es el horario que manda. La página lo lee completo y solo escribe en él tras confirmar. Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes. Excepción, solo si el usuario lo acepta: `sugerencias()` ofrece ocupar un Proyecto IA, o el trabajo para oficinas (`LUGARES`), sin mover ni borrar ese bloque.
 - `estado(k, x)` dice si un bloque se cumplió: primero lo que dijo el usuario (`days.est`), luego lo detectado. Si no alcanza, se pregunta en el cierre del día.
 - Días laborales de 4 tipos: oficina o casa, con o sin entreno (`tipoDia`, `cambioTipo`). Las horas se copian del día parecido más cercano de Outlook, nunca del código. Los viernes son virtuales salvo excepción. Cada tipo de día tiene su gimnasio (`yo.gym`, lo elige el usuario en Yo). El entreno depende de la recuperación: mínimo 4 por semana, 3 seguidos es raro y más de 3 no.
+- Actividad distinta a la planeada: `otraCosa(k)` nota el uso de programas de IA fuera de un Proyecto IA y la página pregunta; lo confirmado va a `days.hice`. En el celular o el navegador no se puede detectar: se anota con "Estoy en otra cosa".
 - Falta detectar el celular (almuerzo sin usarlo) y la ubicación (entrenamiento): solo puede hacerlo la app de Android, y necesita sincronizar con la web.
+- El usuario duerme a más tardar a las 22:00 (`TARDE`); pasada esa hora se avisa que es tarde.
 - Sueño: `noche(k)` lo calcula con el calendario y con el último y el primer toque de pantalla (`senal/FECHA_us`); el usuario lo confirma o corrige (`days.sh`) y, si no lo hace, vale lo calculado. La app de Android podrá usar el uso real del celular.
 - Ánimo, energía y estrés: solo lo que marca el usuario, por tramos de 2 horas (`days.cs`). Pidió no calcular ni suponer nada hasta que diga lo contrario.
-- Palabra del día: `palabra(k)` la elige con reglas según el calendario y se desbloquea al cumplir el bloque clave de ese día.
+- Palabra del día: `palabra(k)` la elige con reglas según el calendario y se abre sola ese día, a la hora de la actividad clave. Hay 200 distintas, según el día, lo que pasó ayer, cómo durmió y lo que viene mañana. Al abrirse queda fija en `days.pal`.
+- Notas: sin pestaña propia. Se crean desde "Surgió algo" ("nota: …", "… agrégalo como nota", o lo que no parece una actividad) y se ven debajo.
 - Mapas: un solo árbol que nace en "Mi 2027"; los cuatro temas del año se crean una sola vez (`siembra`).
+- Salidas con una persona especial: categoría `salida`, rosada, bloque fijo e importante. Escribir su nombre y un día sin hora propone la mañana completa copiada de la última vez (`planSalida`). El nombre y los gimnasios están en `datos/privado.js`, que nunca va al repositorio: al actualizar la página se sube como `privado.js` y se agrega su `<script>` antes de `nucleo.js`.
 - Objetivos: entrenar 4 veces por semana y leer un libro cada 2 meses.
 
 ## Arquitectura

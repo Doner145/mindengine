@@ -2,19 +2,22 @@
 // S.rut: ids de la rutina inicial, que deja de usarse en las semanas que ya vienen de Outlook.
 let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {}, cal: {}, senal: {} };
 
+// Nombres propios del usuario: viven en datos/privado.js, fuera del repositorio. Sin ese archivo se usan nombres generales.
+const PRIV = typeof PRIVADO === 'undefined' ? {} : PRIVADO;
 // Los colores de Outlook: fondo y borde.
 const COL = {
   verde: ['#b0e6ae', '#22a71e'], purpura: ['#d6d1f9', '#7b6be9'], amarilla: ['#eee2ae', '#c5a311'], cyan: ['#afebef', '#11bcc7'], 'azul oscuro': ['#9dd6d6', '#0f7171'],
-  azul: ['#b8ecfb', '#12c1f2'], '': ['#aed4ee', '#1179c4'], otro: ['#b3d2e6', '#2c76a6'], roja: ['#f3bcc0', '#d13438'], naranja: ['#fbd5b0', '#e07a1f']
+  azul: ['#b8ecfb', '#12c1f2'], '': ['#aed4ee', '#1179c4'], otro: ['#b3d2e6', '#2c76a6'], roja: ['#f3bcc0', '#d13438'], naranja: ['#fbd5b0', '#e07a1f'], rosa: ['#f7c2e0', '#e3459b']
 };
 const TIPOS = {
   trabajo: ['Trabajo', COL.cyan], proyectos: ['Proyecto IA', COL['']], influ: ['Influencer IA', COL['']], salud: ['Entrenamiento', COL.amarilla], comida: ['Comidas', COL.verde],
-  ruta: ['Traslados', COL.purpura], casa: ['Casa y orden', COL['azul oscuro']], aseo: ['Cuidado personal', COL.azul], familia: ['Citas y familia', COL.roja], otro: ['Otros', COL.otro]
+  salida: [PRIV.salida || 'Salidas', COL.rosa], ruta: ['Traslados', COL.purpura], casa: ['Casa y orden', COL['azul oscuro']], aseo: ['Cuidado personal', COL.azul], familia: ['Citas y familia', COL.roja], otro: ['Otros', COL.otro]
 };
 // w: viene de otro calendario, como el del trabajo. Sin categoría lleva el azul de siempre.
 const colores = x => x.w ? COL.otro : x.cat === undefined || !x.cat && x.a !== 'otro' ? (TIPOS[x.a] || TIPOS.otro)[1] : COL[x.cat] || COL[x.cat.split(' ')[0]] || COL[''];
 const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const REGLAS = [
+  ['salida', { test: t => (/^salida\b/.test(t) || !!PRIV.salida && t.split(/[^a-z0-9]+/).includes(sig(PRIV.salida))) && !/entren|gym|gimnasio|calisten/.test(t) }], // entrenar juntos sigue contando como entreno
   ['influ', /influencer/], ['proyectos', /proyecto|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
   ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
 ];
@@ -57,9 +60,9 @@ const plan = k => {
     .filter(([id, i]) => i.s && (i.date === k || i.wd?.includes(wd(k))) && !(O && S.rut?.[id]) && !(fer && i.a === 'trabajo'))
     .flatMap(([id, i]) => (mv[id] || [{ s: M(i.s), e: M(i.e) }]).map(g => ({
       id, t: i.t, a: S.rut?.[id] ? area(i.t, i.a) : i.a, s: g.s, e: g.e, mv: !!mv[id],
-      fix: i.a === 'trabajo' || i.a === 'familia' || !!i.date && !i.flex
+      fix: ['trabajo', 'familia', 'salida'].includes(i.a) || !!i.date && !i.flex
     })))
-    .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: x.t, a: area(x.t, x.w ? 'trabajo' : 'otro'), cat: x.c, w: x.w, g: x.g, f: x.f, s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
+    .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: PRIV.salida && /^salida\s*$/i.test(x.t) ? PRIV.salida : x.t, a: area(x.t, x.w ? 'trabajo' : 'otro'), cat: x.c, w: x.w, g: x.g, f: x.f, s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
     .sort((a, b) => a.s - b.s || a.e - b.e);
 };
 
@@ -125,7 +128,24 @@ function detectado(k, x) {
   if (sinPantalla(x)) return suma(L, 'ap', x, enPc()) >= d / 3 ? 0 : null;
   return null;
 }
-const PREGUNTA = ['trabajo', 'salud', 'proyectos', 'influ', 'comida', 'casa', 'familia'];
+// Lo que hizo en vez de lo planeado, confirmado por el usuario. days.hice: [{a, s, e}].
+const hiceDe = k => S.days[k]?.hice || [];
+// Usar Claude u otro programa de IA mientras el horario dice otra cosa es hacer Proyecto IA: aquí se nota y luego se pregunta.
+// En el trabajo no se pregunta. Devuelve el tramo más reciente de hoy, de 30 minutos o más, que siga sin responder.
+const APPS_IA = ['claude', 'chatgpt', 'codex', 'cursor', 'code', 'windsurf'];
+function otraCosa(k = today()) {
+  const A = S.yo.main?.apps?.proyectos, L = senales(k), P0 = plan(k), no = S.days[k]?.noh || []; if (!L.length) return null;
+  let t = null, u = null;
+  for (let b = 0; b < 96; b++) {
+    const q = { s: b * 15, e: b * 15 + 15 }, dentro = P0.some(x => ['proyectos', 'influ', 'trabajo'].includes(x.a) && x.s < q.e && x.e > q.s) || hiceDe(k).some(x => x.s < q.e && x.e > q.s);
+    if (dentro || suma(L, 'ap', q, enPc(A?.length ? A : APPS_IA)) < 8) { t = null; continue; }
+    t ? t.e = q.e : t = q; if (t.e - t.s >= 30) u = t;
+  }
+  if (!u || no.includes(u.s)) return null;
+  if (k === today()) u.e = Math.min(u.e, Math.max(u.s + 15, nowM()));
+  return { ...u, a: 'proyectos', x: P0.filter(x => x.s < u.e && x.e > u.s) };
+}
+const PREGUNTA = ['trabajo', 'salud', 'proyectos', 'influ', 'comida', 'casa', 'familia', 'salida'];
 const paso = (k, x) => k < today() || k === today() && x.e <= nowM();
 const estado = (k, x) => {
   const d = S.days[k], c = x.id + x.s, v = d?.est?.[c] ?? (d?.bk?.[c] ? 1 : null);
@@ -255,8 +275,18 @@ function modelo(k, ofi, ent) {
   return null;
 }
 // Cada tipo de día puede tener su gimnasio (yo.gym: { o: con oficina, c: desde casa }). La calistenia y los parques no cambian.
-const gymDe = (x, ofi) => x.a === 'salud' && !/calisten|parque/.test(sig(x.t + ' ' + (x.l || ''))) && S.yo.main?.gym?.[ofi ? 'o' : 'c'] || null;
+const gymDe = (x, ofi) => x.a === 'salud' && !/calisten|parque/.test(sig(x.t + ' ' + (x.l || ''))) && (S.yo.main?.gym || PRIV.gym)?.[ofi ? 'o' : 'c'] || null;
 const otroGym = (dias = 60) => [...Array(dias)].map((_, i) => add(today(), i + 1)).flatMap(k => { const t = deOutlook(k) && tipoDia(k); return t ? plan(k).filter(x => x.o && !x.w && gymDe(x, t.ofi) && sig(x.l || '') !== sig(gymDe(x, t.ofi))).map(x => ({ k, x, l: gymDe(x, t.ofi) })) : []; });
+// Un día con salida: copia las horas de la última vez que entrenó y salió, hasta el regreso a casa. Avisa lo que se cruza y no lo toca.
+const conSalida = k => plan(k).some(x => x.a === 'salida' && x.o), modeloSalida = () => { const D = [...Array(120)].map((_, i) => add(today(), -i)).filter(k => conSalida(k)); return D.find(k => plan(k).some(x => x.a === 'salud')) || D[0] || null; };
+function diaSalida(k, m, ent = true) {
+  const A0 = plan(m).filter(x => !x.w && !x.g), i = A0.findIndex(x => x.a === 'salida'), v = A0.findIndex((x, j) => j > i && x.a === 'ruta');
+  let N = A0.slice(0, (v < 0 ? i : v) + 1); if (!ent) N = N.slice(N.findIndex(x => x.a === 'salida')).filter(x => x.a !== 'salud');
+  const ini = N[0].s, fin = N.at(-1).e, L = plan(k), R = [...N], Q = [], V = [], suyo = x => x.o && !x.w && !x.g && ['salud', 'ruta', 'aseo', 'comida'].includes(x.a) && x.s < fin && (x.e > ini || x.s < 720);
+  for (const x of L.filter(suyo)) { const j = R.findIndex(y => sig(y.t) === sig(x.t) || y.a === 'salud' && x.a === 'salud'); if (j < 0) Q.push(x); else { const [y] = R.splice(j, 1); if (y.s !== x.s || y.e !== x.e || y.l && y.l !== x.l) V.push({ x, s: y.s, e: y.e, ...(y.l && y.l !== x.l ? { l: y.l } : {}) }); } }
+  const A = R.map(y => ({ t: y.a === 'salida' && PRIV.salida ? PRIV.salida : y.t.trim(), s: y.s, e: y.e, l: y.l })), toc = new Set([...Q, ...V.map(z => z.x)]);
+  return { Q, V, A, choca: [...new Set(L.filter(x => !toc.has(x) && !x.f && [...A, ...V].some(y => y.s < x.e && y.e > x.s)).map(x => x.t.trim()))] };
+}
 // Qué quitar, mover y agregar para que el día pase a ser de otro tipo. Solo toca lo personal: nunca citas ni reuniones.
 function cambioTipo(k, ofi, ent) {
   const t = tipoDia(k); if (!t || !deOutlook(k)) return null;
@@ -333,7 +363,7 @@ function rueda(k = today()) {
   const de = {
     Cuerpo: [cumple('entrenaste', 'salud'), s && [Math.max(1, 10 - Math.abs(s - 7.5) * 2.5), 'duermes ' + s.toFixed(1) + ' h']],
     Mente: [an && [an * 2, 'ánimo ' + an.toFixed(1) + ' de 5'], en && [en * 2, 'energía ' + en.toFixed(1) + ' de 5'], cumple('comidas', 'comida')],
-    Trabajo: [cumple('cumpliste', 'trabajo')], Familia: [cumple('citas', 'familia')],
+    Trabajo: [cumple('cumpliste', 'trabajo')], Familia: [cumple('citas', 'familia')], 'Diversión': [cumple('salidas', 'salida')],
     Crecimiento: [cumple('proyectos', 'proyectos', 'influ'), le && [Math.min(10, le / 14 / (yo.leoMeta || 20) * 10), le + ' páginas']]
   };
   return Object.fromEntries(RUEDA.map(a => {
@@ -467,30 +497,41 @@ const mover = (k, id, s, k2, s2, dur) => ensayar(pon => {
 });
 
 // ---------- Palabra del día: sale de lo que hay en el calendario, con reglas propias ----------
-// La primera regla que calza manda. Cada una dice sus palabras (rotan por fecha), por qué, y qué bloque la desbloquea.
+// La primera regla que calza manda. Cada una dice sus palabras (rotan por fecha), por qué, y qué actividad marca la hora en que se abre. Son 200 distintas.
 function palabra(k) {
   const L = plan(k), F0 = fechas(k), O = deOutlook(k), td = tipoDia(k), finde = [0, 6].includes(P(k).getDay());
   if (!L.length && !F0.length && !O) return null;
   const mas = f => L.filter(f).sort((a, b) => (b.e - b.s) - (a.e - a.s))[0], suma = f => L.filter(f).reduce((n, x) => n + x.e - x.s, 0);
   const crea = x => x.a === 'proyectos' || x.a === 'influ', ent = mas(x => x.a === 'salud'), tra = mas(esTrab), cum = F0.find(f => /cumple/.test(sig(f.t))), fer = F0.find(f => f.fer);
-  const junta = x => x.g && x.a !== 'salud' && !esTrab(x), J = L.filter(junta), seg = ent ? tramo(k, vaEnt) : 0, cita = mas(x => x.a === 'familia');
+  const junta = x => x.g && x.a !== 'salud' && !esTrab(x), J = L.filter(junta), seg = ent ? tramo(k, vaEnt) : 0, cita = mas(x => x.a === 'familia'), sal = mas(x => x.a === 'salida');
+  // Lo que ya pasó: cómo le fue ayer y cómo durmió. Lo que viene: mañana. Solo se miran datos anteriores a que se abra.
+  const y = add(k, -1), z = add(k, 1), ya = k <= today(), n = Math.round(P(k) / 864e5), ay = ya ? plan(y).map(q => estado(y, q).v).filter(v => v !== null) : [], bien = ay.filter(v => v === 1).length, nn = ya ? noche(k) : null, eje = ent || tra;
+  const mala = nn && nn.por !== 'calendario' && nn.h < 6, bajo = ay.length > 2 && bien / ay.length < .4, alto = ay.length > 2 && bien / ay.length >= .8;
+  const cm = fechas(z).find(f => /cumple/.test(sig(f.t))), sm = plan(z).find(q => q.a === 'salida'), tm = tipoDia(z), viene = cm ? 'es ' + cm.t[0].toLowerCase() + cm.t.slice(1) : sm ? 'tienes ' + sm.t.trim() : !td && tm?.ofi && tm.ent ? 'tienes entreno y oficina' : '';
   const R = [
-    [cum, ['Cariño', 'Gratitud', 'Cercanía'], () => 'Es ' + cum.t[0].toLowerCase() + cum.t.slice(1) + '.'],
-    [fer && !td, ['Pausa', 'Libertad', 'Respiro'], () => 'Es feriado: el día es tuyo.', ent],
-    [J.length >= 3, ['Escucha', 'Claridad', 'Paciencia'], () => 'Tienes ' + J.length + ' reuniones.', mas(junta)],
-    [seg >= 3, ['Equilibrio', 'Aguante', 'Temple'], () => 'Entrenas ' + seg + ' días seguidos: escucha a tu cuerpo.', ent],
-    [td?.ofi && ent, ['Energía', 'Empuje', 'Impulso'], () => 'Entrenas y además vas a la oficina.', ent],
-    [td?.ofi, ['Presencia', 'Conexión', 'Encuentro'], () => 'Vas a la oficina.', tra],
-    [suma(crea) >= 120, ['Crear', 'Imaginar', 'Construir'], () => 'Tienes ' + H(suma(crea)) + ' para tus proyectos.', mas(crea)],
-    [td && ent, ['Disciplina', 'Fuerza', 'Constancia'], () => 'Entrenas y trabajas desde casa.', ent],
-    [td, ['Enfoque', 'Calma', 'Recarga'], () => 'Trabajas desde casa y tu cuerpo descansa.', tra],
-    [ent, ['Movimiento', 'Vitalidad', 'Constancia'], () => 'Tu día gira en el entrenamiento.', ent],
-    [cita, ['Compañía', 'Cercanía', 'Encuentro'], () => 'Lo principal es ' + cita.t + '.', cita],
-    [finde || !L.length, ['Descanso', 'Calma', 'Respiro'], () => 'Tienes el día casi libre.'],
-    [true, ['Orden', 'Avance', 'Ritmo'], () => 'Tienes ' + L.length + (L.length === 1 ? ' actividad.' : ' actividades.'), mas(x => x.a !== 'comida')]
+    [cum, 'Cariño Gratitud Festejo Memoria Abrazo Homenaje Alegría Detalle Brindis Vínculo Celebrar'.split(' '), () => 'Es ' + cum.t[0].toLowerCase() + cum.t.slice(1) + '.'],
+    [sal, 'Compartir Cercanía Complicidad Ternura Risas Magia Atención Encanto Ilusión Aventura Dulzura'.split(' '), () => 'Hoy tienes ' + sal.t.trim() + '.', sal],
+    [fer && !td, 'Pausa Libertad Respiro Desconexión Ocio Siesta Placer Ligereza Paseo Tregua Holgura'.split(' '), () => 'Es feriado: el día es tuyo.', ent],
+    [mala, 'Reposo Suavidad Cuidarse Lentitud Amabilidad Desacelerar Dormir Reparar Tibieza Alivio Contención'.split(' '), () => 'Dormiste ' + H(Math.round(nn.h * 60)) + ': hoy ve más despacio.', eje],
+    [bajo, 'Recomenzar Reinicio Perdón Resiliencia Retomar Renacer Oportunidad Adaptación Levantarse Corregir Aprendizaje Volver'.split(' '), () => 'Ayer cumpliste ' + bien + ' de ' + ay.length + ': hoy empiezas de nuevo.', eje],
+    [alto && n % 2, 'Orgullo Victoria Logro Satisfacción Mérito Racha Cosecha Triunfo Reconocimiento Plenitud Excelencia Continuar'.split(' '), () => 'Ayer cumpliste ' + bien + ' de ' + ay.length + ': sigue así.', eje],
+    [viene, 'Preparación Anticipar Planear Previsión Expectativa Alistar Organizar Antesala Estrategia Provisión Ensayo'.split(' '), () => 'Mañana ' + viene + ': prepárate.', eje],
+    [J.length >= 3, 'Escucha Claridad Paciencia Diálogo Acuerdo Síntesis Tacto Criterio Asertividad Consenso Precisión'.split(' '), () => 'Tienes ' + J.length + ' reuniones.', mas(junta)],
+    [seg >= 3, 'Equilibrio Aguante Temple Resistencia Prudencia Medida Dosis Regulación Mesura Estiramiento Tenacidad'.split(' '), () => 'Entrenas ' + seg + ' días seguidos: escucha a tu cuerpo.', ent],
+    [td?.ofi && ent, 'Energía Empuje Impulso Potencia Garra Vigor Brío Intensidad Arranque Coraje Ímpetu'.split(' '), () => 'Entrenas y además vas a la oficina.', ent],
+    [td?.ofi, 'Presencia Conexión Encuentro Colaboración Equipo Iniciativa Cordialidad Liderazgo Confianza Aporte Diplomacia'.split(' '), () => 'Vas a la oficina.', tra],
+    [suma(crea) >= 120, 'Crear Imaginar Construir Inventar Diseñar Experimentar Innovar Explorar Visión Prototipo Curiosidad'.split(' '), () => 'Tienes ' + H(suma(crea)) + ' para tus proyectos.', mas(crea)],
+    [td && ent, 'Disciplina Fuerza Constancia Hábito Determinación Voluntad Compromiso Firmeza Superación Perseverancia Entereza'.split(' '), () => 'Entrenas y trabajas desde casa.', ent],
+    [td, 'Enfoque Concentración Recarga Método Serenidad Autonomía Profundidad Orden Eficacia Sencillez Prioridad'.split(' '), () => 'Trabajas desde casa y tu cuerpo descansa.', tra],
+    [ent, 'Movimiento Vitalidad Agilidad Salud Flexibilidad Oxígeno Ritmo Destreza Postura Pulso Soltura'.split(' '), () => 'Tu día gira en el entrenamiento.', ent],
+    [cita, 'Compañía Cuidado Encargo Apoyo Lealtad Puntualidad Familia Generosidad Empatía Hogar Respeto'.split(' '), () => 'Lo principal es ' + cita.t + '.', cita],
+    [finde || !L.length, 'Descanso Calma Silencio Contemplar Naturaleza Lectura Quietud Bienestar Sosiego Música Paz'.split(' '), () => 'Tienes el día casi libre.'],
+    [true, 'Avance Fluir Progreso Decisión Audacia Optimismo Esperanza Humildad Sabiduría Propósito Horizonte'.split(' '), () => 'Tienes ' + L.length + (L.length === 1 ? ' actividad.' : ' actividades.'), mas(x => x.a !== 'comida')]
   ];
-  const [, W, por, x] = R.find(r => r[0]), n = Math.round(P(k) / 864e5);
-  return { t: W[n % W.length], por: por(), x, si: x ? estado(k, x).v === 1 : k <= today(), no: !!x && estado(k, x).v === 0 };
+  const g = S.days[k]?.pal, [, W, por, x] = R.find(r => r[0]);
+  if (g) return { ...g, x: null, si: true }; // ya se abrió: no cambia más
+  const h = x ? x.s : 480; // sin actividad clave se abre a las 8
+  return { t: W[n % W.length], por: por(), x, h, si: k < today() || k === today() && nowM() >= h };
 }
 const ganadas = () => { const L = []; for (let k = '2027-01-01'; k <= today() && k < '2028'; k = add(k, 1)) { const w = palabra(k); if (w?.si) L.push([k, w.t]); } return L; };
 
@@ -511,15 +552,17 @@ function noche(k) {
   return { a, b, h: (b - a) / 60, por: ult !== null && a === ult || b !== B ? 'pantalla' : 'calendario' };
 }
 // Para adultos se recomienda dormir entre 7 y 9 horas.
-const juzga = h => h < 6 ? ['mal', 'Muy corto'] : h < 7 ? ['reg', 'Corto'] : h <= 9 ? ['bien', 'Correcto'] : ['reg', 'Largo'];
+// El usuario se acuesta a más tardar a las 22:00: después de esa hora ya es tarde.
+const TARDE = 1320 - 1440;
+const juzga = (h, a) => h < 6 ? ['mal', 'Muy corto'] : a > TARDE ? ['reg', 'Te acostaste tarde'] : h < 7 ? ['reg', 'Corto'] : h <= 9 ? ['bien', 'Correcto'] : ['reg', 'Largo'];
 // La hora ideal para acostarse la noche antes de k, según a qué hora empieza ese día.
 function ideal(k) {
   const b = despierta(k), meta = (S.yo.main?.suenoMeta || 7.5) * 60, A = acuesta(add(k, -1)); if (b === null) return null;
-  const a = b - meta; return { a, b, h: meta / 60, tarde: A !== null && A - 1440 > a ? { a: A - 1440, h: (b - A + 1440) / 60 } : null };
+  const a = Math.min(b - meta, TARDE); return { a, b, h: (b - a) / 60, tarde: A !== null && A - 1440 > a ? { a: A - 1440, h: (b - A + 1440) / 60 } : null };
 }
 function sueno(n = 14, k = today()) {
   const L = [...Array(n)].map((_, i) => add(k, i - n + 1)).map(d => ({ k: d, n: noche(d) })), C = L.filter(x => x.n), A = C.filter(x => x.n.a !== undefined).map(x => x.n.a), prom = C.length ? C.reduce((s, x) => s + x.n.h, 0) / C.length : null;
-  return { L, n: C.length, prom, bien: C.filter(x => juzga(x.n.h)[0] === 'bien').length, varia: A.length > 2 ? Math.max(...A) - Math.min(...A) : null, meta: C.filter(x => { const s = S.days[x.k]?.si; return s && x.n.a !== undefined && x.n.a <= s.a + 20; }).length, metas: C.filter(x => S.days[x.k]?.si).length };
+  return { L, n: C.length, prom, tarde: A.filter(a => a > TARDE).length, bien: C.filter(x => juzga(x.n.h, x.n.a)[0] === 'bien').length, varia: A.length > 2 ? Math.max(...A) - Math.min(...A) : null, meta: C.filter(x => { const s = S.days[x.k]?.si; return s && x.n.a !== undefined && x.n.a <= s.a + 20; }).length, metas: C.filter(x => S.days[x.k]?.si).length };
 }
 
 // ---------- Cómo estás: solo lo que marca el usuario, nunca un cálculo. days.cs: { tramo de 2 horas: {a: ánimo, e: energía, t: estrés} } ----------

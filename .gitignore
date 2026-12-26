@@ -1,5 +1,6 @@
 # Datos personales y firma: este repositorio es público, nunca subirlos.
 mi-2027/datos/*.json
+mi-2027/datos/privado.js
 mi-2027/*.jks
 mi-2027/keystore.properties
 

@@ -37,7 +37,7 @@ const PAISAJES = {
 };
 // Qué paisaje toca a esa hora: primero el nombre de la actividad, luego su tipo y al final el día.
 const GUION = [['biblioteca', /lectura|\bleer\b|libro|estudi|curso/], ['plaza', /sunat|reniec|banco|notari|tramite|municip/], ['parque', /calisten|parque|correr|caminar/], ['campamento', /dormir|acostar/], ['fiesta', /cumple|fiesta/], ['playa', /playa/]];
-const POR_TIPO = { salud: 'estadio', proyectos: 'circuito', influ: 'estudio', comida: 'cafe', ruta: 'carretera', casa: 'jardin', aseo: 'lago', familia: 'feria' };
+const POR_TIPO = { salud: 'estadio', proyectos: 'circuito', influ: 'estudio', comida: 'cafe', ruta: 'carretera', casa: 'jardin', aseo: 'lago', familia: 'feria', salida: 'plaza' };
 const enHora = (k, m) => plan(k).filter(x => x.s <= m && m < x.e).pop();
 function escena(k, m) {
   const x = enHora(k, m), td = tipoDia(k), F0 = fechas(k), t = x && sig(x.t);
