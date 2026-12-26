@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -115,8 +116,12 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String) = view.evaluateJavascript(margenes, null)
 
             // Si Android cierra el proceso de la página por memoria, se vuelve a abrir en vez de cerrar la app.
+            // Si se cae otra vez enseguida, se avisa: reabrir sin fin dejaría la pantalla en blanco.
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                recreate()
+                val ahora = SystemClock.elapsedRealtime()
+                val seguida = ultimaCaida != 0L && ahora - ultimaCaida < 5 * 60_000
+                ultimaCaida = ahora
+                if (seguida) avisarCaida() else recreate()
                 return true
             }
         }
@@ -161,6 +166,16 @@ class MainActivity : ComponentActivity() {
         decir("Tu celular no tiene una app para elegir archivos.")
     }
 
+    private fun avisarCaida() {
+        AlertDialog.Builder(this)
+            .setTitle("No se pudo mostrar la agenda")
+            .setMessage("Tus datos siguen guardados. Actualiza \"Android System WebView\" en Play Store y vuelve a intentar.")
+            .setPositiveButton("Reintentar") { _, _ -> recreate() }
+            .setNegativeButton("Cerrar") { _, _ -> finish() }
+            .setCancelable(false)
+            .show()
+    }
+
     private fun avisarSiWebViewViejo() {
         val version = WebViewCompat.getCurrentWebViewPackage(this)?.versionName?.substringBefore('.')?.toIntOrNull() ?: return
         if (version >= WEBVIEW_MINIMO) return
@@ -175,6 +190,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        var ultimaCaida = 0L
         const val PAGINA = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html"
         const val MAXIMO = 5_000_000
         const val WEBVIEW_MINIMO = 104 // la página usa `translate` de CSS
