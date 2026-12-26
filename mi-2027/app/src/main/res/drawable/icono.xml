@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El anillo de 24 horas con montañas adentro. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,28 A26,26 0 0 1 80,54" android:strokeColor="#3FDCFF" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M77.4,65.5 A26,26 0 0 1 42.5,77.4" android:strokeColor="#6FB0FF" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M32.5,68.6 A26,26 0 0 1 42.5,30.6" android:strokeColor="#86F2CD" android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M37,63 L49,47 L55,55 L60,49 L71,63 Z" android:fillColor="#EEF7FF" />
+</vector>

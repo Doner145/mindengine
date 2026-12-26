@@ -1,0 +1,194 @@
+package com.mi2027.agenda
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.addCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import org.json.JSONObject
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.time.LocalDate
+import java.util.concurrent.Executors
+
+class MainActivity : ComponentActivity() {
+    private lateinit var web: WebView
+    private lateinit var puente: Puente
+    private lateinit var repositorio: Repositorio
+    private val disco = Executors.newSingleThreadExecutor()
+    private var margenes = ""
+
+    private val exportarA = registerForActivityResult(CreateDocument("application/json")) { uri -> uri?.let(::exportar) }
+    private val importarDe = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::importar) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        super.onCreate(savedInstanceState)
+        repositorio = Repositorio(BaseDatos.de(this))
+        puente = Puente(
+            repositorio,
+            rutinaInicial = ::rutinaIncluida,
+            pedirExportar = { runOnUiThread { abrir { exportarA.launch("mi-2027-copia-${LocalDate.now()}.json") } } },
+            // Muchos celulares no reconocen el tipo .json: se muestran todos los archivos y se revisa el contenido.
+            pedirImportar = { runOnUiThread { abrir { importarDe.launch(arrayOf("*/*")) } } },
+        )
+        web = crearWeb()
+        val marco = FrameLayout(this).apply {
+            setBackgroundColor(getColor(R.color.noche))
+            addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        setContentView(marco)
+        ViewCompat.setOnApplyWindowInsetsListener(marco) { _, insets ->
+            val barras = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val teclado = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            marco.setPadding(barras.left, 0, barras.right, teclado)
+            val px = resources.displayMetrics.density
+            val abajo = if (teclado > 0) 0 else barras.bottom
+            margenes = "document.documentElement.style.setProperty('--sat','${barras.top / px}px');" +
+                "document.documentElement.style.setProperty('--sab','${abajo / px}px');"
+            web.evaluateJavascript(margenes, null)
+            WindowInsetsCompat.CONSUMED
+        }
+        onBackPressedDispatcher.addCallback(this) {
+            web.evaluateJavascript("window.atras?.()") { if (it != "true") moveTaskToBack(true) }
+        }
+        web.loadUrl(PAGINA)
+        avisarSiWebViewViejo()
+    }
+
+    override fun onPause() {
+        web.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        web.onResume()
+    }
+
+    override fun onDestroy() {
+        (web.parent as? FrameLayout)?.removeView(web)
+        web.destroy()
+        disco.shutdown()
+        super.onDestroy()
+    }
+
+    // El JavaScript es el de la propia app: solo se cargan sus archivos y no hay permiso de internet.
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun crearWeb() = WebView(this).apply {
+        setBackgroundColor(getColor(R.color.noche))
+        isVerticalScrollBarEnabled = false
+        settings.javaScriptEnabled = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        addJavascriptInterface(puente, "Android")
+        val archivos = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this@MainActivity))
+            .build()
+        webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
+                archivos.shouldInterceptRequest(request.url)
+                    ?: WebResourceResponse("text/plain", "utf-8", 403, "Bloqueado", emptyMap(), "".byteInputStream())
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.toString() != PAGINA
+
+            override fun onPageFinished(view: WebView, url: String) = view.evaluateJavascript(margenes, null)
+
+            // Si Android cierra el proceso de la página por memoria, se vuelve a abrir en vez de cerrar la app.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                recreate()
+                return true
+            }
+        }
+    }
+
+    private fun rutinaIncluida(): String? = try {
+        assets.open("rutina.json").bufferedReader().use { it.readText() }
+    } catch (e: FileNotFoundException) {
+        null
+    }
+
+    private fun exportar(uri: Uri) = disco.execute {
+        val mensaje = try {
+            val texto = Respaldo.exportar(repositorio.todos(), LocalDate.now().toString())
+            val salida = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no se pudo abrir el archivo")
+            salida.use { it.write(texto.toByteArray()) }
+            "Copia guardada."
+        } catch (e: Exception) {
+            "No se pudo guardar la copia: ${e.message}"
+        }
+        decir(mensaje)
+    }
+
+    private fun importar(uri: Uri) = disco.execute {
+        puente.recibir {
+            val entrada = contentResolver.openInputStream(uri) ?: throw IOException("no se pudo abrir")
+            val bytes = entrada.use { it.readNBytesCompat(MAXIMO + 1) }
+            if (bytes.size > MAXIMO) throw CopiaInvalida("El archivo es demasiado grande para ser una copia de Mi 2027.")
+            bytes.decodeToString()
+        }
+        // Si la página aún está cargando, ella misma pregunta al terminar.
+        runOnUiThread { if (!isDestroyed) web.evaluateJavascript("window.revisarImportacion?.()", null) }
+    }
+
+    private fun decir(mensaje: String) = runOnUiThread {
+        if (!isDestroyed) web.evaluateJavascript("window.decir?.(${JSONObject.quote(mensaje)})", null)
+    }
+
+    private fun abrir(selector: () -> Unit) = try {
+        selector()
+    } catch (e: ActivityNotFoundException) {
+        decir("Tu celular no tiene una app para elegir archivos.")
+    }
+
+    private fun avisarSiWebViewViejo() {
+        val version = WebViewCompat.getCurrentWebViewPackage(this)?.versionName?.substringBefore('.')?.toIntOrNull() ?: return
+        if (version >= WEBVIEW_MINIMO) return
+        AlertDialog.Builder(this)
+            .setTitle("Falta una actualización")
+            .setMessage("La app necesita una versión más nueva de \"Android System WebView\" (tienes la $version). Actualízala en Play Store y vuelve a abrir Mi 2027.")
+            .setPositiveButton("Actualizar") { _, _ ->
+                abrir { startActivity(Intent(Intent.ACTION_VIEW, "market://details?id=com.google.android.webview".toUri())) }
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private companion object {
+        const val PAGINA = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html"
+        const val MAXIMO = 5_000_000
+        const val WEBVIEW_MINIMO = 104 // la página usa `translate` de CSS
+    }
+}
+
+/** InputStream.readNBytes existe recién desde Android 13. */
+private fun java.io.InputStream.readNBytesCompat(limite: Int): ByteArray {
+    val salida = java.io.ByteArrayOutputStream()
+    val trozo = ByteArray(8192)
+    while (salida.size() < limite) {
+        val n = read(trozo, 0, minOf(trozo.size, limite - salida.size()))
+        if (n < 0) break
+        salida.write(trozo, 0, n)
+    }
+    return salida.toByteArray()
+}

@@ -1,0 +1,14 @@
+# Datos personales y firma: este repositorio es público, nunca subirlos.
+mi-2027/datos/*.json
+mi-2027/*.jks
+mi-2027/keystore.properties
+
+# Compilación
+mi-2027/local.properties
+.gradle/
+.kotlin/
+.idea/
+build/
+*.apk
+*.iml
+node_modules/

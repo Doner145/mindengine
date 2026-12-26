@@ -1,0 +1,20 @@
+MI 2027: agenda que se reacomoda sola
+
+INSTALAR EN EL CELULAR (Android 10 o más nuevo)
+Opción A, sin computadora: abre el archivo .apk en el celular y permite instalar
+desde esa app cuando Android lo pregunte.
+Opción B, por USB:
+1. En el celular: Ajustes > Acerca del teléfono > toca 7 veces "Número de compilación".
+2. En Opciones de desarrollador activa "Depuración por USB" y conecta el cable.
+3. Abre esta carpeta en Android Studio, elige tu celular arriba y pulsa Run (el triángulo).
+
+ARCHIVOS QUE NO ESTÁN EN GIT (guárdalos tú, el repositorio es público)
+- datos/rutina.json: tu rutina y los cumpleaños. Sin él, la app compila pero arranca vacía.
+- mi2027.jks y keystore.properties: la firma. Sin ellos, una versión nueva no se instala
+  encima de la anterior y habría que desinstalar, lo que borra los datos.
+
+PRUEBAS
+- Datos:  ./gradlew testDebugUnitTest
+- Página: node --test pruebas/web.test.mjs   (requiere playwright)
+
+ESTADO: etapa 1 de 5. No pasar a la etapa 2 hasta confirmar que la 1 funciona en el celular.

@@ -1,0 +1,42 @@
+# Mi 2027: app Android de agenda que se reacomoda sola
+
+Zona horaria: America/Lima. Interfaz y mensajes en español simple.
+Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del celular también. Aspecto futurista y azul.
+
+## Punto de partida
+- `web/index.html`: prototipo que ya funciona. Conserva su diseño, `reflow()` (reacomodo), `leer()` (texto a evento) y `plan()`.
+- `datos/rutina.json`: datos iniciales, `items` (bloques semanales, cumpleaños, feriados) y `habits`. Son datos personales: no subirlos a un repositorio público.
+- El prototipo guarda con `window.claude.use("db")`, que no existe fuera de Claude. Reemplázalo por un puente local con la misma forma: `collection(c).onSnapshot`, `doc(p).set`, `doc(p).delete`.
+
+## Arquitectura
+- Kotlin, una actividad con WebView que carga `web/index.html` desde assets con WebViewAssetLoader. minSdk 29.
+- Datos locales en Room. Botones para exportar e importar JSON.
+- Puente JS a Kotlin limitado a: datos, voz y alarmas. El WebView solo carga contenido local.
+- Incluir las fuentes en la app para que funcione sin internet.
+
+## Voz
+- Botón de micrófono junto a la barra "Surgió algo". Usar SpeechRecognizer nativo en es-PE (el WebView no trae reconocimiento de voz).
+- Lo dictado pasa por `leer()` y muestra la misma propuesta. Nunca aplicar sin confirmar.
+- Convertir números hablados: "a las cuatro y media", "dos horas", "mediodía".
+- Órdenes: "me demoré 30 minutos", "hoy no voy al gym", "pasa Proyecto IA a mañana".
+
+## Alarmas
+- La app es dueña de sus alarmas: `AlarmManager.setAlarmClock`. Android no permite leer ni editar las alarmas ya creadas en la app Reloj.
+- Tras cada cambio aplicado: cancelar y reprogramar las alarmas de los próximos 7 días. Sin duplicados: un id estable por fecha y bloque.
+- Por defecto: alarma fuerte al inicio del primer bloque del día y aviso 10 min antes de citas y traslados. Ajustable por bloque: alarma, aviso o nada.
+- La propuesta de reacomodo también muestra qué alarmas cambian ("4:30 pasa a 6:00").
+- Pantalla de alarma con Apagar y Posponer 10 min.
+- Reprogramar en BOOT_COMPLETED, cambio de hora, cambio de zona y actualización de la app.
+- Permisos: revisar en la documentación vigente alarmas exactas, notificaciones y pantalla completa. Pedirlos explicando para qué. Si falta uno, avisar en pantalla: nunca fallar en silencio.
+- Guiar al usuario para quitar la restricción de batería, porque algunos fabricantes detienen las alarmas.
+
+## Etapas (probar en el celular antes de seguir)
+1. App instalada con el diseño y los datos locales.
+2. Alarmas: suenan con pantalla apagada, app cerrada y después de reiniciar.
+3. Reacomodo que actualiza alarmas.
+4. Voz.
+5. Widget de inicio con el bloque actual y el siguiente.
+
+## Pruebas obligatorias
+- Unitarias para `leer()`, `reflow()` y la reprogramación.
+- El usuario mantiene sus alarmas actuales hasta que las nuevas hayan sonado bien varios días seguidos.
