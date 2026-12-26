@@ -431,6 +431,35 @@ test('lo que no tiene fecha queda en su lista y se le busca espacio', async () =
   await p.click('#cLista [data-a=lsVer] >> nth=0'); await p.click('#dc .seg [data-p] >> nth=0'); await p.click('#df .go'); await p.waitForFunction(() => Object.keys(disco.lista).length === 1 && Object.values(disco.items).some(x => x.t === 'Dentista'));
   assert.deepEqual(p.errores, []);
 });
+test('dos aplausos abren el planificador; la voz, un golpe, uno solo o una ovación no', async () => {
+  const p = await abrir();
+  const r = await p.evaluate(() => {
+    const hz = 48000; let sem = 7; const az = () => (sem = sem * 16807 % 2147483647) / 1073741823.5 - 1;
+    const pinta = (seg, f) => { const x = new Float32Array(seg * hz); for (let i = 0; i < x.length; i++) x[i] = az() * .002; f(x); return x; };
+    const palma = (x, s, v = .5, d = .012) => { for (let i = 0; i < .15 * hz; i++) x[s * hz + i | 0] += az() * v * Math.exp(-i / hz / d); };
+    const prueba = x => { let n = 0; const o = Palmas({ dos: () => n++ }); for (let i = 0; i + 512 <= x.length; i += 512) o(x.subarray(i, i + 512), hz); return n; };
+    const tono = (x, s, d, hzs, v) => { for (let i = 0; i < d * hz; i++) x[s * hz + i | 0] += v * Math.sin(Math.PI * i / d / hz) * (Math.sin(i / hz * 6.283 * hzs) + .5 * Math.sin(i / hz * 6.283 * hzs * 5) + az() * .15); };
+    const caso = { dos: x => { palma(x, 1); palma(x, 1.35); }, lentos: x => { palma(x, 1); palma(x, 1.65, .3); }, suaves: x => { palma(x, 1, .12); palma(x, 1.3, .1); }, sala: x => { palma(x, 1, .5, .022); palma(x, 1.4, .4, .022); },
+      uno: x => palma(x, 1), separados: x => { palma(x, 1); palma(x, 2.4); }, ovacion: x => { for (let i = 0; i < 9; i++) palma(x, 1 + i * .22, .3 + .02 * i); }, voz: x => { for (let i = 0; i < 9; i++) tono(x, .5 + i * .27, .2, 140 + i * 6, .35); },
+      portazo: x => { for (const s of [1, 1.4]) for (let i = 0; i < .5 * hz; i++) x[s * hz + i | 0] += .7 * Math.sin(i / hz * 6.283 * 70) * Math.exp(-i / hz / .12); }, teclado: x => { for (let i = 0; i < 12; i++) palma(x, .6 + i * .19, .015, .004); } };
+    return Object.fromEntries(Object.entries(caso).map(([k, f]) => [k, prueba(pinta(4, f))]));
+  });
+  assert.deepEqual(r, { dos: 1, lentos: 1, suaves: 1, sala: 1, uno: 0, separados: 0, ovacion: 0, voz: 0, portazo: 0, teclado: 0 });
+  assert.deepEqual(p.errores, []);
+});
+test('responde al decir Jarvis, por cualquier día, y no a otras conversaciones', async () => {
+  const lista = { a: { t: 'Dentista', n: 1, d: false } }, p = await abrir({ ahora: new Date('2027-01-04T09:00:00-05:00'), extra: { cal: calTipos(), lista } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.evaluate(() => { VOZ.speak = u => { u.onstart?.(); setTimeout(() => u.onend?.(), 10); }; VOZ.cancel = () => {}; window.SpeechRecognition = class { start() { window.rec = this; this.on = true; } abort() { this.on = false; this.onend?.(); } }; window.di = t => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: true })] }); });
+  await p.click('#jarB'); await p.clock.runFor(2000); await p.click('#jarN'); await p.waitForFunction(() => window.rec?.on); await p.click('[data-a=jarX]');
+  const di = async t => { await p.evaluate(t => di(t), t); await p.clock.runFor(2500); return await p.isVisible('#jar') ? p.textContent('#jarT') : ''; };
+  assert.equal(await di('mañana vamos a almorzar'), '', 'sin su nombre no responde');
+  assert.match(await di('Hola Jarvis'), /señor/i); assert.match(await di('qué me toca para mañana'), /Señor, mañana trabaja desde casa y entrena/, 'tras saludarlo no hace falta repetir el nombre');
+  assert.match(await di('Jarvis y qué haré en dos días'), /pasado mañana, miércoles, 6 de enero, va a la oficina/); assert.match(await di('jarvis, ¿qué tengo el viernes?'), /el viernes, 8 de enero trabaja desde casa/);
+  assert.match(await di('Yarvis qué aplicativos o pendientes tengo hoy'), /Señor, hoy le quedan .*Pendientes sin fecha: Dentista\./s); assert.match(await di('Jarvis cuándo entreno'), /Entrenamiento es mañana, a las 05:45/); assert.match(await di('Jarvis cuándo es el dentista'), /Dentista aún no tiene fecha/); assert.match(await di('Jarvis cuál es la capital de Francia'), /No tengo esa respuesta/);
+  await p.evaluate(() => rec.onend()); await p.clock.runFor(400); assert.equal(await p.evaluate(() => rec.on), true, 'retoma la escucha');
+  assert.equal(await di('Jarvis gracias'), ''); await di('Jarvis agenda dentista martes 4pm'); assert.equal(await p.inputValue('#dc .tt'), 'Dentista', 'propone y espera confirmación'); assert.deepEqual((await disco(p)).items, {}); await p.click('#df button >> text=Cancelar');
+  await p.click('#jarB'); await p.clock.runFor(2000); await p.click('#jarN'); assert.equal(await p.evaluate(() => rec.on), false); assert.deepEqual(p.errores, []);
+});
 test('después de las 22:00 avisa que es tarde para dormir', async () => {
   const p = await abrir({ ahora: new Date('2027-01-06T22:20:00-05:00'), extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button');
   assert.deepEqual(await p.evaluate(() => [juzga(8, -120)[1], juzga(8, -60)[1], ideal('2027-01-07').a <= -120]), ['Correcto', 'Te acostaste tarde', true]);
