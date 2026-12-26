@@ -58,6 +58,9 @@ class DatosTest {
         puente.guardar("notas", "a", """{"t":"","x":"línea 1\nlínea 2","n":2}""")
         puente.guardar("mapas", "m", """{"t":"Salud","n":3,"h":[{"t":"Pierna","h":[{"t":"Lunes","h":[]}]}]}""")
         puente.guardar("yo", "main", """{"palabra":"Constancia","rueda":{"Cuerpo":7},"rachas":[{"id":"r","t":"Azúcar","desde":"2027-01-01","mejor":0}]}""")
+        puente.guardar("days", "2027-01-07", """{"est":{"b1300":1},"real":{"b1300":{"s":330,"e":390}}}""")
+        puente.guardar("cal", "2027-01-04", """{"v":1,"ev":[{"i":"x","t":"Feriado","k":"2027-01-04","all":true},{"i":"y","t":"Cita","k":"2027-01-05","s":600,"e":660}]}""")
+        puente.guardar("senal", "2027-01-05_pc_a1", """{"on":{"40":15},"ap":{"40":{"code":12}}}""")
         val antes = repo.todos()
         val copia = Respaldo.exportar(antes, "2027-01-05")
         puente.guardar("days", "2027-01-06", """{"done":{}}""")
@@ -95,6 +98,8 @@ class DatosTest {
             """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{},"mapas":{"m":{"t":"A","n":1,"h":[{"h":[]}]}}}""",
             """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{},"yo":{"main":{"rachas":[{"id":"r","t":"x"}]}}}""",
             """{"app":"mi-2027","version":1,"items":{},"base":{},"days":{"2027-01-01":{"mv":{"b1":5}}}}""",
+            """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{"2027-01-01":{"real":{"b1":{"s":5}}}}}""",
+            """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{},"cal":{"2027-01-04":{"v":1,"ev":[{"i":"y","t":"Sin hora","k":"2027-01-05"}]}}}""",
         )
         malos.forEach { malo ->
             assertThrows(malo, CopiaInvalida::class.java) { Respaldo.interpretar(malo) }

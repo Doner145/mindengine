@@ -1,5 +1,18 @@
 // Lógica de la agenda, sin pantalla. S es el estado que se ve: lo guardado más lo que está por guardarse.
-let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {} };
+// S.rut: ids de la rutina inicial, que deja de usarse en las semanas que ya vienen de Outlook.
+let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {}, cal: {}, senal: {} };
+
+const TIPOS = {
+  trabajo: ['Trabajo', '#4a90ff'], proyectos: ['Proyecto IA', '#35d9f5'], influ: ['Influencer IA', '#b79dff'], salud: ['Entrenamiento', '#3ed3a3'],
+  comida: ['Comidas', '#ffb066'], ruta: ['Traslados', '#f09be8'], casa: ['Casa y orden', '#f8eda0'], aseo: ['Cuidado personal', '#cfe2ff'],
+  familia: ['Citas y familia', '#ff7d95'], otro: ['Otros', '#8798c2']
+};
+const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const REGLAS = [
+  ['influ', /influencer/], ['proyectos', /proyecto|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
+  ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
+];
+const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0] || otra;
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 const NOM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -16,18 +29,32 @@ const nowM = () => { const d = new Date(); return d.getHours() * 60 + d.getMinut
 const today = () => K(new Date());
 const nid = (() => { let n = 0; return () => 'n' + Date.now().toString(36) + (n++).toString(36) + Math.random().toString(36).slice(2, 5); })();
 
-const fechas = k => Object.values(S.items).filter(i => i.date === k && i.all || i.md === k.slice(5));
+// Eventos de Outlook de un día, o null si esa semana todavía no se ha leído.
+const porDia = new WeakMap();
+const deOutlook = k => {
+  const d = S.cal[lunes(k)];
+  if (!d) return null;
+  if (!porDia.has(d)) { const m = {}; for (const x of d.ev) (m[x.k] ||= []).push(x); porDia.set(d, m); }
+  return porDia.get(d)[k] || [];
+};
+const corto = s => { let n = 5381; for (const c of s) n = (n * 33 ^ c.charCodeAt()) >>> 0; return 'o' + n.toString(36); };
 
-// Bloques de un día, en orden. mv guarda los tramos de un bloque que ese día cambió de hora.
+const fechas = k => {
+  const L = Object.values(S.items).filter(i => i.date === k && i.all || i.md === k.slice(5)), v = new Set(L.map(x => sig(x.t)));
+  return L.concat((deOutlook(k) || []).filter(x => x.all && !v.has(sig(x.t))));
+};
+
+// Bloques de un día, en orden. mv guarda los tramos de un bloque que ese día cambió de hora. o: id en Outlook.
 const plan = k => {
-  const fer = fechas(k).some(f => f.fer), mv = S.days[k]?.mv || {};
+  const O = deOutlook(k), fer = fechas(k).some(f => f.fer), mv = S.days[k]?.mv || {};
   return Object.entries(S.items)
-    .filter(([, i]) => i.s && (i.date === k || i.wd?.includes(wd(k))) && !(fer && i.a === 'trabajo'))
+    .filter(([id, i]) => i.s && (i.date === k || i.wd?.includes(wd(k))) && !(O && S.rut?.[id]) && !(fer && i.a === 'trabajo'))
     .flatMap(([id, i]) => (mv[id] || [{ s: M(i.s), e: M(i.e) }]).map(g => ({
-      id, t: i.t, a: i.a, s: g.s, e: g.e, mv: !!mv[id],
+      id, t: i.t, a: S.rut?.[id] ? area(i.t, i.a) : i.a, s: g.s, e: g.e, mv: !!mv[id],
       fix: i.a === 'trabajo' || i.a === 'familia' || !!i.date && !i.flex
     })))
-    .sort((a, b) => a.s - b.s);
+    .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: x.t, a: area(x.t), s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
+    .sort((a, b) => a.s - b.s || a.e - b.e);
 };
 
 const gaps = (L, a, b) => {
@@ -43,18 +70,196 @@ const gaps = (L, a, b) => {
 };
 
 const habs = k => Object.entries(S.habits).filter(([, h]) => h.days.includes(wd(k))).sort((a, b) => a[1].n - b[1].n);
-const pct = k => { const h = habs(k), d = S.days[k]?.done || {}; return h.length ? h.filter(([i]) => d[i]).length / h.length : 0; };
-const racha = (id, h) => {
-  let n = 0, k = today();
-  for (let i = 0; i < 366; i++, k = add(k, -1)) if (h.days.includes(wd(k))) { if (S.days[k]?.done?.[id]) n++; else if (i) break; }
+
+// ---------- Cumplimiento ----------
+// Señales por cuartos de hora (0 a 95). AAAA-MM-DD_pc_equipo: { on: {n: min}, ap: {n: {programa: min}} }. AAAA-MM-DD_fo: { m: {n: min} }, el temporizador de foco.
+const memo = { de: null, m: {} };
+const senales = k => {
+  if (memo.de !== S.senal) { memo.de = S.senal; memo.m = {}; for (const id in S.senal) (memo.m[id.slice(0, 10)] ||= []).push(S.senal[id]); }
+  return memo.m[k] || [];
+};
+const suma = (L, campo, x, f = v => v || 0) => {
+  let n = 0;
+  for (const d of L) for (let b = x.s / 15 | 0; b * 15 < x.e; b++) n += f(d[campo]?.[b]) * (Math.min(x.e, b * 15 + 15) - Math.max(x.s, b * 15)) / 15;
   return n;
 };
+const enPc = apps => v => v ? Object.entries(v).reduce((a, [p, m]) => a + (!apps?.length || apps.includes(p) ? m : 0), 0) : 0;
+// Lo que pasó de verdad: la hora que dijo el usuario o el tramo del día en que se detectó trabajo en ese proyecto.
+// Fuera del horario planeado solo cuenta si se eligieron sus programas o hubo foco, y nunca dentro de otro bloque.
+function realidad(k, x) {
+  const m = S.days[k]?.real?.[x.id + x.s];
+  if (m) return m;
+  const L = senales(k), apps = S.yo.main?.apps?.[x.a];
+  if (!L.length || !['proyectos', 'influ'].includes(x.a)) return null;
+  const O = plan(k).filter(z => z.id !== x.id || z.s !== x.s), uso = b => {
+    const t = { s: b * 15, e: b * 15 + 15 }, dentro = t.s < x.e && t.e > x.s;
+    if (!dentro && O.some(z => z.s < t.e && z.e > t.s)) return 0;
+    return Math.max(dentro || apps?.length ? suma(L, 'ap', t, enPc(apps)) : 0, suma(L, 'm', t));
+  };
+  let mejor = null, act = null;
+  for (let b = Math.max(0, (x.s / 15 | 0) - 16); b < Math.min(96, x.e / 15 + 16); b++) {
+    const u = uso(b);
+    if (u < 5) { if (act && b * 15 - act.e >= 30) act = null; continue; }
+    act ? (act.e = b * 15 + 15, act.m += u) : act = { s: b * 15, e: b * 15 + 15, m: u };
+    if (!mejor || act.m > mejor.m) mejor = act;
+  }
+  return mejor && mejor.m >= 15 ? { s: mejor.s, e: Math.min(mejor.e, 1439) } : null;
+}
+const sinPantalla = x => /almuerzo|\bcomer\b/.test(sig(x.t));
+// 1: cumplió. 0: no cumplió. null: las señales no alcanzan para saberlo.
+function detectado(k, x) {
+  const L = senales(k), d = x.e - x.s;
+  if (!L.length) return null;
+  if (x.a === 'proyectos' || x.a === 'influ') {
+    const uso = Math.max(suma(L, 'ap', x, enPc(S.yo.main?.apps?.[x.a])), suma(L, 'm', x));
+    const re = realidad(k, x);
+    return uso >= d / 2 || re && re.e - re.s >= d / 2 ? 1 : suma(L, 'on', x) >= d * .8 && uso < d * .15 ? 0 : null;
+  }
+  // En el almuerzo no se usan pantallas: usar la computadora es incumplir. No usarla no basta, falta saber del celular.
+  if (sinPantalla(x)) return suma(L, 'ap', x, enPc()) >= d / 3 ? 0 : null;
+  return null;
+}
+const PREGUNTA = ['trabajo', 'salud', 'proyectos', 'influ', 'comida', 'casa', 'familia'];
+const paso = (k, x) => k < today() || k === today() && x.e <= nowM();
+const estado = (k, x) => {
+  const d = S.days[k], c = x.id + x.s, v = d?.est?.[c] ?? (d?.bk?.[c] ? 1 : null);
+  if (v !== null) return { v, por: 'tú' };
+  if (!paso(k, x)) return { v: null };
+  const a = detectado(k, x);
+  return a === null ? { v: null, duda: PREGUNTA.includes(x.a) && !(x.a === 'trabajo' && fechas(k).some(f => f.fer)) } : { v: a, por: 'auto' };
+};
+// Lo que hay que preguntar, junto por nombre: los cuatro tramos de "Trabajo" son una sola pregunta.
+const dudas = k => {
+  const g = {};
+  for (const x of plan(k)) if (estado(k, x).duda) (g[sig(x.t)] ||= { t: x.t.trim(), a: x.a, L: [] }).L.push(x);
+  return Object.values(g);
+};
+const toca = (h, x) => { const a = area(h.t, ''); return ['salud', 'proyectos', 'influ'].includes(a) ? x.a === a : sig(x.t) === sig(h.t); };
+const hecho = (id, h, k) => S.days[k]?.done?.[id] ?? (k <= today() && plan(k).some(x => toca(h, x) && estado(k, x).v === 1));
+const pct = k => {
+  if (k > today()) return 0;
+  const E = plan(k).map(x => estado(k, x).v).filter(v => v !== null);
+  if (E.length) return E.reduce((a, v) => a + v, 0) / E.length;
+  const h = habs(k);
+  return h.length ? h.filter(([i, x]) => hecho(i, x, k)).length / h.length : 0;
+};
+const racha = (id, h) => {
+  let n = 0, k = today();
+  for (let i = 0; i < 366; i++, k = add(k, -1)) if (h.days.includes(wd(k))) { if (hecho(id, h, k)) n++; else if (i) break; }
+  return n;
+};
+
+// Primeros espacios libres de verdad: nunca encima de otro bloque.
+function huecos(dur, k, n = 3, dias = 14, extra = []) {
+  const o = [];
+  for (let i = 0; i < dias && o.length < n; i++) {
+    const d = add(k, i);
+    if (d < today()) continue;
+    for (const g of gaps(plan(d).concat(extra.filter(x => x.k === d)), Math.max(360, d === today() ? Math.ceil((nowM() + 5) / 15) * 15 : 0), 1320))
+      if (g[1] - g[0] >= dur && o.length < n) o.push({ k: d, s: g[0], e: g[0] + dur });
+  }
+  return o;
+}
+const choques = (k, s, e, menos) => plan(k).filter(x => x.fix && x.id !== menos && x.s < e && x.e > s).map(x => x.t.trim());
+// Lo que no se cumplió en los últimos días y vale la pena recuperar, con el espacio que se propone.
+function pendientesDe(n = 3) {
+  const o = [], extra = [];
+  for (let i = 3; i >= 0; i--) {
+    const k = add(today(), -i);
+    for (const x of plan(k)) {
+      if (o.length >= n || !['proyectos', 'influ', 'salud', 'casa'].includes(x.a) || S.days[k]?.rep?.[x.id + x.s] || estado(k, x).v !== 0) continue;
+      const d = x.e - x.s, g = huecos(d, today(), 1, 7, extra)[0] || (d > 60 ? huecos(60, today(), 1, 7, extra)[0] : null) || (d > 30 ? huecos(30, today(), 1, 7, extra)[0] : null);
+      if (g) extra.push(g);
+      o.push({ k, x, g });
+    }
+  }
+  return o;
+}
+
+// ---------- Objetivos: entrenar 4 veces por semana y leer un libro cada 2 meses ----------
+function entrenos(k = today()) {
+  const l = lunes(k), meta = S.yo.main?.entMeta || 4, H1 = Object.entries(S.habits).filter(([, h]) => area(h.t, '') === 'salud');
+  const D = [...Array(7)].map((_, i) => {
+    const d = add(l, i), E = plan(d).filter(x => x.a === 'salud').map(x => ({ x, e: estado(d, x) }));
+    return { d, si: E.some(z => z.e.v === 1) || H1.some(([id]) => S.days[d]?.done?.[id]), va: E.some(z => z.e.v === null && !paso(d, z.x)), duda: E.some(z => z.e.duda) };
+  });
+  const si = D.filter(x => x.si).length, va = D.filter(x => !x.si && x.va).length, duda = D.filter(x => !x.si && x.duda).length, fin = add(l, 6);
+  let g = null;
+  if (si + va + duda < meta) for (const x of D) if (!g && x.d >= today() && !x.si && !x.va) g = huecos(60, x.d, 1, 1)[0] || null;
+  return { D, si, va, duda, meta, g, fin };
+}
+function lectura(k = today()) {
+  const y = S.yo.main || {}, n = y.libMeses || 2, d = P(k < '2027-01-01' ? '2027-01-01' : k), a = d.getFullYear(), b = d.getMonth() / n | 0, fin = K(new Date(a, (b + 1) * n, 0, 12)), ini = b ? K(new Date(a, b * n, 1, 12)) : (a - 1) + '-12-01';
+  const L = (y.libros || []).filter(x => x.f.slice(0, 4) === '' + a || a === 2027 && x.f >= '2026-12-26' && x.f < '2027'), listo = L.some(x => x.f >= ini && x.f <= fin);
+  const leidas = (y.libroYa || 0) + Object.entries(S.days).reduce((s, [q, v]) => s + (y.libroDesde && q >= y.libroDesde && q <= k ? v.leo || 0 : 0), 0);
+  const faltan = y.libro && y.libroPag ? Math.max(0, y.libroPag - leidas) : null, dias = Math.max(1, Math.round((P(fin) - P(k)) / 864e5) + 1), hoy = S.days[k]?.leo || 0;
+  return { n: L.length, de: 12 / n, listo, leidas, faltan, fin, dias, ritmo: faltan === null ? y.leoMeta || 20 : listo ? Math.min(y.leoMeta || 20, faltan + hoy) : Math.ceil((faltan + hoy) / dias), tarde: L.length < b };
+}
+
+// ---------- Correcciones: qué parte del horario no calza con lo que pasa de verdad ----------
+const media = L => [...L].sort((a, b) => a - b)[L.length >> 1], a15 = n => Math.round(n / 15) * 15;
+const clave = x => sig(x.t) + '|' + x.s;
+function correcciones(hoy = today()) {
+  const G = {}, franja = {}, no = S.yo.main?.noCorr || {}, o = [];
+  for (let i = 28; i >= 0; i--) {
+    const k = add(hoy, -i);
+    for (const x of plan(k)) {
+      const v = estado(k, x).v;
+      if (v === null) continue;
+      const f = franja[x.s / 180 | 0] ||= { n: 0, si: 0 }; f.n++; f.si += v;
+      if (!['proyectos', 'influ', 'salud', 'casa', 'comida'].includes(x.a)) continue;
+      const g = G[clave(x)] ||= { t: x.t, a: x.a, s: x.s, d: x.e - x.s, n: 0, si: 0, R: [] }, re = realidad(k, x);
+      g.n++; g.si += v; g.d = x.e - x.s; if (re) g.R.push(re);
+    }
+  }
+  const D = [...Array(28)].map((_, i) => add(hoy, i + 1)), P = Object.fromEntries(D.map(k => [k, plan(k)]));
+  // Fechas de las próximas cuatro semanas en que el cambio entra sin tocar nada más.
+  const entra = (c, s, d) => D.flatMap(k => P[k].filter(x => clave(x) === c).map(x => ({ k, x }))).map(z => ({ ...z, ok: s >= 300 && s + d <= 1380 && !P[z.k].some(y => y !== z.x && y.s < s + d && y.e > s) }));
+  for (const [c, g] of Object.entries(G)) {
+    if (g.n < 3 || no[c] && no[c] > add(hoy, -14)) continue;
+    const pon = (tipo, por, s, d) => { const E = entra(c, s, d), F = E.filter(z => z.ok); if (F.length) o.push({ c, t: g.t, a: g.a, tipo, por, s0: g.s, d0: g.d, s, d, F, salta: E.length - F.length }); return F.length; };
+    if (g.R.length >= 3) {
+      const de = media(g.R.map(r => r.s - g.s)), du = media(g.R.map(r => r.e - r.s)), dur = Math.max(15, Math.ceil(du / 15) * 15);
+      if (Math.abs(de) >= 20 && g.R.filter(r => Math.sign(r.s - g.s) === Math.sign(de) && Math.abs(r.s - g.s) >= 15).length / g.R.length >= .66
+        && pon('hora', 'Lo hiciste ' + g.R.length + ' veces a otra hora, casi siempre cerca de las ' + T(a15(g.s + de)) + '.', a15(g.s + de), g.d)) continue;
+      if ((du <= g.d * .65 || du >= g.d * 1.3) && dur !== g.d && pon('dura', 'Planeas ' + H(g.d) + ' y sueles hacer ' + H(du) + '.', g.s, dur)) continue;
+    }
+    if (g.a === 'comida' || g.si / g.n > .4) continue;
+    const por = 'Se cumplió ' + g.si + ' de ' + g.n + ' veces.', va = s => { const f = franja[s / 180 | 0]; return f && f.n >= 3 ? f.si / f.n : .5; };
+    const S1 = [];
+    for (let s = 360; s + g.d <= 1320; s += 15) if (Math.abs(s - g.s) >= 60) { const E = entra(c, s, g.d), n = E.filter(z => z.ok).length; if (n && n >= E.length * .6) S1.push([va(s) + n / E.length - Math.abs(s - g.s) / 1440, s]); }
+    if (S1.length) pon('falla', por + (va(g.s) < Math.max(...S1.map(z => va(z[1]))) ? ' En esa otra franja cumples más y está libre.' : ' Esa otra hora está libre.'), S1.sort((a, b) => b[0] - a[0])[0][1], g.d);
+    else if (g.d >= 60) pon('dura', por + ' No hay otra hora libre: prueba con menos tiempo.', g.s, a15(g.d / 2));
+  }
+  return o.slice(0, 4);
+}
+
+// ---------- Rueda de vida: los últimos 14 días. Lo que no se puede medir usa la última respuesta. ----------
+const RUEDA = ['Cuerpo', 'Mente', 'Trabajo', 'Dinero', 'Pareja', 'Familia', 'Diversión', 'Crecimiento'];
+function rueda(k = today()) {
+  const D = [...Array(14)].map((_, i) => add(k, -i)), n = {}, si = {}, yo = S.yo.main || {};
+  for (const d of D) for (const x of plan(d)) { const v = estado(d, x).v; if (v !== null) { n[x.a] = (n[x.a] || 0) + 1; si[x.a] = (si[x.a] || 0) + v; } }
+  const cumple = (nom, ...A) => { const t = A.reduce((a, x) => a + (n[x] || 0), 0), s = A.reduce((a, x) => a + (si[x] || 0), 0); return t && [s / t * 10, nom + ' ' + s + ' de ' + t]; };
+  const prom = c => { const L = D.map(d => S.days[d]?.[c]).filter(v => v); return L.length && L.reduce((a, b) => a + b, 0) / L.length; };
+  const s = prom('sueno'), an = prom('animo'), en = prom('energia'), le = D.reduce((a, d) => a + (S.days[d]?.leo || 0), 0);
+  const de = {
+    Cuerpo: [cumple('entrenaste', 'salud'), s && [Math.max(1, 10 - Math.abs(s - 7.5) * 2.5), 'duermes ' + s.toFixed(1) + ' h']],
+    Mente: [an && [an * 2, 'ánimo ' + an.toFixed(1) + ' de 5'], en && [en * 2, 'energía ' + en.toFixed(1) + ' de 5'], cumple('comidas', 'comida')],
+    Trabajo: [cumple('cumpliste', 'trabajo')], Familia: [cumple('citas', 'familia')],
+    Crecimiento: [cumple('proyectos', 'proyectos', 'influ'), le && [Math.min(10, le / 14 / (yo.leoMeta || 20) * 10), le + ' páginas']]
+  };
+  return Object.fromEntries(RUEDA.map(a => {
+    const L = (de[a] || []).filter(Boolean);
+    if (L.length) return [a, { v: Math.max(.5, L.reduce((x, y) => x + y[0], 0) / L.length), por: L.map(x => x[1]).join(', '), auto: true }];
+    return [a, { v: yo.rueda?.[a] || 0, por: yo.rueda?.[a] ? 'tu respuesta' + (yo.ruedaF?.[a] ? ' del ' + F(yo.ruedaF[a], { day: 'numeric', month: 'short' }) : '') : 'sin datos aún', auto: false }];
+  }));
+}
 
 // Reacomodo: lo fijo no se toca; lo flexible que se cruza busca hueco hoy y, si no cabe, otro día.
 function reflow(k, nw, lock) {
   const L = plan(k).filter(x => x.id !== lock), hit = x => x.s < nw.e && x.e > nw.s, mv = {}, ch = [], nu = [];
   const warn = L.filter(x => x.fix && hit(x)).map(x => x.t);
-  const mov = L.filter(x => !x.fix && hit(x)), busy = L.filter(x => !mov.includes(x)).concat(nw), ex = {};
+  const mov = L.filter(x => !x.fix && !x.o && hit(x)), busy = L.filter(x => !mov.includes(x)).concat(nw), ex = {};
   for (const x of mov) mv[x.id] = L.filter(z => z.id === x.id && !mov.includes(z)).map(z => ({ s: z.s, e: z.e }));
   const rk = x => /almuerzo|cena|desayuno|comer/i.test(x.t) ? 0 : { salud: 1, proyectos: 2 }[x.a] || 3;
   for (const x of mov.sort((a, b) => rk(a) - rk(b) || a.s - b.s)) {
@@ -100,7 +305,7 @@ function hablado(o) {
 
 // Texto a evento. k: día, s y e: minutos (null si no dijo hora), t: título, wd: días si se repite, f: si nombró una fecha.
 function leer(txt, base = today()) {
-  let o = hablado(txt.normalize('NFC')), z = o.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let o = hablado(txt.normalize('NFC').replace(/^\s*surgi[oó] (?:algo|que|una?)?[\s:,]*/i, '')), z = o.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   if (z.length !== o.length) o = z;
   const cut = re => { const m = z.match(re); if (m) { o = o.slice(0, m.index) + ' ' + o.slice(m.index + m[0].length); z = z.slice(0, m.index) + ' ' + z.slice(m.index + m[0].length); } return m; };
   const hr = (h, mi, ap) => { h = +h; if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; if (!ap && h < 7) h += 12; return h * 60 + +(mi || 0); };
@@ -130,7 +335,7 @@ function leer(txt, base = today()) {
   if (s !== null && s > 1424) s = null;
   if (s === null && !rep && (d || cut(/\bahora\b/)) && k === today()) s = Math.min(Math.ceil(nowM() / 5) * 5, 1420);
   const t = o.replace(/\s+/g, ' ').trim().replace(/[\s,]+(el|a|de|por|y)$/i, '').replace(/[,.]$/, '') || 'Imprevisto';
-  return { k, s, e: s === null ? null : Math.min(s + (d || 60), 1439), t: t[0].toUpperCase() + t.slice(1), wd: rep, f };
+  return { k, s, e: s === null ? null : Math.min(s + (d || 60), 1439), t: t[0].toUpperCase() + t.slice(1), wd: rep, f, d };
 }
 
 // Ensaya cambios sobre una copia de S y devuelve qué habría que guardar (w: ruta → documento o null).

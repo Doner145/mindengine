@@ -11,7 +11,7 @@ class CopiaInvalida(mensaje: String) : Exception(mensaje)
 
 /** Lee y escribe el JSON de exportar e importar. */
 object Respaldo {
-    val COLECCIONES = listOf("items", "base", "days", "lista", "notas", "mapas", "yo")
+    val COLECCIONES = listOf("items", "base", "days", "lista", "notas", "mapas", "yo", "cal", "senal")
     private val DE_LA_VERSION_1 = COLECCIONES.take(3)
     private const val APP = "mi-2027"
     private const val VERSION = 2
@@ -58,6 +58,10 @@ object Respaldo {
         o.getJSONObject("notas").campos().forEach { (_, d) -> exigir(d.opt("x") is String, "notas") }
         o.getJSONObject("mapas").campos().forEach { (_, d) -> revisarRama(d) }
         o.getJSONObject("yo").optJSONObject("main")?.let(::revisarYo)
+        o.getJSONObject("cal").campos().forEach { (k, d) -> revisarSemana(k, d) }
+        o.getJSONObject("senal").campos().forEach { (k, d) ->
+            exigir(k.length > 11 && k.take(10).matches(FECHA) && listOf("on", "ap", "m").all { !d.has(it) || d.opt(it) is JSONObject }, "las señales")
+        }
         val dias = docs.count { it.coleccion == "days" }
         val cambios = docs.count { it.coleccion == "items" }
         return Copia(
@@ -102,7 +106,8 @@ object Respaldo {
 
     private fun revisarDia(k: String, d: JSONObject) {
         exigir(k.matches(FECHA), "el día \"$k\"")
-        listOf("done", "bk").forEach { exigir(!d.has(it) || d.opt(it) is JSONObject, "el día $k") }
+        listOf("done", "bk", "est", "real", "rep").forEach { exigir(!d.has(it) || d.opt(it) is JSONObject, "el día $k") }
+        d.optJSONObject("real")?.campos()?.forEach { (_, r) -> exigir(r.opt("s") is Number && r.opt("e") is Number, "el día $k") }
         exigir(!d.has("top") || d.opt("top") is JSONArray, "el día $k")
         val mv = if (d.has("mv")) d.getJSONObject("mv") else return
         mv.keys().forEach { id ->
@@ -117,6 +122,15 @@ object Respaldo {
         exigir(r.opt("t") is String, "mapas")
         val hijas = if (r.has("h")) r.getJSONArray("h") else return
         for (n in 0 until hijas.length()) revisarRama(hijas.getJSONObject(n))
+    }
+
+    private fun revisarSemana(k: String, d: JSONObject) {
+        val ev = d.getJSONArray("ev")
+        exigir(k.matches(FECHA) && d.opt("v") is Number, "la semana $k")
+        for (n in 0 until ev.length()) ev.getJSONObject(n).let {
+            val horas = it.optBoolean("all") || it.opt("s") is Number && it.opt("e") is Number
+            exigir(horas && it.opt("i") is String && it.opt("t") is String && it.optString("k").matches(FECHA), "la semana $k")
+        }
     }
 
     private fun revisarYo(yo: JSONObject) {

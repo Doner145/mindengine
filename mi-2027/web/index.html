@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mi 2027</title>
-<meta name="claude:search" content="Agenda personal en español que se reacomoda sola: se escribe un imprevisto y propone mover lo que se cruza. Panel de tarjetas de vidrio en azul nocturno con reloj de 24 horas, semana con bloques que se arrastran, hábitos, agua, sueño, foco, rachas, mapas mentales, notas, rueda de la vida y los 365 días. Calendario, planificador, time blocking, habit tracker, life planner.">
+<meta name="claude:search" content="Agenda personal en español que se reacomoda sola: se escribe un imprevisto y propone mover lo que se cruza. Panel de tarjetas de vidrio en azul nocturno con reloj de 24 horas, semana con bloques que se arrastran, hábitos, cumplimiento, sueño, foco, rachas, mapas mentales, notas, rueda de la vida y los 365 días. Calendario, planificador, time blocking, habit tracker, life planner.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="stylesheet" href="fuentes.css"><link rel="stylesheet" href="estilo.css">
 <script src="puente.js"></script></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="iconos"></defs></svg>
@@ -12,11 +13,11 @@
  <section id="cHero" class="c hero"></section>
  <section id="cCaptura" class="c"><h2><svg class="i"><use href="#i-rayo"/></svg>Surgió algo<small>una idea por línea</small></h2>
   <textarea id="q" rows="3" aria-label="Escribe lo que surgió, una idea por línea" placeholder="dentista martes 4pm&#10;gym cada lun mié vie 7am&#10;comprar flores"></textarea>
-  <div class="fila"><button class="mic red" data-a="mic" hidden aria-label="Dictar"><svg class="i"><use href="#i-mic"/></svg></button><button class="chip" data-a="ejemplo">llamar a mamá sábado 10am</button><button class="go fin" data-a="ordenar" data-q="q">Ordenar</button></div></section>
+  <div class="fila"><button class="mic red" data-a="mic" hidden aria-label="Dictar"><svg class="i"><use href="#i-mic"/></svg></button><button class="chip" data-a="ejemplo">llamar a mamá sábado 10am</button><button class="go fin" data-a="ordenar" data-q="q">Buscar espacio</button></div><div id="cLista"></div></section>
  <section id="cTop" class="c"></section>
  <section id="cAgenda" class="c"></section>
- <section id="cLista" class="c"></section>
- <section id="cAgua" class="c"></section>
+ <section id="cRecu" class="c"></section>
+ <section id="cObj" class="c"></section>
  <section id="cSueno" class="c"></section>
  <section id="cFoco" class="c"></section>
  <section id="cHabitos" class="c"></section>
@@ -31,8 +32,8 @@
  <section class="c ancho"><div class="fila" id="cSem"></div>
   <div class="fila"><input id="q2" autocomplete="off" aria-label="Qué surgió" placeholder="Escríbelo como lo dirías: dentista martes 4pm"><button class="go" data-a="ordenar" data-q="q2">Acomodar</button></div>
   <div class="scroll" id="wkS"><div id="wk"></div></div>
-  <p class="mut">Toca un espacio libre para agregar. Toca un bloque para cambiarlo. Arrástralo para moverlo; en el celular, mantenlo presionado primero.</p></section>
- <section id="cArea" class="c"></section><section id="cHabSem" class="c"></section>
+  <p class="mut">Toca un espacio libre para agregar. Toca un bloque para cambiarlo. Arrástralo para moverlo; en el celular, mantenlo presionado primero. La franja al borde del día es lo que hiciste de verdad.</p></section>
+ <section id="cArea" class="c"></section><section id="cCorr" class="c"></section><section id="cHabSem" class="c ancho"></section>
 </div>
 <div id="anio" class="vista" hidden>
  <section id="cLema" class="c brilla"></section><section id="cMetas" class="c"></section>
@@ -42,8 +43,8 @@
  <div id="lz" tabindex="0" aria-label="Mapa mental. Flechas para moverte, más y menos para acercar"><div id="mundo"></div></div>
  <div class="fila"><p class="mut" id="mAyuda"></p><span class="fila fin"><button class="red" data-a="zoom" data-n="0.8" aria-label="Alejar">−</button><button data-a="ajustar">Ver todo</button><button class="red" data-a="zoom" data-n="1.25" aria-label="Acercar">+</button></span></div></section></div>
 <div id="notas" class="vista" hidden><section id="cNotas" class="c"></section><section id="cNota" class="c"></section></div>
-<div id="yo" class="vista" hidden><section id="cRueda" class="c"></section><section id="cAreas" class="c"></section><section id="cEdHab" class="c"></section><section id="cAjustes" class="c"></section></div>
+<div id="yo" class="vista" hidden><section id="cRueda" class="c"></section><section id="cAreas" class="c"></section><section id="cDet" class="c"></section><section id="cAjustes" class="c"></section><section id="cEdHab" class="c ancho"></section></div>
 </main>
 <div id="aviso" role="status" aria-live="polite"></div>
 <dialog id="dl" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div><div class="fila" id="df"></div></dialog>
-<script src="nucleo.js"></script><script src="app.js"></script></body></html>
+<script src="nucleo.js"></script><script src="conexiones.js"></script><script src="app.js"></script></body></html>

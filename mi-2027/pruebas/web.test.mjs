@@ -40,7 +40,7 @@ before(async () => {
 });
 after(async () => { await navegador?.close(); servidor?.close(); });
 
-async function abrir({ rutina = RUTINA, ahora = AHORA, ancho = 390 } = {}) {
+async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390 } = {}) {
   const ctx = await navegador.newContext({ viewport: { width: ancho, height: 844 }, timezoneId: 'America/Lima', locale: 'es-PE' });
   const p = await ctx.newPage();
   p.errores = [];
@@ -48,8 +48,8 @@ async function abrir({ rutina = RUTINA, ahora = AHORA, ancho = 390 } = {}) {
   p.on('console', m => m.type() === 'error' && p.errores.push(m.text()));
   p.on('request', r => r.url().startsWith(url) || p.errores.push('Pide algo de internet: ' + r.url()));
   await p.clock.install({ time: ahora });
-  await p.addInitScript(rutina => {
-    const d = { items: {}, base: rutina ? { main: rutina } : {}, days: {}, lista: {}, notas: {}, mapas: {}, yo: {} };
+  await p.addInitScript(([rutina, extra]) => {
+    const d = { items: {}, base: rutina ? { main: rutina } : {}, days: {}, lista: {}, notas: {}, mapas: {}, yo: {}, cal: {}, senal: {}, ...extra };
     let pendiente = null, mostrar = null;
     window.falla = '';
     window.disco = d;
@@ -62,7 +62,7 @@ async function abrir({ rutina = RUTINA, ahora = AHORA, ancho = 390 } = {}) {
       confirmarImportacion: () => { Object.assign(d, pendiente); return ''; },
       exportar: () => { window.exporto = true; }, importar: () => {}
     };
-  }, rutina);
+  }, [rutina, extra]);
   await p.goto(url);
   return p;
 }
@@ -93,7 +93,7 @@ test('ninguna vista se sale del ancho', async () => {
 test('en feriado no hay trabajo', async () => {
   const p = await abrir();
   await p.click('#cHero [aria-label="Día siguiente"]');
-  assert.deepEqual(await p.locator('#cAgenda .ev button').allTextContents(), ['Gym', 'Almuerzo']);
+  assert.deepEqual(await p.locator('#cAgenda .ev .tx').allTextContents(), ['Gym', 'Almuerzo']);
 });
 
 test('leer() entiende fecha, hora, duración, repetición y horas habladas', async () => {
@@ -132,8 +132,10 @@ test('reflow() mueve lo flexible y avisa de lo fijo', async () => {
 test('ordenar varias líneas: pide confirmar, reparte cada una y se deshace', async () => {
   const p = await abrir();
   await p.fill('#q', 'dentista hoy 3pm 2h\nleer cada día\ncomprar flores');
-  await p.click('#cCaptura .go');
-  assert.match(await p.textContent('#dc'), /Dentista.*Leer.*Comprar flores.*Proyecto: 17:00 a 19:00/s);
+  await p.click('#cCaptura [data-a=ordenar]');
+  assert.deepEqual(await p.locator('#dc .tt').evaluateAll(L => L.map(x => x.value)), ['Dentista', 'Leer', 'Comprar flores']);
+  assert.match(await p.textContent('#ach'), /Proyecto: 17:00 a 19:00/);
+  await p.click('[data-i="2"] >> text=Dejar en pendientes');
   assert.deepEqual((await disco(p)).items, {}, 'no guarda antes de confirmar');
   await p.click('#df .go');
   await p.waitForFunction(() => disco.days['2027-01-04']?.mv && Object.keys(disco.lista).length);
@@ -149,13 +151,14 @@ test('ordenar varias líneas: pide confirmar, reparte cada una y se deshace', as
 });
 
 async function arrastrar(p, sel, dia, minuto) {
+  await p.waitForFunction(() => !document.querySelector('dialog[open]') && document.getAnimations().every(a => a.effect.getTiming().iterations === Infinity || a.playState === 'finished'));
   const b = await p.locator(sel).boundingBox(), c = await p.locator(`.col[data-k="${dia}"]`).boundingBox();
   await p.mouse.move(b.x + 10, b.y + 4); await p.mouse.down();
-  await p.mouse.move(b.x + 30, b.y + 20); await p.mouse.move(c.x + 20, c.y + (minuto - 240) * .8 + 4, { steps: 4 }); await p.mouse.up();
+  await p.mouse.move(b.x + 30, b.y + 20); await p.mouse.move(c.x + 20, c.y + (minuto - 240) * 1.2 + 4, { steps: 4 }); await p.mouse.up();
 }
 test('arrastrar cambia solo esa vez, a otra hora o a otro día', async () => {
   const p = await abrir({ ancho: 1280 });
-  await p.setViewportSize({ width: 1280, height: 1500 });
+  await p.setViewportSize({ width: 1280, height: 2100 });
   await p.click('nav [data-v=semana]');
   await arrastrar(p, '.bk[data-id=pro]', '2027-01-04', 1080);
   await p.waitForFunction(() => disco.days['2027-01-04']?.mv?.pro);
@@ -170,7 +173,7 @@ test('arrastrar cambia solo esa vez, a otra hora o a otro día', async () => {
 
 test('arrastrar encima de algo flexible propone el reacomodo', async () => {
   const p = await abrir({ ancho: 1280 });
-  await p.setViewportSize({ width: 1280, height: 1500 });
+  await p.setViewportSize({ width: 1280, height: 2100 });
   await p.click('nav [data-v=semana]');
   await arrastrar(p, '.bk[data-id=gym][data-k="2027-01-04"]', '2027-01-04', 900);
   assert.match(await p.textContent('#dc'), /Proyecto: 17:00 a 19:00/);
@@ -192,9 +195,8 @@ test('el editor cambia un día o toda la serie', async () => {
   assert.deepEqual(d.items.pro, { t: 'Proyecto nuevo', a: 'proyectos', wd: [1, 4], s: '18:00', e: '20:00' });
 });
 
-test('tarjetas del día: agua, sueño, ánimo, hábitos, línea y prioridades', async () => {
+test('tarjetas del día: sueño, ánimo, hábitos, línea y prioridades', async () => {
   const p = await abrir();
-  await p.click('#cAgua .go'); await p.click('#cAgua .go');
   await p.click('#cSueno [aria-label="Quince minutos más"]');
   await p.click('#cAnimo button >> nth=2');
   await p.check('#cHabitos input');
@@ -202,7 +204,7 @@ test('tarjetas del día: agua, sueño, ánimo, hábitos, línea y prioridades', 
   await p.click('#cTop h2');
   await p.waitForFunction(() => disco.days['2027-01-04']?.top?.[0].t && disco.days['2027-01-04'].linea);
   const d = (await disco(p)).days['2027-01-04'];
-  assert.deepEqual([d.agua, d.sueno, d.animo, d.done.gym, d.linea, d.top[0].t], [2, 7, 3, true, 'Buen <día>', 'Informe']);
+  assert.deepEqual([d.sueno, d.animo, d.done.gym, d.linea, d.top[0].t], [7, 3, true, 'Buen <día>', 'Informe']);
   assert.deepEqual(p.errores, []);
 });
 
@@ -233,18 +235,18 @@ test('mapas y notas se guardan', async () => {
 
 test('un cambio que llega de otro equipo se ve sin borrar lo que escribes', async () => {
   const p = await abrir();
-  await p.fill('#lsN', 'a medio escribir');
-  await p.evaluate(() => { disco.days['2027-01-04'] = { agua: 5 }; puente.recargar(); });
-  assert.match(await p.textContent('#cAgua'), /5\/8/);
-  assert.equal(await p.inputValue('#lsN'), 'a medio escribir');
+  await p.fill('#q', 'a medio escribir');
+  await p.evaluate(() => { disco.days['2027-01-04'] = { leo: 5 }; puente.recargar(); });
+  assert.match(await p.textContent('#cLectura'), /5 \/ 20/);
+  assert.equal(await p.inputValue('#q'), 'a medio escribir');
 });
 
 test('si no se puede guardar, lo dice y vuelve a lo guardado', async () => {
   const p = await abrir();
   await p.evaluate(() => { window.falla = 'disco lleno'; });
-  await p.click('#cAgua .go');
+  await p.click('#cLectura [data-n="5"]');
   await p.waitForFunction(() => /No se pudo guardar/.test(document.getElementById('aviso').textContent));
-  assert.match(await p.textContent('#cAgua'), /0\/8/);
+  assert.match(await p.textContent('#cLectura'), /0 \/ 20/);
 });
 
 test('sin datos invita a importar, e importar reemplaza tras confirmar', async () => {
@@ -272,11 +274,91 @@ test('al pasar la medianoche avanza al nuevo día', async () => {
   assert.match(await p.textContent('#cHero'), /5 ene.*Martes/is);
 });
 
+test('lo que choca con algo fijo ofrece espacios libres y, si no se elige, queda en pendientes', async () => {
+  const p = await abrir();
+  await p.fill('#q', 'surgió dentista hoy 10am'); await p.click('#cCaptura [data-a=ordenar]');
+  assert.match(await p.textContent('#dc'), /Ocupado: Trabajo.*pendientes/s);
+  const op = await p.locator('#dc [data-p]:not([data-p=""])').evaluateAll(L => L.map(x => x.dataset.p));
+  assert.equal(op[0], '2027-01-04|780', 'el primer espacio libre es después del almuerzo');
+  await p.click('#df .go');
+  await p.waitForFunction(() => Object.keys(disco.lista).length);
+  assert.deepEqual((await disco(p)).items, {});
+  assert.match(await p.textContent('#cLista'), /Dentista/);
+  await p.click('#cLista .chip');
+  assert.equal(await p.inputValue('#dc [data-x=s]'), '13:00', 'siempre propone día y hora');
+  await p.click('#df .go');
+  await p.waitForFunction(() => Object.keys(disco.items).length && !Object.keys(disco.lista).length);
+  assert.deepEqual(Object.values((await disco(p)).items)[0], { t: 'Dentista', a: 'familia', date: '2027-01-04', s: '13:00', e: '14:00' });
+});
+
+test('detecta solo si se cumplió, y pregunta lo dudoso al final del día', async () => {
+  const on = {}, ap = {}; for (let b = 60; b < 68; b++) { on[b] = 15; ap[b] = { code: 12 }; }
+  const p = await abrir({ ahora: new Date('2027-01-04T21:30:00-05:00'), extra: { senal: { '2027-01-04_pc_a': { on, ap } } } });
+  assert.match(await p.textContent('#dt'), /Cierre del día/);
+  assert.deepEqual(await p.locator('#dc .preg b').allTextContents(), ['Gym', 'Trabajo', 'Almuerzo'], 'Proyecto ya se detectó');
+  await p.click('.preg:nth-of-type(1) [data-v="1"]'); await p.click('.preg:nth-of-type(2) [data-v="0"]');
+  await p.click('.preg:nth-of-type(3) [data-v="2"]'); await p.fill('.preg:nth-of-type(3) input', '13:30'); await p.click('#df .go');
+  await p.waitForFunction(() => disco.days['2027-01-04']?.est);
+  const d = (await disco(p)).days['2027-01-04'];
+  assert.deepEqual(d.est, { gym300: 1, tra480: 0, alm720: 1 });
+  assert.deepEqual(d.real, { alm720: { s: 810, e: 870 } });
+  assert.match(await p.textContent('#ring'), /75%/);
+  assert.ok(await p.isChecked('#cHabitos input'), 'el hábito se marca solo');
+  assert.match(await p.textContent('#cObj'), /1\/4/);
+});
+
+test('sin actividad en la computadora no hay cumplimiento, y se propone recuperarlo', async () => {
+  const on = {}; for (let b = 60; b < 68; b++) on[b] = 15;
+  const p = await abrir({ ahora: new Date('2027-01-04T18:00:00-05:00'), extra: { senal: { '2027-01-04_pc_a': { on, ap: {} } } } });
+  assert.match(await p.textContent('#cRecu'), /Proyecto.*no se cumplió.*lunes 4, 18:15 a 20:15/s);
+  await p.click('#cRecu .go');
+  await p.waitForFunction(() => Object.keys(disco.items).length);
+  assert.deepEqual(Object.values((await disco(p)).items)[0], { t: 'Proyecto', a: 'proyectos', date: '2027-01-04', s: '18:15', e: '20:15' });
+  assert.match(await p.textContent('#cRecu'), /Vas al día/);
+});
+
+test('si algo se hace siempre a otra hora, propone corregir las próximas semanas', async () => {
+  const days = {}; for (const k of ['2027-01-04', '2027-01-11', '2027-01-18']) days[k] = { est: { pro900: 1 }, real: { pro900: { s: 1080, e: 1200 } } };
+  const p = await abrir({ ahora: new Date('2027-01-19T09:00:00-05:00'), extra: { days }, ancho: 1280 });
+  if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.click('nav [data-v=semana]');
+  assert.match(await p.textContent('#cCorr'), /Lo hiciste 3 veces a otra hora.*18:00 a 20:00.*4 fechas/s);
+  await p.click('#cCorr .go'); assert.equal((await disco(p)).days['2027-01-25'], undefined, 'no cambia nada antes de confirmar');
+  await p.click('#df .go');
+  await p.waitForFunction(() => disco.days['2027-02-15']?.mv);
+  assert.deepEqual((await disco(p)).days['2027-01-25'].mv.pro, [{ s: 1080, e: 1200 }]);
+});
+
+test('objetivos: entrenar 4 veces por semana y un libro cada 2 meses', async () => {
+  const p = await abrir();
+  assert.match(await p.textContent('#cObj'), /Entrenar 4 veces por semana.*0 de 6 libros en 2027/s);
+  await p.click('#cObj [data-a=entrena]');
+  assert.equal(await p.inputValue('#dc .tt'), 'Entrenar'); await p.click('#df button:first-child');
+  await p.click('#cLectura [data-a=libro]');
+  await p.fill('#fT', 'Libro de prueba'); await p.fill('#fP', '280'); await p.click('#df .go');
+  assert.match(await p.textContent('#cObj'), /Faltan 280 páginas para el 28 de febrero: 5 por día/);
+  await p.click('#cLectura [data-n="10"]');
+  assert.match(await p.textContent('#cObj'), /Faltan 270/);
+  await p.click('#cLectura [data-a=libro]'); await p.click('#df >> text=Lo terminé');
+  assert.match(await p.textContent('#cObj'), /1 de 6 libros/);
+  assert.deepEqual(p.errores, []);
+});
+
+test('el foco cuenta como trabajo en el bloque', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T15:00:00-05:00') });
+  for (let i = 0; i < 7; i++) await p.click('#cFoco >> text=+5');
+  await p.click('#cFoco .go'); await p.clock.fastForward(61 * 60000);
+  await p.waitForFunction(() => disco.senal['2027-01-04_fo']);
+  assert.equal(await p.evaluate(() => estado('2027-01-04', plan('2027-01-04').find(x => x.id === 'pro')).v), null, 'el bloque aún no termina');
+  await p.clock.fastForward(61 * 60000);
+  assert.equal(await p.evaluate(() => estado('2027-01-04', plan('2027-01-04').find(x => x.id === 'pro')).v), 1);
+});
+
 // La versión web usa la base de Claude: responde tarde, entrega datos congelados y avisa a todos los equipos.
-async function abrirWeb(ctx, base) {
+async function abrirWeb(ctx, base, outlook) {
   const p = await ctx.newPage(); p.errores = [];
   p.on('pageerror', e => p.errores.push(e.message));
-  await p.addInitScript(() => {
+  await p.addInitScript(con => {
     const oyen = {}, helar = o => { if (o && typeof o === 'object') { Object.values(o).forEach(helar); Object.freeze(o); } return o; };
     const foto = (docs, fromCache) => ({ metadata: { fromCache }, docs: Object.entries(docs).map(([id, d]) => ({ id, exists: true, data: () => helar(structuredClone(d)) })) });
     window.llega = (c, docs) => oyen[c]?.(foto(docs, false));
@@ -284,11 +366,11 @@ async function abrirWeb(ctx, base) {
       collection: c => ({ onSnapshot: f => { oyen[c] = f; f(foto({}, true)); leer_(c).then(d => f(foto(d, false))); } }),
       doc: x => ({ set: d => escribir_(x, d), delete: () => escribir_(x, null) })
     };
-    window.claude = { use: async n => n === 'db' ? db : null };
-  });
-  await p.clock.setFixedTime(AHORA);
+    const mcp = { callTool: async (s, t, x) => { const r = await outlook_(s, t, x); if (r.error) throw r.error; return { content: r.map(o => ({ type: 'text', text: JSON.stringify(o) })) }; } };
+    window.claude = { use: async n => n === 'db' ? db : n === 'mcp' && con ? mcp : null };
+  }, !!outlook);
   await p.goto(base);
-  await p.waitForFunction(() => !document.getElementById('aviso').textContent);
+  await p.waitForFunction(() => !document.getElementById('aviso').textContent && document.querySelector('#cAgenda .ev'));
   return p;
 }
 test('web: dos equipos se ven al instante y no se pisan', async () => {
@@ -301,17 +383,61 @@ test('web: dos equipos se ven al instante y no se pisan', async () => {
     if (d) datos[c][i] = d; else delete datos[c][i];
     await Promise.all(ctx.pages().map(p => p.evaluate(([c, v]) => window.llega(c, v), [c, datos[c]])));
   });
+  await ctx.clock.setFixedTime(AHORA);
   const [a, b] = await Promise.all([abrirWeb(ctx, url), abrirWeb(ctx, url)]);
-  for (let i = 0; i < 4; i++) await a.click('#cAgua .go');
-  await b.waitForFunction(() => /4\/8/.test(document.getElementById('cAgua').textContent));
-  await b.fill('#lsN', 'Comprar flores'); await b.press('#lsN', 'Enter');
+  for (let i = 0; i < 4; i++) await a.click('#cLectura [data-n="5"]');
+  await b.waitForFunction(() => /20 \/ 20/.test(document.getElementById('cLectura').textContent));
+  await b.fill('#q', 'Comprar flores'); await b.click('#cCaptura [data-a=ordenar]'); await b.click('#dc >> text=Dejar en pendientes'); await b.click('#df .go');
   await a.waitForFunction(() => /Comprar flores/.test(document.getElementById('cLista').textContent));
   await b.fill('#t0', 'Informe'); await b.press('#t0', 'Tab');
   await a.waitForFunction(() => document.getElementById('t0').value === 'Informe');
-  assert.match(await a.textContent('#cAgua'), /4\/8/);
+  assert.match(await a.textContent('#cLectura'), /20 \/ 20/);
   await a.click('nav [data-v=yo]'); await a.click('#cEdHab .chip'); await a.fill('#fT', 'Leer'); await a.click('#df .go');
   await b.waitForFunction(() => /Leer/.test(document.getElementById('cHabitos').textContent));
   assert.deepEqual([a.errores, b.errores], [[], []]);
   assert.deepEqual(Object.keys(datos.base.main.items), Object.keys(RUTINA.items));
+  await ctx.close();
+});
+
+test('Outlook manda: se lee por páginas todo 2027, y cambiarlo pide confirmar', async () => {
+  const datos = { base: { main: RUTINA } }, pedidos = [], cambios = [];
+  const ev = (k, t, a, b, o = {}) => ({ id: `id-${k}-${t}-${a}`, subject: t + ' ', start: { dateTime: `${k}T${a}:00.0000000`, timeZone: 'SA Pacific Standard Time' }, end: { dateTime: `${k}T${b}:00.0000000`, timeZone: 'SA Pacific Standard Time' }, showAs: 'busy', isAllDay: false, isCancelled: false, location: null, ...o });
+  const dia = k => [...Array(6)].map((_, i) => ev(k, 'Bloque ' + i, `0${i + 4}:00`, `0${i + 4}:30`)).concat(ev(k, 'Proyecto IA', '18:00', '19:00'), ev(k, 'Anulado', '20:00', '21:00', { isCancelled: true }));
+  const mas = (k, n) => new Date(Date.parse(k + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
+  let falla = null;
+  const ctx = await navegador.newContext({ timezoneId: 'America/Lima', locale: 'es-PE', viewport: { width: 1280, height: 2100 } });
+  await ctx.exposeFunction('leer_', c => datos[c] || {});
+  await ctx.exposeFunction('escribir_', async (x, d) => { const [c, i] = x.split('/'); datos[c] ||= {}; if (d) datos[c][i] = d; else delete datos[c][i]; });
+  await ctx.exposeFunction('outlook_', async (s, t, x) => {
+    assert.equal(s, 'Microsoft 365');
+    if (t !== 'outlook_calendar_search') { if (falla) return { error: falla }; cambios.push([t, x]); return [{ ok: true }]; }
+    const k = x.afterDateTime.slice(0, 10); pedidos.push([k, x.offset]);
+    const L = [...Array(7)].flatMap((_, i) => dia(mas(k, i))).concat({ ...ev(k, 'Feriado inventado', '00:00', '00:00'), end: { dateTime: mas(k, 1) + 'T00:00:00' }, isAllDay: true });
+    return [...L.slice(x.offset, x.offset + 25), { moreResults: true, totalResultCount: L.length }];
+  });
+  await ctx.clock.setFixedTime(AHORA);
+  const p = await abrirWeb(ctx, url, true);
+  for (let i = 0; i < 400 && Object.keys(datos.cal || {}).length < 53; i++) await new Promise(r => setTimeout(r, 100));
+  const S = Object.keys(datos.cal).sort();
+  assert.deepEqual([S[0], S.at(-1), S.length], ['2026-12-28', '2027-12-27', 53], 'todo el año');
+  assert.deepEqual(pedidos.filter(x => x[0] === '2027-01-04').map(x => x[1]).sort((a, b) => a - b), [0, 25, 50]);
+  assert.equal(datos.cal['2027-01-04'].ev.length, 7 * 7 + 1, 'sin los anulados');
+  if (await p.isVisible('#dl')) await p.click('#df button');
+  assert.ok(!/Almuerzo|Gym/.test(await p.textContent('#cAgenda')), 'la rutina inicial deja su lugar a Outlook');
+  await p.click('nav [data-v=semana]');
+  await p.waitForFunction(() => /Outlook al día/.test(document.getElementById('cSem').textContent));
+  await arrastrar(p, '.bk[aria-label^="Proyecto IA"][data-k="2027-01-07"]', '2027-01-08', 1200);
+  assert.match(await p.textContent('#dc'), /Antes: jueves 7.*18:00.*Ahora: viernes 8.*20:00 a 21:00/s);
+  assert.equal(cambios.length, 0, 'nada cambia antes de confirmar');
+  await p.click('#df .go');
+  await p.waitForFunction(() => /Cambiado en tu Outlook/.test(document.getElementById('aviso').textContent));
+  assert.deepEqual(cambios[0], ['outlook_update_event', { eventId: 'id-2027-01-07-Proyecto IA-18:00', start: { dateTime: '2027-01-08T20:00:00', timeZone: 'SA Pacific Standard Time' }, end: { dateTime: '2027-01-08T21:00:00', timeZone: 'SA Pacific Standard Time' } }]);
+  assert.equal(await p.locator('.bk[aria-label^="Proyecto IA"][data-k="2027-01-08"]').count(), 2);
+  falla = { code: 'needs_reauth', message: 'x' };
+  await p.click('.bk[aria-label^="Proyecto IA"][data-k="2027-01-06"]'); await p.fill('#fS', '12:00'); await p.click('#df .go');
+  await p.click('#df .go');
+  await p.waitForFunction(() => /No se cambió.*Vuelve a conectarla/.test(document.getElementById('aviso').textContent));
+  assert.match(await p.getAttribute('.bk[aria-label^="Proyecto IA"][data-k="2027-01-06"]', 'aria-label'), /18:00/);
+  assert.deepEqual(p.errores, []);
   await ctx.close();
 });

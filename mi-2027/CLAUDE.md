@@ -4,10 +4,16 @@ Zona horaria: America/Lima. Interfaz y mensajes en español simple.
 Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del celular también. Aspecto futurista y azul.
 
 ## Punto de partida
-- `web/`: la misma página para la app y para la web. `nucleo.js` tiene la lógica (`plan()`, `leer()`, `reflow()`), `app.js` la pantalla, `puente.js` los datos en Android. Conservar su diseño.
-- Colecciones: `items`, `base`, `days`, `lista`, `notas`, `mapas`, `yo`. Una nueva va también en `Respaldo.COLECCIONES`.
+- `web/`: la misma página para la app y para la web. `nucleo.js` tiene la lógica (`plan()`, `leer()`, `reflow()`), `app.js` la pantalla, `puente.js` los datos en Android y `conexiones.js` lo que solo hay en la web: Outlook y el uso de la computadora. Conservar su diseño.
+- Colecciones: `items`, `base`, `days`, `lista`, `notas`, `mapas`, `yo`, `cal` (copia de Outlook por semana, id = lunes) y `senal` (actividad por cuarto de hora). Una nueva va también en `Respaldo.COLECCIONES`.
 - `datos/rutina.json`: datos iniciales, `items` (bloques semanales, cumpleaños, feriados) y `habits`. Son datos personales: no subirlos a un repositorio público.
 - En la web los datos se guardan con `window.claude.use("db")`, que no existe en Android. Ahí los da un puente local con la misma forma: `collection(c).onSnapshot`, `doc(p).set`, `doc(p).delete`.
+
+## Horario y cumplimiento
+- Outlook es el horario que manda. La página lo lee completo y solo escribe en él tras confirmar. Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes.
+- `estado(k, x)` dice si un bloque se cumplió: primero lo que dijo el usuario (`days.est`), luego lo detectado. Si no alcanza, se pregunta en el cierre del día.
+- Falta detectar el celular (almuerzo sin usarlo) y la ubicación (entrenamiento): solo puede hacerlo la app de Android, y necesita sincronizar con la web.
+- Objetivos: entrenar 4 veces por semana y leer un libro cada 2 meses.
 
 ## Arquitectura
 - Kotlin, una actividad con WebView que carga `web/index.html` desde assets con WebViewAssetLoader. minSdk 29.
