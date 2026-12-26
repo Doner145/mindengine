@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
         puente.recibir {
             val entrada = contentResolver.openInputStream(uri) ?: throw IOException("no se pudo abrir")
             val bytes = entrada.use { it.readNBytesCompat(MAXIMO + 1) }
-            if (bytes.size > MAXIMO) throw CopiaInvalida("El archivo es demasiado grande para ser una copia de Mi 2027.")
+            if (bytes.size > MAXIMO) throw CopiaInvalida("El archivo es demasiado grande para ser una copia de esta agenda.")
             bytes.decodeToString()
         }
         // Si la página aún está cargando, ella misma pregunta al terminar.
@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
         if (version >= WEBVIEW_MINIMO) return
         AlertDialog.Builder(this)
             .setTitle("Falta una actualización")
-            .setMessage("La app necesita una versión más nueva de \"Android System WebView\" (tienes la $version). Actualízala en Play Store y vuelve a abrir Mi 2027.")
+            .setMessage("La app necesita una versión más nueva de \"Android System WebView\" (tienes la $version). Actualízala en Play Store y vuelve a abrir la app.")
             .setPositiveButton("Actualizar") { _, _ ->
                 abrir { startActivity(Intent(Intent.ACTION_VIEW, "market://details?id=com.google.android.webview".toUri())) }
             }
@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         var ultimaCaida = 0L
         const val PAGINA = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html"
-        const val POLITICA = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
+        const val POLITICA = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
         const val MAXIMO = 5_000_000
         const val WEBVIEW_MINIMO = 104 // la página usa `translate` de CSS
     }
