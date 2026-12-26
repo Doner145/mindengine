@@ -1,4 +1,4 @@
-# Mi 2027: app Android de agenda que se reacomoda sola
+# Jarvis 2027 (antes Mi 2027): app Android de agenda que se reacomoda sola
 
 Zona horaria: America/Lima. Interfaz y mensajes en español simple.
 Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del celular también. Aspecto futurista y azul.
@@ -23,6 +23,8 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Sueño: `noche(k)` lo calcula con el calendario y con el último y el primer toque de pantalla (`senal/FECHA_us`); el usuario lo confirma o corrige (`days.sh`) y, si no lo hace, vale lo calculado. La app de Android podrá usar el uso real del celular.
 - Ánimo, energía y estrés: solo lo que marca el usuario, por tramos de 2 horas (`days.cs`). Pidió no calcular ni suponer nada hasta que diga lo contrario.
 - Palabra del día: `palabra(k)` la elige con reglas según el calendario y se abre sola ese día, a la hora de la actividad clave. Hay 200 distintas, según el día, lo que pasó ayer, cómo durmió y lo que viene mañana. Al abrirse queda fija en `days.pal`.
+- Jarvis (`jarvis.js`): asistente que trata al usuario de "señor" y de usted. `informe()` arma las frases con reglas y habla con la voz del equipo (`speechSynthesis`): cero tokens. Solo reconoce lo confirmado o detectado. El WebView de Android no trae esa voz: ahí hará falta `TextToSpeech` nativo.
+- Sin fecha: "dentista, no sé cuándo" va a `lista` y muestra dónde cabe lo más antiguo; Jarvis lo recuerda en "Mi semana".
 - Notas: sin pestaña propia. Se crean desde "Surgió algo" ("nota: …", "… agrégalo como nota", o lo que no parece una actividad) y se ven debajo.
 - Mapas: un solo árbol que nace en "Mi 2027"; los cuatro temas del año se crean una sola vez (`siembra`).
 - Salidas con una persona especial: categoría `salida`, rosada, bloque fijo e importante. Escribir su nombre y un día sin hora propone la mañana completa copiada de la última vez (`planSalida`). El nombre y los gimnasios están en `datos/privado.js`, que nunca va al repositorio: al actualizar la página se sube como `privado.js` y se agrega su `<script>` antes de `nucleo.js`.

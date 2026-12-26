@@ -19,7 +19,7 @@ const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''
 const REGLAS = [
   ['salida', { test: t => (/^salida\b/.test(t) || !!PRIV.salida && t.split(/[^a-z0-9]+/).includes(sig(PRIV.salida))) && !/entren|gym|gimnasio|calisten/.test(t) }], // entrenar juntos sigue contando como entreno
   ['influ', /influencer/], ['proyectos', /proyecto|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
-  ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
+  ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
 ];
 const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0] || otra;
 
@@ -186,11 +186,12 @@ function huecos(dur, k, n = 3, dias = 14, extra = []) {
   }
   return o;
 }
-// Dónde se atiende y cuándo: [texto, nombre, días, abre, cierra]. Sin nombre es un mandado: mejor en un Proyecto IA.
+// Dónde se atiende y cuándo: [texto, nombre, días, abre, cierra]. Sin nombre es un mandado: mejor en un Proyecto IA, salvo 'libre', que prefiere un espacio libre.
 const LUGARES = [
   [/\bsunat\b/, 'La SUNAT', [1, 2, 3, 4, 5], 510, 1020],
   [/\breniec\b/, 'Reniec', [1, 2, 3, 4, 5], 525, 1005],
   [/\b(bancos?|notaria|municipalidad|migraciones|consulado|embajada|ministerio|sunarp|essalud)\b/, 'Ese lugar', [1, 2, 3, 4, 5], 540, 1020],
+  [/dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital/, '', [1, 2, 3, 4, 5, 6], 540, 1140, 'libre'],
   [/cabello|\bpelo\b|peluquer|barber|\bcompra|tienda|mercado|farmacia|lavander|\btaller\b|recoger/, '', [0, 1, 2, 3, 4, 5, 6], 540, 1200]
 ];
 const lugar = t => LUGARES.find(l => l[0].test(sig(t)));
@@ -210,7 +211,7 @@ function sugerencias(t, dur, k, dias = 14, extra = []) {
     }
   }
   if (l?.[1]) { const v = g => g.x && sig(g.x) !== 'trabajo' ? 0 : tipoDia(g.k)?.ofi ? 2 : 1; ceden.sort((p, q) => v(p) - v(q)); } // mejor un día en casa
-  return l && !l[1] ? [...ceden.slice(0, 2), ...libres.slice(0, 2)] : [...libres.slice(0, 2), ...ceden.slice(0, l ? 3 : 2)];
+  return l && !l[1] && !l[5] ? [...ceden.slice(0, 2), ...libres.slice(0, 2)] : [...libres.slice(0, 2), ...ceden.slice(0, l ? 3 : 2)];
 }
 const choques = (k, s, e, menos) => plan(k).filter(x => x.fix && x.id !== menos && x.s < e && x.e > s).map(x => x.t.trim());
 // Lo que no se cumplió en los últimos días y vale la pena recuperar, con el espacio que se propone.

@@ -135,7 +135,7 @@ test('ordenar varias líneas: pide confirmar, reparte cada una y se deshace', as
   await p.click('#cCaptura [data-a=ordenar]');
   assert.deepEqual(await p.locator('#dc .tt').evaluateAll(L => L.map(x => x.value)), ['Dentista', 'Leer', 'Comprar flores']);
   assert.match(await p.textContent('#ach'), /Proyecto: 17:00 a 19:00/);
-  await p.click('[data-i="2"] >> text=Dejar en pendientes');
+  await p.click('[data-i="2"] >> text=Sin fecha por ahora');
   assert.deepEqual((await disco(p)).items, {}, 'no guarda antes de confirmar');
   await p.click('#df .go');
   await p.waitForFunction(() => disco.days['2027-01-04']?.mv && Object.keys(disco.lista).length);
@@ -283,10 +283,10 @@ test('al pasar la medianoche avanza al nuevo día', async () => {
   assert.match(await p.textContent('#cHero'), /5 ene.*Martes/is);
 });
 
-test('lo que choca con algo fijo ofrece espacios libres y, si no se elige, queda en pendientes', async () => {
+test('lo que choca con algo fijo ofrece espacios libres y, si no se elige, queda sin fecha', async () => {
   const p = await abrir();
   await p.fill('#q', 'surgió dentista hoy 10am'); await p.click('#cCaptura [data-a=ordenar]');
-  assert.match(await p.textContent('#dc'), /Ocupado: Trabajo.*pendientes/s);
+  assert.match(await p.textContent('#dc'), /Ocupado: Trabajo.*sin fecha/s);
   const op = await p.locator('#dc [data-p]:not([data-p=""])').evaluateAll(L => L.map(x => x.dataset.p));
   assert.equal(op[0], '2027-01-04|780', 'el primer espacio libre es después del almuerzo');
   await p.click('#df .go');
@@ -406,6 +406,30 @@ test('la palabra también mira cómo te fue ayer, y no cambia después de abrirs
     await p.clock.runFor(6 * 60000); await p.waitForFunction(() => disco.days['2027-01-07']?.pal); const g = (await disco(p)).days['2027-01-07'].pal;
     assert.equal(await p.evaluate(() => { S.days['2027-01-06'] = {}; return palabra('2027-01-07').t; }), g.t); assert.deepEqual(p.errores, []); await p.close();
   }
+});
+test('Jarvis dice qué va bien, trata de señor y no inventa', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T07:30:00-05:00'), ancho: 390, extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.evaluate(() => { window.dicho = []; VOZ.speak = u => { dicho.push(u.text); u.onstart?.(); setTimeout(() => u.onend?.(), 50); }; VOZ.cancel = () => {}; });
+  await p.click('#jarB'); await p.clock.runFor(3000);
+  assert.match(await p.textContent('#jarT'), /Buenos días, señor.*Todavía no tengo actividades confirmadas/s, 'sin datos no felicita');
+  await p.click('#jarB'); assert.ok(await p.isHidden('#jar'));
+  await p.click('#cAgenda .ev:has(.tx:text-is("Entrenamiento")) .est'); await p.click('#jarB'); await p.clock.runFor(3000);
+  assert.match(await p.textContent('#jarT'), /Hoy ya cumplió Entrenamiento\..*Lleva 1 entrenamiento de 4/s);
+  await p.click('#jar [data-q=toca]'); await p.clock.runFor(1000); assert.match(await p.textContent('#jarT'), /Señor, ahora le toca Ir al trabajo, hasta las 08:00/);
+  assert.ok((await p.evaluate(() => dicho)).some(t => /hasta las 8 de la mañana/.test(t)), 'dice las horas como se hablan');
+  await p.click('[data-a=jarX]'); await p.fill('#q', 'Jarvis, ¿qué tengo mañana?'); await p.click('[data-q=q]'); assert.match(await p.textContent('#jarT'), /Señor, mañana trabaja desde casa y entrena/);
+  await p.click('[data-a=jarX]'); await p.fill('#q', 'Jarvis, dentista martes 4pm'); await p.click('[data-q=q]'); assert.equal(await p.inputValue('#dc .tt'), 'Dentista'); await p.click('#df button >> text=Cancelar');
+  assert.deepEqual(await p.evaluate(() => ['a las 18:30', 'a las 13:00', 'a las 00:15', 'Durmió 1 h 20 min'].map(hablado1).concat(preguntaA('comprar pan') + '')), ['a las 6 y media de la tarde', 'a la 1 de la tarde', 'a las 12 y 15 de la madrugada', 'Durmió 1 hora 20 minutos', 'null']);
+  await p.evaluate(() => { VOZ.speak = () => {}; }); await p.click('#jarB'); await p.clock.runFor(4100); assert.match(await p.textContent('#jar'), /no me dejó usar la voz/); assert.deepEqual(p.errores, []);
+});
+test('lo que no tiene fecha queda en su lista y se le busca espacio', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T12:00:00-05:00'), extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.fill('#q', 'Tengo que ir al dentista, pero no sé exactamente cuándo iré\ndermatólogo sin fecha'); await p.click('[data-q=q]');
+  await p.waitForFunction(() => Object.keys(disco.lista).length === 2); assert.deepEqual(Object.values((await disco(p)).lista).map(x => [x.t, x.dur]).sort(), [['Dentista', 60], ['Dermatólogo', 60]]);
+  assert.match(await p.textContent('#cLista'), /Sin fecha.*2 pendientes.*Dentista.*Cabe el .*Dermatólogo/s); assert.equal(await p.inputValue('#q'), '');
+  assert.match(await p.evaluate(() => informe('semana').join(' ')), /Tiene sin fecha: Dentista y Dermatólogo\./);
+  await p.click('#cLista [data-a=lsVer] >> nth=0'); await p.click('#dc .seg [data-p] >> nth=0'); await p.click('#df .go'); await p.waitForFunction(() => Object.keys(disco.lista).length === 1 && Object.values(disco.items).some(x => x.t === 'Dentista'));
+  assert.deepEqual(p.errores, []);
 });
 test('después de las 22:00 avisa que es tarde para dormir', async () => {
   const p = await abrir({ ahora: new Date('2027-01-06T22:20:00-05:00'), extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button');
@@ -540,7 +564,7 @@ test('web: dos equipos se ven al instante y no se pisan', async () => {
   const [a, b] = await Promise.all([abrirWeb(ctx, url), abrirWeb(ctx, url)]);
   for (let i = 0; i < 4; i++) await a.click('#cLectura [data-n="5"]');
   await b.waitForFunction(() => /20 \/ 20/.test(document.getElementById('cLectura').textContent));
-  await b.fill('#q', 'Comprar flores'); await b.click('#cCaptura [data-a=ordenar]'); await b.click('#dc >> text=Dejar en pendientes'); await b.click('#df .go');
+  await b.fill('#q', 'Comprar flores'); await b.click('#cCaptura [data-a=ordenar]'); await b.click('#dc >> text=Sin fecha por ahora'); await b.click('#df .go');
   await a.waitForFunction(() => /Comprar flores/.test(document.getElementById('cLista').textContent));
   await b.fill('#t0', 'Informe'); await b.press('#t0', 'Tab');
   await a.waitForFunction(() => document.getElementById('t0').value === 'Informe');

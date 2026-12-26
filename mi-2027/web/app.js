@@ -62,6 +62,7 @@ $('nav').innerHTML = Object.entries(VISTAS).filter(([v]) => v !== 'notas').map((
 // ---------- Datos: lo guardado (srv) con lo que está por guardarse (pend) encima ----------
 const COL = Object.keys(S), srv = { base: {} }, ok = {}, pend = {}, colas = {};
 COL.filter(c => c !== 'habits').forEach(c => srv[c] = {});
+let jar = null; // { q: tema, L: frases, n: la que dice ahora, habla }
 let db = null, base = {}, cur = today(), view = 'hoy', nota = null, mapa = null, cam = null, arr = null, foco = null, tAviso = 0, out = null, pc = null, filtro = null, conOut = !window.puente && !!window.claude?.use; // conOut: se espera la semana de Outlook antes de preguntar
 
 function deriva() {
@@ -138,14 +139,19 @@ const FIN_NOTA = /[\s,.;:]*\b(?:agr[eé]g(?:alo|ala|ar(?:lo)?|a)|ponlo|ponla|gu[
 const esNota = l => INI_NOTA.test(l) ? l.replace(INI_NOTA, '').trim() : FIN_NOTA.test(' ' + l) ? (' ' + l).replace(FIN_NOTA, '').trim() : null;
 // Sin fecha, sin hora y sin nada que hacer: parece una idea para guardar, no para agendar.
 const parecenota = (l, n) => n.s === null && !n.wd && !n.d && n.k === today() && !/\bhoy\b/.test(sig(l)) && area(l) === 'otro' && !lugar(l) && !/^\S+(ar|er|ir)(me|te|se|lo|la|los|las|le)?\b/.test(sig(l)) && (sig(l).split(/\s+/).length > 3 || /^(idea|frase|dato|recordatorio|link|clave|https?:)/.test(sig(l)));
+// "Dentista, no sé cuándo": queda en la lista sin fecha hasta encontrarle un buen momento.
+const SIN_FECHA = /[\s,.;:(]*\b(?:(?:pero |a[uú]n |todav[ií]a )*no (?:s[eé]|tengo claro|est[aá] definido)(?: exactamente| bien)? (?:cu[aá]ndo|qu[eé] d[ií]a|la fecha)(?: ir[eé]| ser[aá]| ir)?|sin fecha|alg[uú]n d[ií]a|cuando (?:pueda|tenga tiempo|se pueda))(?![\wáéíóúñ])[\s).]*/i;
 const comoNota = (t, i = 0) => { t = t.trim(); const c = t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, '') + '…' : t; return ['notas/' + nid(), { t: c.replace(/^./, x => x.toUpperCase()), x: c === t ? '' : t, n: Date.now() + i }]; };
 function ordenar(txt, listo) {
-  let Ls = txt.split('\n').map(x => x.trim()).filter(Boolean);
+  const pj = preguntaA(txt); if (pj) { jarvis(pj); return listo?.(); }
+  let Ls = txt.split('\n').map(x => x.trim().replace(/^(oye |hola )?jarvis\b[\s,:.]*/i, '')).filter(Boolean);
   if (!Ls.length) return;
   if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
   if (Ls.length > 1 && esNota(Ls.at(-1)) === '') Ls = [Ls.slice(0, -1).join('. ') + ', agrégalo como nota']; // la orden sola al final vale para todo
   const No = Ls.map(esNota), Nt = No.filter(Boolean); Ls = Ls.filter((_, i) => No[i] === null);
   if (Nt.length) guardar(Object.fromEntries(Nt.map(comoNota)), Nt.length === 1 ? 'Guardado como nota.' : Nt.length + ' notas guardadas.');
+  const Sf = Ls.filter(l => SIN_FECHA.test(l)).map(l => l.replace(SIN_FECHA, ' ').replace(/^\s*(?:tengo|debo|hay|quiero)(?: que)?\s+/i, '').replace(/^(?:ir )(?:al?|a la) /i, '').trim()).filter(Boolean).map(t => t.replace(/^./, c => c.toUpperCase()));
+  if (Sf.length) { guardar(Object.fromEntries(Sf.map((t, i) => ['lista/' + nid(), { t, n: Date.now() + i, d: false, dur: lugar(t) ? 60 : 30 }])), lista3(Sf) + (Sf.length === 1 ? ' queda' : ' quedan') + ' en Sin fecha.'); Ls = Ls.filter(l => !SIN_FECHA.test(l)); if (!Ls.length) return listo?.(); }
   if (!Ls.length) return Nt.length ? listo?.() : avisar('Escribe también qué quieres guardar como nota.');
   const R1 = Ls.length === 1 && ordenRango(Ls[0]);
   if (R1) { sinOficina(R1); return listo?.(); }
@@ -153,7 +159,7 @@ function ordenar(txt, listo) {
   if (S1 && S1.s === null && !S1.wd && (area(Ls[0]) === 'salida' || PRIV.salida && sig(Ls[0]).includes(sig(PRIV.salida))) && S1.k > today()) { planSalida(S1.k, !/\bsin (entren|gym)/.test(sig(Ls[0]))); return listo?.(); }
   const T1 = Ls.length === 1 && ordenTipo(Ls[0]);
   if (T1) { cambiarTipo(T1.k, T1); return listo?.(); }
-  agendar(Ls.map(l => { const n = leer(l, view === 'hoy' && cur > today() ? cur : today()); return { t: n.t, k: n.k, s: n.s, dur: n.s === null ? n.d || (area(n.t) === 'salida' ? 90 : lugar(n.t)?.[1] ? 60 : 30) : n.e - n.s, wd: n.wd, f: n.f, a: area(n.t, 'familia'), ...(parecenota(l, n) ? { nota: true, orig: l } : {}) }; }), listo);
+  agendar(Ls.map(l => { const n = leer(l, view === 'hoy' && cur > today() ? cur : today()); return { t: n.t, k: n.k, s: n.s, dur: n.s === null ? n.d || (area(n.t) === 'salida' ? 90 : lugar(n.t)?.[1] || area(n.t) === 'familia' && lugar(n.t) ? 60 : 30) : n.e - n.s, wd: n.wd, f: n.f, a: area(n.t, 'familia'), ...(parecenota(l, n) ? { nota: true, orig: l } : {}) }; }), listo);
 }
 // "Hoy no voy al gym", "el jueves voy a oficina": cambian el tipo de día, no agregan un bloque.
 function ordenTipo(txt) {
@@ -245,12 +251,12 @@ function agendar(R, listo) {
   };
   const verHora = r => {
     if (r.nota) return ['Se guarda como nota.', 1];
-    if (r.pend) return ['Se queda en pendientes.', 0];
-    if (r.s === null) return r.wd ? ['Sin hora: será un hábito.', 1] : ['Elige la hora o déjalo en pendientes.', 0];
+    if (r.pend) return ['Queda en Sin fecha, hasta que le busques espacio.', 0];
+    if (r.s === null) return r.wd ? ['Sin hora: será un hábito.', 1] : ['Elige la hora o déjalo sin fecha.', 0];
     const e = r.s + r.dur, D = r.wd ? r.wd.map(d => add(today(), (d - wd(today()) + 7) % 7)) : [r.k];
-    if (e > 1439) return ['Pasa de la medianoche. Quedará en pendientes si no lo cambias.', 0];
+    if (e > 1439) return ['Pasa de la medianoche. Quedará sin fecha si no lo cambias.', 0];
     const c = [...new Set(D.flatMap(k => pisa(k, r.s, e).filter(x => r.wd || !cede(x, r.t)).map(x => x.t.trim())).concat(R.slice(0, R.indexOf(r)).filter(x => !x.pend && x.s !== null && !x.wd && !r.wd && x.k === r.k && x.s < e && x.s + x.dur > r.s).map(x => x.t)))];
-    if (c.length) return ['Ocupado: ' + c.join(' y ') + '. Quedará en pendientes si no cambias la hora.', 0];
+    if (c.length) return ['Ocupado: ' + c.join(' y ') + '. Quedará sin fecha si no cambias la hora.', 0];
     const b = r.wd ? [] : pisa(r.k, r.s, e);
     if (b.length) return [`Ocuparía tu ${b.map(x => x.t.trim() + ' de ' + T(x.s) + ' a ' + T(x.e)).join(' y ')}. Ese bloque no se mueve ni se borra.`, 1];
     return [(r.sug ? 'Te propongo este espacio libre.' : 'Tienes ese espacio libre.') + (!r.wd && (r.k < today() || r.k === today() && r.s < nowM()) ? ' Ojo: esa hora ya pasó.' : ''), 1];
@@ -278,7 +284,7 @@ function agendar(R, listo) {
     if (R.some(r => !r.t.trim())) return false;
     const r = calc(), a = r.ev.filter(x => !x.pend), nn = r.ev.filter(x => x.nota).length, p = r.ev.length - a.length - nn, enOut = $('aO')?.checked;
     if ($('aO') && enOut !== !!cfg().aOut) r.w['yo/main'] = { ...cfg(), aOut: enOut };
-    guardar(r.w, (a.length ? a.length === 1 && a[0].s !== null && !a[0].wd ? a[0].t + ': ' + F(a[0].k, { weekday: 'long', day: 'numeric' }) + ', ' + T(a[0].s) + '.' : a.length + (a.length > 1 ? ' cosas agendadas.' : ' cosa agendada.') : '') + (p ? (a.length ? ' ' : '') + p + ' en pendientes.' : '') + (nn ? (a.length || p ? ' ' : '') + (nn === 1 ? 'Guardado como nota.' : nn + ' notas guardadas.') : ''));
+    guardar(r.w, (a.length ? a.length === 1 && a[0].s !== null && !a[0].wd ? a[0].t + ': ' + F(a[0].k, { weekday: 'long', day: 'numeric' }) + ', ' + T(a[0].s) + '.' : a.length + (a.length > 1 ? ' cosas agendadas.' : ' cosa agendada.') : '') + (p ? (a.length ? ' ' : '') + p + ' en Sin fecha.' : '') + (nn ? (a.length || p ? ' ' : '') + (nn === 1 ? 'Guardado como nota.' : nn + ' notas guardadas.') : ''));
     if (enOut) aOutlook(a.filter(x => x.s !== null && !x.wd));
     listo?.();
   }, 1]]);
@@ -286,7 +292,7 @@ function agendar(R, listo) {
     R.forEach((r, i) => {
       const q = $('dc').querySelector(`[data-i="${i}"]`), [t, bien] = ver(r);
       q.querySelector('[data-e]').textContent = t; q.querySelector('[data-e]').className = bien ? 'mut' : 'ojo';
-      q.querySelector('[data-g]').innerHTML = (r.wd ? [] : ops(r)).map(g => `<button type="button" class="chip" data-p="${g.k}|${g.s}" aria-pressed="${!r.pend && !r.nota && r.k === g.k && r.s === g.s}">${E(F(g.k, { weekday: 'short', day: 'numeric' }))}, ${T(g.s)}${g.x ? ' · en ' + E(g.x) : ''}</button>`).join('') + (r.wd ? '' : `<button type="button" class="chip" data-p="" aria-pressed="${!!r.pend && !r.nota}">Dejar en pendientes</button><button type="button" class="chip" data-nota aria-pressed="${!!r.nota}">Guardar como nota</button>`);
+      q.querySelector('[data-g]').innerHTML = (r.wd ? [] : ops(r)).map(g => `<button type="button" class="chip" data-p="${g.k}|${g.s}" aria-pressed="${!r.pend && !r.nota && r.k === g.k && r.s === g.s}">${E(F(g.k, { weekday: 'short', day: 'numeric' }))}, ${T(g.s)}${g.x ? ' · en ' + E(g.x) : ''}</button>`).join('') + (r.wd ? '' : `<button type="button" class="chip" data-p="" aria-pressed="${!!r.pend && !r.nota}">Sin fecha por ahora</button><button type="button" class="chip" data-nota aria-pressed="${!!r.nota}">Guardar como nota</button>`);
       for (const c of q.querySelectorAll('[data-x]')) if (c !== document.activeElement) c.value = c.dataset.x === 's' ? r.s === null ? '' : T(r.s) : r[c.dataset.x];
     });
     const ch = calc().ch; $('ach').innerHTML = ch.length ? '<p class="mut">Para que alcance:</p>' + ch.map(c => `<p>${E(c)}</p>`).join('') : '';
@@ -460,6 +466,7 @@ const A = {
   si: (d, e) => { const v = e.getAttribute('aria-pressed') === 'true'; e.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e && !v)); const h = e.closest('.preg').querySelector('input'); if (h) h.hidden = e.dataset.v !== '2' || v; },
   gym: () => arreglaGym(),
   sale: () => planSalida(cur),
+  jarvis: d => { if (!d.q && jar) return A.jarX(); jarvis(d.q); }, jarX: () => { callar(); jar = null; dJarvis(); }, jarCalla: () => { callar(); if (jar) jar.habla = false; dJarvis(); }, jarIc: () => conf(b => b.sinJarvis = !b.sinJarvis),
   mudo: () => conf(b => b.mudo = !b.mudo),
   tramo: d => { ran = cur === today() && +d.n === tramoDe(nowM()) ? null : { k: cur, s: +d.n }; draw(); },
   como: () => { ran = null; $('cAnimo').scrollIntoView({ block: 'center', behavior: quieto.matches ? 'auto' : 'smooth' }); },
@@ -524,6 +531,8 @@ document.addEventListener('change', e => {
   else if (d.real) { if (x.value) otraHora(d.k, d.real, M(x.value), +d.dur); }
   else if (d.cfg) conf(b => { const v = num(Math.round(+x.value) || 1, 1, +x.max || 500); b[d.cfg] = d.cfg === 'libMeses' ? [1, 1, 2, 3, 4, 4, 6][v] : v; });
   else if (x.id === 'gO' || x.id === 'gC') { conf(b => b.gym = { ...PRIV.gym, ...b.gym, [x.id === 'gO' ? 'o' : 'c']: x.value.trim() }); if (otroGym().length) arreglaGym(); }
+  else if (x.id === 'jarA') { memoria.pon('avisa', x.checked ? '1' : '0'); if (x.checked) hablar(['Entendido, señor. Le avisaré en voz alta.']); }
+  else if (x.id === 'jarV') { memoria.pon('voz', x.value); hablar(['A sus órdenes, señor. Así sueno ahora.']); }
   else if (x.id === 'cals') { conf(b => b.cals = x.value.split(',').map(t => t.trim()).filter(Boolean)); out?.pasada(lunes(cur), true); }
 });
 const nuevo = { mtN: t => conf(b => b.metas = [...b.metas || [], { id: nid(), t, d: false }]) };
@@ -646,8 +655,9 @@ function dHoy() {
     + hiceDe(cur).map((x, i) => `<div class="obj" style="--c:${col(x.a)}"><b>${E(nom(x.a))}, ${T(x.s)} a ${T(x.e)}</b><small>Lo que hiciste de verdad.</small><button data-a="hiceX" data-n="${i}">Quitar</button></div>`).join('')
     + (oc => oc ? `<div class="obj" style="--c:${col(oc.a)}"><b>Parece que hiciste ${E(nom(oc.a))}, ${T(oc.s)} a ${T(oc.e)}</b><small>${oc.x.length ? 'Tu horario decía ' + E(oc.x.map(x => x.t.trim()).join(' y ')) + '.' : 'No estaba en tu horario.'}</small><div class="fila"><button class="go" data-a="hice" data-s="${oc.s}" data-e="${oc.e}">Anotarlo</button><button data-a="hiceNo" data-s="${oc.s}">No</button></div></div>` : '')(cur <= hoyD ? otraCosa(cur) : null)
     + (cur <= hoyD ? `<div class="fila"><button data-a="hice">${cur === hoyD ? 'Estoy en otra cosa' : 'Hice otra cosa'}</button></div>` : ''));
-  const Q = Object.entries(S.lista).sort((a, b) => !!a[1].d - !!b[1].d || a[1].n - b[1].n);
-  pinta('cLista', (Q.length ? `<div class="fila"><b>Pendientes</b><small class="fin">${Q.filter(x => !x[1].d).length} sin fecha</small></div>` : nada('Lo que no encuentre espacio queda aquí, en pendientes.')) + Q.map(([id, x]) => `<div class="li"><input type="checkbox" data-ls="${E(id)}" aria-label="${E(x.t)}, hecho" ${x.d ? 'checked' : ''}><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${E(x.t)}</span>${x.d ? '' : `<button class="chip" data-a="lsVer" data-id="${E(id)}">Buscar espacio</button>`}<button class="red" data-a="lsDel" data-id="${E(id)}" aria-label="Borrar ${E(x.t)}">×</button></div>`).join('')
+  const Q = Object.entries(S.lista).sort((a, b) => !!a[1].d - !!b[1].d || a[1].n - b[1].n), hace = x => { const n = Math.floor((Date.now() - x.n) / 864e5); return x.n > 1e12 && n > 0 ? 'hace ' + cuantos(n, 'día', 'días') : ''; };
+  const pri = Q.find(x => !x[1].d), cabe = pri && sugerencias(pri[1].t, pri[1].dur || 30, today(), 14).find(g => !g.x);
+  pinta('cLista', (Q.length ? `<div class="fila"><b>Sin fecha</b><small class="fin">${cuantos(Q.filter(x => !x[1].d).length, 'pendiente', 'pendientes')}</small></div>` : nada('¿No sabes cuándo? Escribe "dentista, no sé cuándo" y queda aquí, sin fecha.')) + Q.map(([id, x]) => `<div class="li"><input type="checkbox" data-ls="${E(id)}" aria-label="${E(x.t)}, hecho" ${x.d ? 'checked' : ''}><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${E(x.t)}${x.d ? '' : `<small style="display:block">${pri[0] === id && cabe ? 'Cabe el ' + E(F(cabe.k, { weekday: 'long', day: 'numeric' })) + ', ' + T(cabe.s) : hace(x)}</small>`}</span>${x.d ? '' : `<button class="chip" data-a="lsVer" data-id="${E(id)}">Buscar espacio</button>`}<button class="red" data-a="lsDel" data-id="${E(id)}" aria-label="Borrar ${E(x.t)}">×</button></div>`).join('')
     + (Nq => Nq.length ? `<div class="fila"><b>Notas</b><button class="chip fin" data-a="notaVer">Ver ${Nq.length === 1 ? 'la nota' : 'las ' + Nq.length}</button></div>` + Nq.slice(0, 3).map(([id, x]) => `<button class="nt" data-a="notaVer" data-id="${E(id)}">${E(x.t || x.x.slice(0, 60) || 'Sin título')}</button>`).join('') : '')(Object.entries(S.notas).sort((a, b) => b[1].n - a[1].n)));
   const Rp = pendientesDe(2);
   pinta('cRecu', tit('vuelve', 'Por recuperar', Rp.length ? 'sin tocar tu horario' : '') + (Rp.map(({ k, x, g }) => { const c = `data-k="${k}" data-c="${E(x.id + x.s)}"`; return `<div class="rec" style="--c:${col(x.a)}"><div><b>${E(x.t)}</b><small>${E(k === today() ? 'Hoy' : F(k, { weekday: 'long' }))} no se cumplió (${H(x.e - x.s)})</small></div><p>${g ? `Cabe ${g.e - g.s < x.e - x.s ? H(g.e - g.s) + ' ' : ''}el <b>${E(F(g.k, { weekday: 'long', day: 'numeric' }))}, ${T(g.s)} a ${T(g.e)}</b>` : 'No hay espacio en los próximos 7 días.'}</p><div class="fila">${g ? `<button class="go" data-a="recu" ${c}>Ponerlo ahí</button>` : ''}<button data-a="recuVer" ${c}>Otra hora</button><button data-a="recuNo" ${c}>Dejarlo pasar</button></div></div>`; }).join('') || nada('Vas al día. Si no cumples algo importante, aquí te propongo cuándo recuperarlo.')));
@@ -945,7 +955,7 @@ function dYo() {
     + fila('Celular y ubicación', 'Todavía no. Una página web no puede ver tu ubicación ni qué usas en el celular: eso lo hará la app de Android. Mientras tanto te pregunto al final del día, y para tu sueño uso la última y la primera vez que tocas esta página o tu computadora.') + '</div>'
     + (vis.length ? ['proyectos', 'influ'].map(c => `<p class="mut">Programas que cuentan para ${nom(c)}${g.apps?.[c]?.length ? '' : ' (ahora, cualquiera)'}</p><div class="seg">${vis.map(n => `<button class="chip" data-a="app1" data-c="${c}" data-n="${E(n)}" aria-pressed="${!!g.apps?.[c]?.includes(n)}">${E(n)}</button>`).join('')}</div>`).join('') : ''));
   pinta('cAjustes', tit('semana', 'Tu calendario') + (out || Object.keys(S.cal).length ? `<div class="fila">${eOut()}</div><label class="cp">Otros calendarios de Outlook, separados por comas<input id="cals" value="${E((g.cals || []).join(', '))}" placeholder="Trabajo"></label>${out?.falta ? `<p class="ojo">No encuentro el calendario "${E(out.falta)}" en tu Outlook. Revisa que el nombre sea igual.</p>` : ''}${nada(Object.keys(S.cal).length + ' semanas guardadas. Tu Outlook manda: nada se pone encima de lo que hay ahí.')}` : nada(window.puente ? 'La app aún no lee Outlook: usa tu rutina guardada.' : 'Outlook no está disponible aquí: uso tu rutina guardada.'))
-    + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div>`
+    + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div><div class="fila"><button data-a="jarIc" aria-pressed="${!g.sinJarvis}">Icono de Jarvis: ${g.sinJarvis ? 'no' : 'sí'}</button></div>`
     + `<datalist id="gimn">${[...new Set(Object.values(S.cal).flatMap(w => w.ev || []).filter(x => x.l && area(x.t) === 'salud').map(x => x.l))].map(l => `<option value="${E(l)}">`).join('')}</datalist><div class="dos"><label class="cp">Gimnasio los días de oficina<input id="gO" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.o)}"></label><label class="cp">Gimnasio desde casa<input id="gC" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.c)}"></label></div>`
     + `<label class="cp">Páginas al día si no hay libro elegido<input id="lM" type="number" min="1" max="500" data-cfg="leoMeta" value="${g.leoMeta || 20}"></label><div class="dos"><label class="cp">Entrenamientos por semana<input id="eM" type="number" min="1" max="7" data-cfg="entMeta" value="${g.entMeta || 4}"></label><label class="cp">Un libro cada (meses)<input id="bM" type="number" min="1" max="6" data-cfg="libMeses" value="${g.libMeses || 2}"></label></div>` + (window.puente ? `<h2>Tus datos</h2>${nada('Están solo en este celular. Exporta una copia de vez en cuando y guárdala en otro lugar: si desinstalas la app, se borran.')}<div class="fila"><button class="go" data-a="exportar">Exportar copia</button><button data-a="importar">Importar copia</button></div>` : nada('Todo se guarda en tu cuenta y se actualiza al momento en los equipos donde abras esta página.')));
 }
@@ -990,6 +1000,7 @@ const DIB = { hoy: dHoy, semana: dSemana, anio: dAnio, mapas: dMapa, notas: dNot
 function draw() {
   if (arr?.va) return;
   for (const v in VISTAS) $(v).hidden = v !== view;
+  dJarvis();
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === (view === 'notas' ? 'hoy' : view) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('reloj').textContent = T(nowM());
   DIB[view]();
@@ -1005,7 +1016,7 @@ function dictar() {
 window.claude?.use?.('dictation').then(d => {
   if (!d) return;
   dic = d; const b = document.querySelector('.mic'); b.hidden = false; let previo = '', nueva = false;
-  d.onState(({ state }) => { oye = state === 'listening'; b.classList.toggle('oye', oye); b.setAttribute('aria-label', oye ? 'Dejar de dictar' : 'Dictar'); if (oye) { previo = $('q').value.trim(); nueva = false; } else if (nueva) { nueva = false; A.ordenar({ q: 'q' }); } });
+  d.onState(({ state }) => { oye = state === 'listening'; b.classList.toggle('oye', oye); b.setAttribute('aria-label', oye ? 'Dejar de dictar' : 'Dictar'); if (jar) { if (oye) { callar(); jar.habla = false; } dJarvis(); } if (oye) { previo = $('q').value.trim(); nueva = false; } else if (nueva) { nueva = false; A.ordenar({ q: 'q' }); } });
   const une = t => (previo ? previo + (previo.endsWith('\n') ? '' : '\n') : '') + t;
   d.onPartial(({ text }) => { $('q').value = une(text); });
   d.onFinal(({ text }) => { previo = une(text.trim()); $('q').value = previo; nueva = true; });
@@ -1065,15 +1076,34 @@ function guardaPalabra() { const w = lista() && (!conOut || S.cal[lunes(today())
 setInterval(tic, 30000);
 // Avisa lo que toca con la página abierta: al empezar cada bloque, y 10 minutos antes de citas y traslados.
 const yaAviso = new Set();
+// ---------- Jarvis ----------
+const TEMAJ = { bien: '¿Qué hago bien?', toca: '¿Qué me toca?', semana: 'Mi semana', manana: 'Mañana' };
+function dJarvis() {
+  const b = $('jarB'); b.hidden = cfg().sinJarvis === true; b.classList.toggle('habla', !!jar?.habla); b.setAttribute('aria-expanded', !!jar); $('jar').hidden = !jar; if (!jar) return;
+  const V = voces(), el = memoria.lee('voz') || V[0]?.voiceURI;
+  pinta('jar', `<div class="fila"><h2>Jarvis 2027</h2><button class="red fin" data-a="jarX" aria-label="Cerrar Jarvis">×</button></div><div id="jarT" aria-live="polite">${jar.L.map((t, i) => `<p class="${jar.habla && i === jar.n ? 'dice' : ''}">${E(t)}</p>`).join('')}</div>${jar.muda ? '<p class="mut">Este equipo no me dejó usar la voz. Prueba abriendo la página en Chrome o Edge, y revisa el volumen.</p>' : ''}
+   <div class="fila">${Object.entries(TEMAJ).map(([q, t]) => `<button class="chip" data-a="jarvis" data-q="${q}" aria-pressed="${jar.q === q}">${t}</button>`).join('')}</div>
+   <div class="fila">${jar.habla ? '<button class="go" data-a="jarCalla">Silencio</button>' : `<button class="go" data-a="jarvis" data-q="${jar.q}">Repetir</button>`}${dic ? `<button data-a="mic">${oye ? 'Te escucho…' : 'Preguntar con la voz'}</button>` : ''}</div>
+   <label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarA" ${memoria.lee('avisa') === '1' ? 'checked' : ''}>Decirme en voz alta lo que me toca, en este equipo</label>${V.length > 1 ? `<label class="cp">Voz<select id="jarV">${V.map(v => `<option value="${E(v.voiceURI)}" ${v.voiceURI === el ? 'selected' : ''}>${E(v.name)}</option>`).join('')}</select></label>` : ''}`);
+}
+function jarvis(q = 'bien') {
+  if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
+  const yo = jar = { q, L: informe(q), n: 0, habla: true }, pon = x => { if (jar === yo) { Object.assign(yo, x); dJarvis(); } };
+  dJarvis(); hablar(yo.L, { va: n => pon({ n }), fin: () => pon({ habla: false }), mudo: () => pon({ habla: false, muda: true }) });
+}
+VOZ?.addEventListener?.('voiceschanged', () => jar && dJarvis());
+// Avisa por escrito y, si el usuario lo activó en ese equipo, también con la voz.
+function avisaJ(t, voz) { avisar(t, null, 20000); if (memoria.lee('avisa') !== '1' || jar?.habla) return false; return hablar(['Señor, ' + voz]); }
 function avisaToca() {
   if (cfg().mudo || $('aviso').textContent) return; // no tapa un aviso con Deshacer: espera a la siguiente vuelta
   const n = nowM(), L = plan(today()).filter(x => !x.f), ll = (x, q) => today() + x.t + x.s + q;
   const y = L.find(x => n >= x.s && n < x.s + 3 && !yaAviso.has(ll(x, 'y'))), a = !y && L.find(x => (x.a === 'ruta' || x.g || x.fix && ['familia', 'salida'].includes(x.a)) && x.s > n && x.s - n <= 10 && !yaAviso.has(ll(x, 'a'))), z = y || a;
   const v = n >= 1305 && n < 1320 ? 'pronto' : n >= 1320 || n < 180 ? 'h' + (n / 60 | 0) : '';
-  if (!z && v && !yaAviso.has(today() + v)) { yaAviso.add(today() + v); return avisar(v === 'pronto' ? 'Ya casi son las 22:00: ve cerrando el día para dormir.' : 'Son las ' + T(n) + ': ya es tarde para dormir. Tu hora es a las 22:00.', null, 20000); }
-  const oc = !z && otraCosa(); if (oc && n - oc.e <= 20 && !yaAviso.has(today() + 'oc' + oc.s)) { yaAviso.add(today() + 'oc' + oc.s); return avisar('Parece que estás en ' + nom(oc.a) + (oc.x[0] ? ', y tu horario dice ' + oc.x.at(-1).t.trim() : '') + '. Puedes anotarlo en Agenda.', null, 20000); }
+  if (!z && v && !yaAviso.has(today() + v)) { yaAviso.add(today() + v); return avisaJ(v === 'pronto' ? 'Ya casi son las 22:00: ve cerrando el día para dormir.' : 'Son las ' + T(n) + ': ya es tarde para dormir. Tu hora es a las 22:00.', v === 'pronto' ? 'ya casi son las 22:00. Conviene cerrar el día.' : 'son las ' + T(n) + '. Ya es tarde: le conviene descansar.'); }
+  const oc = !z && otraCosa(); if (oc && n - oc.e <= 20 && !yaAviso.has(today() + 'oc' + oc.s)) { yaAviso.add(today() + 'oc' + oc.s); return avisaJ('Parece que estás en ' + nom(oc.a) + (oc.x[0] ? ', y tu horario dice ' + oc.x.at(-1).t.trim() : '') + '. Puedes anotarlo en Agenda.', 'parece que está en ' + nom(oc.a) + '. Puede anotarlo en su agenda.'); }
   if (!z) return;
-  yaAviso.add(ll(z, y ? 'y' : 'a')); avisar(y ? `Te toca: ${z.t.trim()}, hasta las ${T(z.e)}.` : `En ${z.s - n} min: ${z.t.trim()}, a las ${T(z.s)}.`, null, 20000); navigator.vibrate?.([120, 80, 120]);
+  yaAviso.add(ll(z, y ? 'y' : 'a')); const dijo = avisaJ(y ? `Te toca: ${z.t.trim()}, hasta las ${T(z.e)}.` : `En ${z.s - n} min: ${z.t.trim()}, a las ${T(z.s)}.`, y ? `le toca ${z.t.trim()}, hasta las ${T(z.e)}.` : `en ${z.s - n} min tiene ${z.t.trim()}.`); navigator.vibrate?.([120, 80, 120]);
+  if (dijo) return;
   try { const c = new AudioContext(), g = c.createGain(); g.connect(c.destination); g.gain.value = .06; [660, 880].forEach((q, i) => { const o = c.createOscillator(); o.frequency.value = q; o.connect(g); o.start(c.currentTime + i * .18); o.stop(c.currentTime + i * .18 + .15); }); setTimeout(() => c.close(), 900); } catch { /* sin sonido queda el aviso escrito */ }
 }
 setInterval(avisaToca, 20000);
