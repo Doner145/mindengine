@@ -4,6 +4,9 @@ mi-2027/datos/privado.js
 mi-2027/*.jks
 mi-2027/keystore.properties
 
+# Voz de Jarvis: 33 MB, se descarga con voz.sh. Su licencia no permite uso comercial.
+mi-2027/web/voz/
+
 # Compilación
 mi-2027/local.properties
 .gradle/

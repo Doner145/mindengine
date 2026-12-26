@@ -535,7 +535,7 @@ document.addEventListener('change', e => {
   else if (x.id === 'jarA') { memoria.pon('avisa', x.checked ? '1' : '0'); if (x.checked) hablar(['Entendido, señor. Le avisaré en voz alta.']); }
   else if (x.id === 'jarP') palmas(x.checked);
   else if (x.id === 'jarN') porNombre(x.checked);
-  else if (x.id === 'jarV') { memoria.pon('voz', x.value); hablar(['A sus órdenes, señor. Así sueno ahora.']); }
+  else if (x.id === 'jarV') { memoria.pon('voz', x.value === 'jarvis' ? '' : x.value); jarvis('hola'); }
   else if (x.id === 'cals') { conf(b => b.cals = x.value.split(',').map(t => t.trim()).filter(Boolean)); out?.pasada(lunes(cur), true); }
 });
 const nuevo = { mtN: t => conf(b => b.metas = [...b.metas || [], { id: nid(), t, d: false }]) };
@@ -1080,19 +1080,25 @@ setInterval(tic, 30000);
 // Avisa lo que toca con la página abierta: al empezar cada bloque, y 10 minutos antes de citas y traslados.
 const yaAviso = new Set();
 // ---------- Jarvis ----------
-const TEMAJ = { bien: '¿Qué hago bien?', toca: '¿Qué me toca?', semana: 'Mi semana', manana: 'Mañana' };
+const TEMAJ = { bien: '¿Qué hago bien?', toca: '¿Qué me toca?', semana: 'Mi semana', manana: 'Mañana', analisis: 'Análisis' };
 function dJarvis() {
   const b = $('jarB'); b.hidden = cfg().sinJarvis === true; b.classList.toggle('habla', !!jar?.habla); b.classList.toggle('atento', !!(oido.va || nombrado.va)); b.setAttribute('aria-expanded', !!jar); $('jar').hidden = !jar; if (!jar) return;
-  const V = voces(), el = memoria.lee('voz') || V[0]?.voiceURI;
-  pinta('jar', `<div class="fila"><h2>Jarvis 2027</h2><button class="red fin" data-a="jarX" aria-label="Cerrar Jarvis">×</button></div><div id="jarT" aria-live="polite">${jar.L.map((t, i) => `<p class="${jar.habla && i === jar.n ? 'dice' : ''}">${E(t)}</p>`).join('')}</div>${jar.muda ? '<p class="mut">Este equipo no me dejó usar la voz. Toca la página una vez y pulsa Repetir. Si sigue igual, ábrela en Chrome o Edge y revisa el volumen.</p>' : ''}
+  const V = voces(), el = hayPropia() ? 'jarvis' : memoria.lee('voz') === 'equipo' || !memoria.lee('voz') ? V[0]?.voiceURI : memoria.lee('voz'), propiaVa = !!window.Worker && !!window.WebAssembly && location.protocol !== 'file:';
+  pinta('jar', `<div class="fila"><h2>Jarvis 2027</h2><button class="red fin" data-a="jarX" aria-label="Cerrar Jarvis">×</button></div><div id="jarT" aria-live="polite">${jar.L.map((t, i) => `<p class="${jar.habla && i === jar.n ? 'dice' : ''}">${E(t)}</p>`).join('')}</div>${jar.prep >= 0 && jar.prep < 100 ? `<p class="mut">Preparando mi voz: ${jar.prep} %. Solo la primera vez en este equipo.</p>` : ''}${jar.muda ? `<p class="mut">${jar.muda === 'carga' ? 'No pude cargar mi voz en este equipo. Revisa tu internet y pulsa Repetir, o elige abajo una voz del equipo.' : 'Este equipo no me dejó usar la voz. Toca la página una vez y pulsa Repetir. Si sigue igual, ábrela en Chrome o Edge y revisa el volumen.'}</p>` : ''}${jar.ofrece ? `<div class="fila"><button class="go" data-a="jarvis" data-q="${jar.ofrece}">Sí, dígame</button><small class="mut">${nombrado.va ? 'o contéstame "sí"' : ''}</small></div>` : ''}
    <div class="fila">${Object.entries(TEMAJ).map(([q, t]) => `<button class="chip" data-a="jarvis" data-q="${q}" aria-pressed="${jar.q === q}">${t}</button>`).join('')}</div>
-   <div class="fila">${jar.habla ? '<button class="go" data-a="jarCalla">Silencio</button>' : `<button class="go" data-a="jarvis" data-q="${jar.q}">Repetir</button>`}${dic ? `<button data-a="mic">${oye ? 'Te escucho…' : 'Preguntar con la voz'}</button>` : ''}</div>
-   <label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarA" ${memoria.lee('avisa') === '1' ? 'checked' : ''}>Decirme en voz alta lo que me toca, en este equipo</label>${navigator.mediaDevices?.getUserMedia ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarP" ${oido.va ? 'checked' : ''}><span>Abrir el planificador con 2 aplausos<small style="display:block">${ventana ? 'Deja la app abierta o minimizada: saldrá al frente. ' : 'Aquí la pestaña debe estar abierta. Con la app de escritorio, sale al frente aunque esté minimizada. '}Solo mide el volumen: no graba.</small></span></label>` : ''}${reco() && !ventana ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarN" ${nombrado.va ? 'checked' : ''}><span>Responder cuando digo «Jarvis»<small style="display:block">${nombrado.va && nombrado.local ? 'Te entiende en tu propio equipo, sin enviar audio.' : 'Mientras esté encendido, Chrome puede enviar a Google lo que oye para pasarlo a texto.'}</small></span></label>` : ''}${V.length > 1 ? `<label class="cp">Voz<select id="jarV">${V.map(v => `<option value="${E(v.voiceURI)}" ${v.voiceURI === el ? 'selected' : ''}>${E(v.name)}</option>`).join('')}</select></label>` : ''}`);
+   <div class="fila">${jar.habla ? '<button class="go" data-a="jarCalla">Silencio</button>' : `<button class="go" data-a="jarvis" data-q="repite">Repetir</button>`}${dic ? `<button data-a="mic">${oye ? 'Te escucho…' : 'Preguntar con la voz'}</button>` : ''}</div>
+   <label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarA" ${memoria.lee('avisa') === '1' ? 'checked' : ''}>Decirme en voz alta lo que me toca, en este equipo</label>${navigator.mediaDevices?.getUserMedia ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarP" ${oido.va ? 'checked' : ''}><span>Abrir el planificador con 2 aplausos<small style="display:block">${ventana ? 'Deja la app abierta o minimizada: saldrá al frente. ' : 'Aquí la pestaña debe estar abierta. Con la app de escritorio, sale al frente aunque esté minimizada. '}Solo mide el volumen: no graba.</small></span></label>` : ''}${reco() && !ventana ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarN" ${nombrado.va ? 'checked' : ''}><span>Responder cuando digo «Jarvis»<small style="display:block">${nombrado.va && nombrado.local ? 'Te entiende en tu propio equipo, sin enviar audio.' : 'Mientras esté encendido, Chrome puede enviar a Google lo que oye para pasarlo a texto.'}</small></span></label>` : ''}${V.length + propiaVa > 1 ? `<label class="cp">Voz<select id="jarV">${propiaVa ? `<option value="jarvis" ${el === 'jarvis' ? 'selected' : ''}>Jarvis (recomendada)</option>` : ''}${V.map(v => `<option value="${E(v.voiceURI)}" ${v.voiceURI === el ? 'selected' : ''}>Del equipo: ${E(v.name)}</option>`).join('')}</select></label>` : ''}`);
 }
+const VE = { hoy: 'hoy', planificador: 'hoy', agenda: 'hoy', semana: 'semana', 2027: 'anio', metas: 'anio', mapa: 'mapas', mapas: 'mapas', yo: 'yo', perfil: 'yo' };
 function jarvis(q = 'bien') {
   if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
-  const yo = jar = { q, L: informe(q), n: 0, habla: true }, pon = x => { if (jar === yo) { Object.assign(yo, x); dJarvis(); } };
-  dJarvis(); hablar(yo.L, { va: n => pon({ n }), fin: () => { calloA = Date.now(); pon({ habla: false }); }, mudo: () => pon({ habla: false, muda: true }) });
+  if (q === 'calla') return A.jarX(); if (q === 'si') q = jar?.ofrece || ofrece || 'hola'; let L;
+  if (q === 'repite' && jar) { q = jar.q; L = jar.L; } else if (q.startsWith('ve:')) { cur = today(); A.ver({ v: VE[q.slice(3)] || 'hoy' }); L = pule([di('ve', 'Aquí lo tiene, señor.', 'En pantalla, señor.', 'Listo, señor.', 'Como ordene, señor.')]); ofrece = null; } else L = informe(q === 'repite' ? 'bien' : q);
+  const yo = jar = { q, L, n: 0, habla: true, ofrece }, pon = x => { if (jar === yo) { Object.assign(yo, x); dJarvis(); } };
+  dJarvis(); hablar(yo.L, { va: n => pon({ n }), prep: prep => pon({ prep }), fin: () => {
+    calloA = Date.now(); if (yo.ofrece || q === 'hola') espera = calloA + 10000; pon({ habla: false });
+    if (/^(gracias|bueno|adios|ve:)/.test(q)) setTimeout(() => { if (jar === yo && !yo.habla) A.jarX(); }, 1500);
+  }, mudo: m => pon({ habla: false, muda: m || 'toque' }) });
 }
 VOZ?.addEventListener?.('voiceschanged', () => jar && dJarvis());
 // Dos aplausos traen el planificador al frente. Se activa en cada equipo; al volver a abrir la página se enciende solo si ya hay permiso.
@@ -1100,7 +1106,7 @@ async function palmas(si, solo) {
   if (!si) { memoria.pon('palmas', '0'); oido.va?.(); return dJarvis(); }
   memoria.pon('palmas', '1'); // antes de pedirlo: al dar permiso, la página se recarga
   try {
-    await oirPalmas({ una: () => mueve($('jarB'), late('1', '1.18', '1'), 260), dos: () => { ventana?.show().catch(() => {}); if (jar?.habla || oye || $('dl').open) return; cur = today(); view = 'hoy'; draw(); scrollTo(0, 0); jarvis('abrir'); }, fin: () => { dJarvis(); avisar('Se apagó el micrófono. Vuelve a activar los aplausos en Jarvis.'); } });
+    await oirPalmas({ una: () => mueve($('jarB'), late('1', '1.18', '1'), 260), dos: () => { ventana?.show().catch(() => {}); if (hablando || oye || $('dl').open) return; cur = today(); view = 'hoy'; draw(); scrollTo(0, 0); jarvis('abrir'); }, fin: () => { dJarvis(); avisar('Se apagó el micrófono. Vuelve a activar los aplausos en Jarvis.'); } });
     dJarvis(); if (!solo) avisar('Listo. Da 2 aplausos seguidos para abrir el planificador.');
   } catch (e) {
     dJarvis(); setTimeout(() => { memoria.pon('palmas', '0'); avisar(e?.name === 'NotFoundError' ? 'No encontré un micrófono en este equipo.' : 'Aquí no puedo usar el micrófono. Abre la página en Chrome y permite el micrófono.', null, 12000); }, 2500);
@@ -1109,27 +1115,28 @@ async function palmas(si, solo) {
 // "Hola Jarvis": tras el nombre a solas, lo siguiente que diga en 10 segundos también es para él.
 let espera = 0, calloA = 0;
 function oyoTexto(t) {
-  const z = sig(t), aEl = NOMBRE.test(z), q = preguntaA(aEl ? t : 'jarvis ' + t);
-  if (jar?.habla || Date.now() - calloA < 700) { if (aEl && q === 'calla') A.jarCalla(); return; } // no se escucha a sí mismo
-  if (!aEl && Date.now() > espera || oye) return;
-  if (q === 'calla') return A.jarX();
-  espera = q === 'hola' ? Date.now() + 14000 : 0;
-  if (q) return jarvis(q);
-  const c = t.replace(new RegExp('^.*?' + NOMBRE.source + '[\\s,:.]*', 'i'), '').trim(); if (!c || !lista()) return;
-  ordenar(c); if ($('dl').open) hablar(['Preparé la propuesta, señor. Revísela y confírmela en pantalla.']);
+  const z = sig(t), aEl = NOMBRE.test(z), q = preguntaA(aEl ? t : 'jarvis ' + t), c = t.replace(new RegExp('^.*?' + NOMBRE.source + '[\\s,:.]*', 'i'), '').trim();
+  if (oye || !aEl && (hablando || Date.now() > espera || Date.now() - calloA < 500)) return;
+  if (hablando && c && textoV.includes(sig(c).replace(/[¿?¡!.,]/g, ''))) return; // se oyó a sí mismo
+  if (!aEl && (!q || q === 'nose')) return; // era otra conversación
+  espera = 0; if (q) return jarvis(q);
+  if (!c || !lista()) return;
+  callar(); ordenar(c); if ($('dl').open) hablar(pule([di('prop', 'Preparé la propuesta, señor. Revísela y confírmela en pantalla.', 'Ya está la propuesta, señor. Falta su visto bueno.', 'Así quedaría, señor. Confírmelo cuando guste.', 'Lo tengo listo, señor. Usted decide si se aplica.')]));
 }
 async function porNombre(si, solo) {
   if (!si) { memoria.pon('nombre', '0'); nombrado.va?.(); return dJarvis(); }
   memoria.pon('nombre', '1');
   const falla = e => { dJarvis(); setTimeout(() => { memoria.pon('nombre', '0'); avisar(e === 'network' ? 'Se cortó el reconocimiento de voz. Revisa tu internet y vuelve a activarlo.' : e === 'audio-capture' ? 'No encontré un micrófono en este equipo.' : 'Aquí no puedo escucharte. Abre la página en Chrome y permite el micrófono.', null, 12000); }, 2500); };
-  try { await oirNombre({ texto: oyoTexto, falla }); dJarvis(); if (!solo) avisar('Te escucho. Di: "Jarvis, ¿qué me toca mañana?"'); } catch (e) { falla(e?.error); }
+  try { await oirNombre({ texto: oyoTexto, falla, nota: () => mueve($('jarB'), late('1', '1.25', '1'), 300) }); dJarvis(); if (!solo) avisar('Te escucho. Di: "Jarvis, ¿qué me toca mañana?"'); } catch (e) { falla(e?.error); }
 }
-for (const [c, f, hay] of [['palmas', palmas, navigator.mediaDevices?.getUserMedia], ['nombre', porNombre, reco()]]) if (hay && memoria.lee(c) === '1') {
-  const va = () => { if (memoria.lee(c) === '1') f(true, true); };
-  Promise.resolve(navigator.permissions?.query({ name: 'microphone' })).then(s => { if (s?.state === 'granted') va(); else throw 0; }).catch(() => addEventListener('pointerdown', va, { once: true }));
+for (const [c, f, hay] of [['palmas', palmas, navigator.mediaDevices?.getUserMedia], ['nombre', porNombre, reco()]]) {
+  // "Jarvis" escucha solo, a pedido del usuario, salvo que apague la casilla. El navegador pide el permiso la primera vez, tras un toque.
+  const si = () => c === 'nombre' ? memoria.lee(c) !== '0' && !ventana : memoria.lee(c) === '1'; if (!hay || !si()) continue;
+  const va = () => { if (si()) f(true, true); };
+  Promise.resolve(navigator.permissions?.query({ name: 'microphone' })).then(s => { if (s?.state === 'granted') va(); else throw 0; }).catch(() => addEventListener('click', va, { once: true }));
 }
 // Avisa por escrito y, si el usuario lo activó en ese equipo, también con la voz.
-function avisaJ(t, voz) { avisar(t, null, 20000); if (memoria.lee('avisa') !== '1' || jar?.habla) return false; return hablar(['Señor, ' + voz]); }
+function avisaJ(t, voz) { avisar(t, null, 20000); if (memoria.lee('avisa') !== '1' || hablando) return false; return hablar(['Señor, ' + voz]); }
 function avisaToca() {
   if (cfg().mudo || $('aviso').textContent) return; // no tapa un aviso con Deshacer: espera a la siguiente vuelta
   const n = nowM(), L = plan(today()).filter(x => !x.f), ll = (x, q) => today() + x.t + x.s + q;
