@@ -54,6 +54,10 @@ class DatosTest {
         leer()
         puente.guardar("items", "n1", """{"t":"Dentista \"ñ\" </script>","a":"familia","date":"2027-01-05","s":"16:00","e":"17:00"}""")
         puente.guardar("days", "2027-01-05", """{"mv":{"b1":[{"s":300,"e":330}]},"top":[{"t":"Uno","d":true}]}""")
+        puente.guardar("lista", "l1", """{"t":"Comprar flores","n":1,"d":false}""")
+        puente.guardar("notas", "a", """{"t":"","x":"línea 1\nlínea 2","n":2}""")
+        puente.guardar("mapas", "m", """{"t":"Salud","n":3,"h":[{"t":"Pierna","h":[{"t":"Lunes","h":[]}]}]}""")
+        puente.guardar("yo", "main", """{"palabra":"Constancia","rueda":{"Cuerpo":7},"rachas":[{"id":"r","t":"Azúcar","desde":"2027-01-01","mejor":0}]}""")
         val antes = repo.todos()
         val copia = Respaldo.exportar(antes, "2027-01-05")
         puente.guardar("days", "2027-01-06", """{"done":{}}""")
@@ -64,6 +68,11 @@ class DatosTest {
         assertEquals("se muestra una sola vez", "", puente.importacionPendiente())
         assertEquals("", puente.confirmarImportacion())
         assertEquals(antes, repo.todos())
+    }
+
+    @Test fun `acepta copias de la version 1`() {
+        val vieja = """{"app":"mi-2027","version":1,"exportado":"2026-12-26","items":{},"base":{"main":$rutina},"days":{}}"""
+        assertEquals(1, Respaldo.interpretar(vieja).documentos.size)
     }
 
     @Test fun `importar una rutina conserva los dias marcados`() {
@@ -80,8 +89,11 @@ class DatosTest {
             "", "hola", "[]", "{}", """{"items":{}}""",
             rutina.replace("05:00", "5:00"), rutina.replace("06:00", "04:00"), rutina.replace("02-29", "13-01"),
             rutina.replace("[1,3]", "[7]"), rutina.replace("[0,1]", "null"),
-            """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{}}""",
+            """{"app":"mi-2027","version":3,"items":{},"base":{},"days":{}}""",
             """{"app":"mi-2027","version":1,"items":{},"base":{},"days":{"ayer":{}}}""",
+            """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{},"notas":{"n":{"t":"Sin texto","n":1}}}""",
+            """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{},"mapas":{"m":{"t":"A","n":1,"h":[{"h":[]}]}}}""",
+            """{"app":"mi-2027","version":2,"items":{},"base":{},"days":{},"yo":{"main":{"rachas":[{"id":"r","t":"x"}]}}}""",
             """{"app":"mi-2027","version":1,"items":{},"base":{},"days":{"2027-01-01":{"mv":{"b1":5}}}}""",
         )
         malos.forEach { malo ->

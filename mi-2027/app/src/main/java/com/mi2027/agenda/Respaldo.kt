@@ -11,14 +11,15 @@ class CopiaInvalida(mensaje: String) : Exception(mensaje)
 
 /** Lee y escribe el JSON de exportar e importar. */
 object Respaldo {
-    val COLECCIONES = listOf("items", "base", "days")
+    val COLECCIONES = listOf("items", "base", "days", "lista", "notas", "mapas", "yo")
+    private val DE_LA_VERSION_1 = COLECCIONES.take(3)
     private const val APP = "mi-2027"
-    private const val VERSION = 1
+    private const val VERSION = 2
     private val FECHA = Regex("""\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])""")
     private val MES_DIA = Regex("""(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])""")
     private val HORA = Regex("""([01]\d|2[0-3]):[0-5]\d""")
 
-    /** {"items":{id:doc},"base":{...},"days":{...}}, la forma que espera puente.js. */
+    /** Un objeto por colección, {"items":{id:doc},...}: la forma que espera puente.js. */
     fun agrupar(documentos: List<Documento>): JSONObject {
         val o = JSONObject()
         COLECCIONES.forEach { o.put(it, JSONObject()) }
@@ -45,10 +46,18 @@ object Respaldo {
 
     private fun copiaCompleta(o: JSONObject): Copia {
         if (o.getInt("version") > VERSION) throw CopiaInvalida("Esta copia es de una versión más nueva de la app. Actualízala primero.")
+        // Las copias de la versión 1 no traen las colecciones que se agregaron después.
+        COLECCIONES.minus(DE_LA_VERSION_1.toSet()).forEach { if (!o.has(it)) o.put(it, JSONObject()) }
         val docs = COLECCIONES.flatMap { c -> o.getJSONObject(c).campos().map { (id, d) -> Documento(c, id, d.toString()) } }
         revisarItems(o.getJSONObject("items"))
         o.getJSONObject("base").optJSONObject("main")?.let(::revisarRutina)
         o.getJSONObject("days").campos().forEach { (k, d) -> revisarDia(k, d) }
+        listOf("lista", "notas", "mapas").forEach { c ->
+            o.getJSONObject(c).campos().forEach { (_, d) -> exigir(d.opt("t") is String && d.opt("n") is Number, c) }
+        }
+        o.getJSONObject("notas").campos().forEach { (_, d) -> exigir(d.opt("x") is String, "notas") }
+        o.getJSONObject("mapas").campos().forEach { (_, d) -> revisarRama(d) }
+        o.getJSONObject("yo").optJSONObject("main")?.let(::revisarYo)
         val dias = docs.count { it.coleccion == "days" }
         val cambios = docs.count { it.coleccion == "items" }
         return Copia(
@@ -102,6 +111,22 @@ object Respaldo {
                 exigir(it.opt("s") is Number && it.opt("e") is Number, "el día $k")
             }
         }
+    }
+
+    private fun revisarRama(r: JSONObject) {
+        exigir(r.opt("t") is String, "mapas")
+        val hijas = if (r.has("h")) r.getJSONArray("h") else return
+        for (n in 0 until hijas.length()) revisarRama(hijas.getJSONObject(n))
+    }
+
+    private fun revisarYo(yo: JSONObject) {
+        fun lista(campo: String, revisar: (JSONObject) -> Boolean) {
+            val l = if (yo.has(campo)) yo.getJSONArray(campo) else return
+            for (n in 0 until l.length()) exigir(l.getJSONObject(n).let { it.opt("id") is String && it.opt("t") is String && revisar(it) }, campo)
+        }
+        lista("metas") { true }
+        lista("rachas") { it.optString("desde").matches(FECHA) }
+        exigir(!yo.has("rueda") || yo.opt("rueda") is JSONObject, "la rueda")
     }
 
     private fun exigir(bien: Boolean, lugar: String) {

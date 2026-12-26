@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             .build()
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                archivos.shouldInterceptRequest(request.url)
+                archivos.shouldInterceptRequest(request.url)?.apply { responseHeaders = mapOf("Content-Security-Policy" to POLITICA) }
                     ?: WebResourceResponse("text/plain", "utf-8", 403, "Bloqueado", emptyMap(), "".byteInputStream())
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.toString() != PAGINA
@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         var ultimaCaida = 0L
         const val PAGINA = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html"
+        const val POLITICA = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
         const val MAXIMO = 5_000_000
         const val WEBVIEW_MINIMO = 104 // la página usa `translate` de CSS
     }
