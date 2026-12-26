@@ -329,6 +329,22 @@ test('si algo se hace siempre a otra hora, propone corregir las próximas semana
   assert.deepEqual((await disco(p)).days['2027-01-25'].mv.pro, [{ s: 1080, e: 1200 }]);
 });
 
+test('si algo cabe en Proyecto IA lo sugiere, y una oficina va en su horario', async () => {
+  const sem = l => ({ n: 2, v: 1, ev: [0, 1, 2, 3, 4].flatMap(i => { const k = `2027-01-${String(l + i).padStart(2, '0')}`; return [{ i: 'a' + k, t: 'Trabajo', k, s: 480, e: 720 }, { i: 'b' + k, t: 'Trabajo', k, s: 780, e: 1080 }, { i: 'c' + k, t: 'Proyecto IA', k, s: 1110, e: 1170 }]; }) });
+  const p = await abrir({ ahora: new Date('2027-01-04T07:00:00-05:00'), extra: { cal: { '2027-01-04': sem(4), '2027-01-11': sem(11) } } });
+  const v = (t, d) => p.evaluate(([t, d]) => sugerencias(t, d, today()), [t, d]);
+  assert.deepEqual((await v('Cortarse el cabello', 30))[0], { k: '2027-01-04', s: 1110, e: 1140, x: 'Proyecto IA' });
+  const s = await v('Ir a la Sunat', 60);
+  assert.ok(s.length && s.every(g => ![0, 6].includes(new Date(g.k + 'T12:00').getDay()) && g.s >= 510 && g.e <= 1020), JSON.stringify(s));
+  assert.ok(s.some(g => g.x === 'Trabajo') && s.every(g => !g.x || g.k > '2027-01-04'), 'en el trabajo, desde mañana');
+  assert.equal((await v('Llamar a mamá', 30))[0].x, undefined, 'lo demás va primero a un espacio libre');
+  await p.fill('#q', 'surgió algo, cortarse el cabello'); await p.click('#cCaptura [data-a=ordenar]');
+  assert.match(await p.textContent('#dc'), /Ocuparía tu Proyecto IA de 18:30 a 19:30/);
+  await p.click('#df .go');
+  await p.waitForFunction(() => Object.values(disco.items).some(x => /cabello/i.test(x.t) && x.s === '18:30' && x.date === '2027-01-04'));
+  assert.deepEqual(p.errores, []);
+});
+
 test('objetivos: entrenar 4 veces por semana y un libro cada 2 meses', async () => {
   const p = await abrir();
   assert.match(await p.textContent('#cObj'), /Entrenar 4 veces por semana.*0 de 6 libros en 2027/s);
@@ -400,9 +416,9 @@ test('web: dos equipos se ven al instante y no se pisan', async () => {
 });
 
 test('Outlook manda: se lee por páginas todo 2027, y cambiarlo pide confirmar', async () => {
-  const datos = { base: { main: RUTINA } }, pedidos = [], cambios = [];
+  const datos = { base: { main: RUTINA }, yo: { main: { cals: ['Otro', 'No existe'] } } }, pedidos = [], cambios = [];
   const ev = (k, t, a, b, o = {}) => ({ id: `id-${k}-${t}-${a}`, subject: t + ' ', start: { dateTime: `${k}T${a}:00.0000000`, timeZone: 'SA Pacific Standard Time' }, end: { dateTime: `${k}T${b}:00.0000000`, timeZone: 'SA Pacific Standard Time' }, showAs: 'busy', isAllDay: false, isCancelled: false, location: null, ...o });
-  const dia = k => [...Array(6)].map((_, i) => ev(k, 'Bloque ' + i, `0${i + 4}:00`, `0${i + 4}:30`)).concat(ev(k, 'Proyecto IA', '18:00', '19:00'), ev(k, 'Anulado', '20:00', '21:00', { isCancelled: true }));
+  const dia = k => [...Array(6)].map((_, i) => ev(k, 'Bloque ' + i, `0${i + 4}:00`, `0${i + 4}:30`)).concat(ev(k, 'Proyecto IA', '18:00', '19:00', { categories: ['Categoría Púrpura'] }), ev(k, 'Anulado', '20:00', '21:00', { isCancelled: true }));
   const mas = (k, n) => new Date(Date.parse(k + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
   let falla = null;
   const ctx = await navegador.newContext({ timezoneId: 'America/Lima', locale: 'es-PE', viewport: { width: 1280, height: 2100 } });
@@ -411,7 +427,10 @@ test('Outlook manda: se lee por páginas todo 2027, y cambiarlo pide confirmar',
   await ctx.exposeFunction('outlook_', async (s, t, x) => {
     assert.equal(s, 'Microsoft 365');
     if (t !== 'outlook_calendar_search') { if (falla) return { error: falla }; cambios.push([t, x]); return [{ ok: true }]; }
-    const k = x.afterDateTime.slice(0, 10); pedidos.push([k, x.offset]);
+    const k = x.afterDateTime.slice(0, 10);
+    if (x.calendarName === 'No existe') return { error: { code: 'tool_error', message: 'NOT_FOUND' } };
+    if (x.calendarName) return [ev(k, 'Reunión semanal', '15:00', '16:00'), { totalResultCount: 1 }];
+    pedidos.push([k, x.offset]);
     const L = [...Array(7)].flatMap((_, i) => dia(mas(k, i))).concat({ ...ev(k, 'Feriado inventado', '00:00', '00:00'), end: { dateTime: mas(k, 1) + 'T00:00:00' }, isAllDay: true });
     return [...L.slice(x.offset, x.offset + 25), { moreResults: true, totalResultCount: L.length }];
   });
@@ -421,11 +440,15 @@ test('Outlook manda: se lee por páginas todo 2027, y cambiarlo pide confirmar',
   const S = Object.keys(datos.cal).sort();
   assert.deepEqual([S[0], S.at(-1), S.length], ['2026-12-28', '2027-12-27', 53], 'todo el año');
   assert.deepEqual(pedidos.filter(x => x[0] === '2027-01-04').map(x => x[1]).sort((a, b) => a - b), [0, 25, 50]);
-  assert.equal(datos.cal['2027-01-04'].ev.length, 7 * 7 + 1, 'sin los anulados');
+  assert.equal(datos.cal['2027-01-04'].ev.length, 7 * 7 + 2, 'sin los anulados y con el otro calendario');
   if (await p.isVisible('#dl')) await p.click('#df button');
   assert.ok(!/Almuerzo|Gym/.test(await p.textContent('#cAgenda')), 'la rutina inicial deja su lugar a Outlook');
   await p.click('nav [data-v=semana]');
   await p.waitForFunction(() => /Outlook al día/.test(document.getElementById('cSem').textContent));
+  const color = (t, k) => p.locator(`.bk[aria-label^="${t}"][data-k="${k}"]`).evaluate(b => [b.style.getPropertyValue('--c'), b.classList.contains('pas')]);
+  assert.deepEqual(await color('Proyecto IA', '2027-01-07'), ['#d6d1f9', false], 'el color de su categoría');
+  assert.deepEqual(await color('Reunión semanal', '2027-01-04'), ['#b3d2e6', false]);
+  assert.deepEqual(await color('Bloque 0', '2027-01-04'), ['#aed4ee', true], 'lo pasado se apaga');
   await arrastrar(p, '.bk[aria-label^="Proyecto IA"][data-k="2027-01-07"]', '2027-01-08', 1200);
   assert.match(await p.textContent('#dc'), /Antes: jueves 7.*18:00.*Ahora: viernes 8.*20:00 a 21:00/s);
   assert.equal(cambios.length, 0, 'nada cambia antes de confirmar');

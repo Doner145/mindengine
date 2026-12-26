@@ -2,15 +2,21 @@
 // S.rut: ids de la rutina inicial, que deja de usarse en las semanas que ya vienen de Outlook.
 let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {}, cal: {}, senal: {} };
 
-const TIPOS = {
-  trabajo: ['Trabajo', '#4a90ff'], proyectos: ['Proyecto IA', '#35d9f5'], influ: ['Influencer IA', '#b79dff'], salud: ['Entrenamiento', '#3ed3a3'],
-  comida: ['Comidas', '#ffb066'], ruta: ['Traslados', '#f09be8'], casa: ['Casa y orden', '#f8eda0'], aseo: ['Cuidado personal', '#cfe2ff'],
-  familia: ['Citas y familia', '#ff7d95'], otro: ['Otros', '#8798c2']
+// Los colores de Outlook: fondo y borde.
+const COL = {
+  verde: ['#b0e6ae', '#22a71e'], purpura: ['#d6d1f9', '#7b6be9'], amarilla: ['#eee2ae', '#c5a311'], cyan: ['#afebef', '#11bcc7'], 'azul oscuro': ['#9dd6d6', '#0f7171'],
+  azul: ['#b8ecfb', '#12c1f2'], '': ['#aed4ee', '#1179c4'], otro: ['#b3d2e6', '#2c76a6'], roja: ['#f3bcc0', '#d13438'], naranja: ['#fbd5b0', '#e07a1f']
 };
+const TIPOS = {
+  trabajo: ['Trabajo', COL.cyan], proyectos: ['Proyecto IA', COL['']], influ: ['Influencer IA', COL['']], salud: ['Entrenamiento', COL.amarilla], comida: ['Comidas', COL.verde],
+  ruta: ['Traslados', COL.purpura], casa: ['Casa y orden', COL['azul oscuro']], aseo: ['Cuidado personal', COL.azul], familia: ['Citas y familia', COL.roja], otro: ['Otros', COL.otro]
+};
+// w: viene de otro calendario, como el del trabajo. Sin categoría lleva el azul de siempre.
+const colores = x => x.w ? COL.otro : x.cat === undefined ? (TIPOS[x.a] || TIPOS.otro)[1] : COL[x.cat] || COL[x.cat.split(' ')[0]] || COL[''];
 const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const REGLAS = [
   ['influ', /influencer/], ['proyectos', /proyecto|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
-  ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
+  ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
 ];
 const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0] || otra;
 
@@ -53,7 +59,7 @@ const plan = k => {
       id, t: i.t, a: S.rut?.[id] ? area(i.t, i.a) : i.a, s: g.s, e: g.e, mv: !!mv[id],
       fix: i.a === 'trabajo' || i.a === 'familia' || !!i.date && !i.flex
     })))
-    .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: x.t, a: area(x.t), s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
+    .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: x.t, a: area(x.t, x.w ? 'trabajo' : 'otro'), cat: x.c, w: x.w, f: x.f, s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
     .sort((a, b) => a.s - b.s || a.e - b.e);
 };
 
@@ -159,6 +165,31 @@ function huecos(dur, k, n = 3, dias = 14, extra = []) {
       if (g[1] - g[0] >= dur && o.length < n) o.push({ k: d, s: g[0], e: g[0] + dur });
   }
   return o;
+}
+// Dónde se atiende y cuándo: [texto, nombre, días, abre, cierra]. Sin nombre es un mandado: mejor en un Proyecto IA.
+const LUGARES = [
+  [/\bsunat\b/, 'La SUNAT', [1, 2, 3, 4, 5], 510, 1020],
+  [/\breniec\b/, 'Reniec', [1, 2, 3, 4, 5], 525, 1005],
+  [/\b(bancos?|notaria|municipalidad|migraciones|consulado|embajada|ministerio|sunarp|essalud)\b/, 'Ese lugar', [1, 2, 3, 4, 5], 540, 1020],
+  [/cabello|\bpelo\b|peluquer|barber|\bcompra|tienda|mercado|farmacia|lavander|\btaller\b|recoger/, '', [0, 1, 2, 3, 4, 5, 6], 540, 1200]
+];
+const lugar = t => LUGARES.find(l => l[0].test(sig(t)));
+const atiende = (l, k, s, e) => l[2].includes(wd(k)) && s >= l[3] && e <= l[4];
+// Bloques que esto podría ocupar si el usuario lo acepta: Proyecto IA y, para una oficina, el trabajo.
+const cede = (x, t) => x.a === 'proyectos' || !!lugar(t)?.[1] && !x.w && /^trabajo\b/.test(sig(x.t));
+const pisa = (k, s, e) => plan(k).filter(x => x.fix && x.s < e && x.e > s);
+function sugerencias(t, dur, k, dias = 14, extra = []) {
+  const l = lugar(t), libres = [], ceden = [], de = l ? l[3] : 360, a = l ? l[4] : 1320;
+  for (let i = 0; i < dias; i++) {
+    const d = add(k, i), ya = d === today() ? Math.ceil((nowM() + 5) / 15) * 15 : 0, otros = extra.filter(x => x.k === d), L = plan(d);
+    if (d < today() || l && !l[2].includes(wd(d)) || l?.[1] && fechas(d).some(x => x.fer)) continue;
+    for (const g of gaps(L.concat(otros), Math.max(de, ya), a)) if (g[1] - g[0] >= dur) libres.push({ k: d, s: g[0], e: g[0] + dur });
+    for (const x of L) {
+      const s = Math.max(x.s, de, ya), e = s + dur;
+      if (cede(x, t) && (x.a === 'proyectos' || d > today()) && e <= Math.min(x.e, a) && !L.concat(otros).some(y => y !== x && y.s < e && y.e > s)) ceden.push({ k: d, s, e, x: x.t.trim() });
+    }
+  }
+  return l && !l[1] ? [...ceden.slice(0, 2), ...libres.slice(0, 2)] : [...libres.slice(0, 2), ...ceden.slice(0, l ? 3 : 2)];
 }
 const choques = (k, s, e, menos) => plan(k).filter(x => x.fix && x.id !== menos && x.s < e && x.e > s).map(x => x.t.trim());
 // Lo que no se cumplió en los últimos días y vale la pena recuperar, con el espacio que se propone.

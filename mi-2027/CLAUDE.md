@@ -14,7 +14,7 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - En la web los datos se guardan con `window.claude.use("db")`, que no existe en Android. Ahí los da un puente local con la misma forma: `collection(c).onSnapshot`, `doc(p).set`, `doc(p).delete`.
 
 ## Horario y cumplimiento
-- Outlook es el horario que manda. La página lo lee completo y solo escribe en él tras confirmar. Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes.
+- Outlook es el horario que manda. La página lo lee completo y solo escribe en él tras confirmar. Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes. Excepción, solo si el usuario lo acepta: `sugerencias()` ofrece ocupar un Proyecto IA, o el trabajo para oficinas (`LUGARES`), sin mover ni borrar ese bloque.
 - `estado(k, x)` dice si un bloque se cumplió: primero lo que dijo el usuario (`days.est`), luego lo detectado. Si no alcanza, se pregunta en el cierre del día.
 - Falta detectar el celular (almuerzo sin usarlo) y la ubicación (entrenamiento): solo puede hacerlo la app de Android, y necesita sincronizar con la web.
 - Objetivos: entrenar 4 veces por semana y leer un libro cada 2 meses.

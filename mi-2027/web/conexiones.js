@@ -21,7 +21,7 @@ function Outlook({ mcp, extras, leida, guardar, cambio }) {
   }
   const hora = x => /^UTC$/i.test(x.timeZone) ? new Date(x.dateTime.slice(0, 19) + 'Z') : new Date(x.dateTime.slice(0, 19));
   function convertir(x, k) {
-    const b = { i: x.id, t: (x.subject || 'Sin título').trim() }, fin = add(k, 6);
+    const c = x.categories?.[0], b = { i: x.id, t: (x.subject || 'Sin título').trim(), ...(x.otro ? { w: true } : { c: c ? sig(c).replace(/^categoria /, '') : '' }) }, fin = add(k, 6);
     if (x.isAllDay) {
       const o = [], ult = add(x.end.dateTime.slice(0, 10), -1);
       for (let d = x.start.dateTime.slice(0, 10); d <= ult && d <= fin; d = add(d, 1)) if (d >= k) o.push({ ...b, k: d, all: true });
@@ -35,14 +35,20 @@ function Outlook({ mcp, extras, leida, guardar, cambio }) {
   async function semana(k) {
     const todo = new Map();
     for (const cal of ['', ...extras()]) {
-      const a = await pagina(k, cal, 0), total = a.fin.totalResultCount ?? null, P = [a];
+      let a;
+      try { a = await pagina(k, cal, 0); } catch (e) { // un segundo calendario que falla no detiene al principal
+        if (!cal || e?.code !== 'tool_error') throw e;
+        o.falta = cal; continue;
+      }
+      if (cal === o.falta) o.falta = '';
+      const  total = a.fin.totalResultCount ?? null, P = [a];
       if (total !== null) P.push(...await Promise.all([...Array(Math.max(0, Math.ceil(total / 25) - 1))].map((_, i) => pagina(k, cal, 25 * (i + 1)))));
       else for (let s = a.fin.nextOffset; s; ) { const b = await pagina(k, cal, s); P.push(b); s = b.fin.nextOffset; }
       const ev = P.flatMap(p => p.ev);
       if (total !== null && new Set(ev.map(x => x.id)).size < total) throw { code: 'incompleta', message: 'Outlook no entregó todos los eventos.' };
-      ev.forEach(x => x.isCancelled || todo.set(x.id, x));
+      ev.forEach(x => x.isCancelled || todo.has(x.id) || todo.set(x.id, cal ? { ...x, otro: true } : x));
     }
-    guardar(k, { v: Date.now(), ev: [...todo.values()].flatMap(x => convertir(x, k)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.s || 0) - (b.s || 0)) });
+    guardar(k, { n: 2, v: Date.now(), ev: [...todo.values()].flatMap(x => convertir(x, k)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.s || 0) - (b.s || 0)) });
   }
   const CAUSA = {
     needs_reauth: 'Tu conexión con Outlook venció. Vuelve a conectarla en Claude, Ajustes, Conectores.', server_not_connected: 'Microsoft 365 no está conectado en Claude. Conéctalo en Ajustes, Conectores.',
