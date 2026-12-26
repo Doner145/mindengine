@@ -10,7 +10,7 @@
 <nav aria-label="Vistas" id="nav"></nav><div id="reloj" class="n"></div></header>
 <main>
 <div id="hoy" class="vista">
- <section id="cHero" class="c hero"></section>
+ <section id="cHero" class="c hero"><div id="cielo" aria-hidden="true"></div><div id="hero"></div><div id="orb"><svg viewBox="0 0 100 58" preserveAspectRatio="none" aria-hidden="true"><path d="M7.5 41Q40 -27 72.5 41"/></svg><i id="astro"></i><output id="oH" hidden></output><div id="tira"></div><input type="range" id="hora" min="240" max="1435" step="5" aria-label="Recorre las horas de tu día"></div><div id="heroP" class="fila"></div></section>
  <section id="cCaptura" class="c"><h2><svg class="i"><use href="#i-rayo"/></svg>Surgió algo<small>una idea por línea</small></h2>
   <textarea id="q" rows="3" aria-label="Escribe lo que surgió, una idea por línea" placeholder="dentista martes 4pm&#10;gym cada lun mié vie 7am&#10;comprar flores"></textarea>
   <div class="fila"><button class="mic red" data-a="mic" hidden aria-label="Dictar"><svg class="i"><use href="#i-mic"/></svg></button><button class="chip" data-a="ejemplo">llamar a mamá sábado 10am</button><button class="go fin" data-a="ordenar" data-q="q">Buscar espacio</button></div><div id="cLista"></div></section>
@@ -44,8 +44,8 @@
  <div id="lz" tabindex="0" aria-label="Mapa mental. Flechas para moverte, más y menos para acercar"><div id="mundo"></div></div>
  <div class="fila"><div class="fila" id="mAyuda"></div><span class="fila fin"><button class="red" data-a="zoom" data-n="0.8" aria-label="Alejar">−</button><button data-a="ajustar">Ver todo</button><button class="red" data-a="zoom" data-n="1.25" aria-label="Acercar">+</button></span></div></section></div>
 <div id="notas" class="vista" hidden><section id="cNotas" class="c"></section><section id="cNota" class="c"></section></div>
-<div id="yo" class="vista" hidden><section id="cRueda" class="c"></section><section id="cAreas" class="c"></section><section id="cDet" class="c"></section><section id="cAjustes" class="c"></section><section id="cEdHab" class="c ancho"></section></div>
+<div id="yo" class="vista" hidden><section id="cRueda" class="c"></section><section id="cAreas" class="c"></section><section id="cNoches" class="c ancho"></section><section id="cDet" class="c"></section><section id="cAjustes" class="c"></section><section id="cEdHab" class="c ancho"></section></div>
 </main>
 <div id="aviso" role="status" aria-live="polite"></div>
 <dialog id="dl" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div><div class="fila" id="df"></div></dialog>
-<script src="nucleo.js"></script><script src="conexiones.js"></script><script src="app.js"></script></body></html>
+<script src="nucleo.js"></script><script src="conexiones.js"></script><script src="paisajes.js"></script><script src="app.js"></script></body></html>

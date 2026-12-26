@@ -254,6 +254,9 @@ function modelo(k, ofi, ent) {
   }
   return null;
 }
+// Cada tipo de día puede tener su gimnasio (yo.gym: { o: con oficina, c: desde casa }). La calistenia y los parques no cambian.
+const gymDe = (x, ofi) => x.a === 'salud' && !/calisten|parque/.test(sig(x.t + ' ' + (x.l || ''))) && S.yo.main?.gym?.[ofi ? 'o' : 'c'] || null;
+const otroGym = (dias = 60) => [...Array(dias)].map((_, i) => add(today(), i + 1)).flatMap(k => { const t = deOutlook(k) && tipoDia(k); return t ? plan(k).filter(x => x.o && !x.w && gymDe(x, t.ofi) && sig(x.l || '') !== sig(gymDe(x, t.ofi))).map(x => ({ k, x, l: gymDe(x, t.ofi) })) : []; });
 // Qué quitar, mover y agregar para que el día pase a ser de otro tipo. Solo toca lo personal: nunca citas ni reuniones.
 function cambioTipo(k, ofi, ent) {
   const t = tipoDia(k); if (!t || !deOutlook(k)) return null;
@@ -272,8 +275,8 @@ function cambioTipo(k, ofi, ent) {
   }
   const cruza = (de, a) => {
     const R = [...a];
-    for (const x of de) { const i = R.findIndex(y => sig(y.t) === sig(x.t)); if (i < 0) Q.push(x); else { const [y] = R.splice(i, 1); if (y.s !== x.s || y.e !== x.e) V.push({ x, s: y.s, e: y.e }); } }
-    A.push(...R.map(y => ({ t: y.t, s: y.s, e: y.e, f: y.f, l: y.l })));
+    for (const x of de) { const i = R.findIndex(y => sig(y.t) === sig(x.t)); if (i < 0) Q.push(x); else { const [y] = R.splice(i, 1), g = gymDe(x, ofi) || (ofi && !t.ofi && x.a === 'salud' ? y.l : null), l = g && g !== x.l ? g : undefined; if (y.s !== x.s || y.e !== x.e || l) V.push({ x, s: y.s, e: y.e, ...(l ? { l } : {}) }); } }
+    A.push(...R.map(y => ({ t: y.t, s: y.s, e: y.e, f: y.f, l: gymDe(y, ofi) || y.l })));
   };
   cruza(L.filter(mio(1, ...M)), man);
   if (noc) cruza(L.filter(mio(0, ...N)), noc);
@@ -325,7 +328,7 @@ function rueda(k = today()) {
   const D = [...Array(14)].map((_, i) => add(k, -i)), n = {}, si = {}, yo = S.yo.main || {};
   for (const d of D) for (const x of plan(d)) { const v = estado(d, x).v; if (v !== null) { n[x.a] = (n[x.a] || 0) + 1; si[x.a] = (si[x.a] || 0) + v; } }
   const cumple = (nom, ...A) => { const t = A.reduce((a, x) => a + (n[x] || 0), 0), s = A.reduce((a, x) => a + (si[x] || 0), 0); return t && [s / t * 10, nom + ' ' + s + ' de ' + t]; };
-  const prom = c => { const L = D.map(d => S.days[d]?.[c]).filter(v => v); return L.length && L.reduce((a, b) => a + b, 0) / L.length; };
+  const prom = c => { const L = D.map(d => c === 'sueno' ? noche(d)?.h : S.days[d]?.[c]).filter(v => v); return L.length && L.reduce((a, b) => a + b, 0) / L.length; };
   const s = prom('sueno'), an = prom('animo'), en = prom('energia'), le = D.reduce((a, d) => a + (S.days[d]?.leo || 0), 0);
   const de = {
     Cuerpo: [cumple('entrenaste', 'salud'), s && [Math.max(1, 10 - Math.abs(s - 7.5) * 2.5), 'duermes ' + s.toFixed(1) + ' h']],
@@ -462,3 +465,69 @@ const mover = (k, id, s, k2, s2, dur) => ensayar(pon => {
   }
   return { ev: [n], ch: r.ch, warn: r.warn };
 });
+
+// ---------- Palabra del día: sale de lo que hay en el calendario, con reglas propias ----------
+// La primera regla que calza manda. Cada una dice sus palabras (rotan por fecha), por qué, y qué bloque la desbloquea.
+function palabra(k) {
+  const L = plan(k), F0 = fechas(k), O = deOutlook(k), td = tipoDia(k), finde = [0, 6].includes(P(k).getDay());
+  if (!L.length && !F0.length && !O) return null;
+  const mas = f => L.filter(f).sort((a, b) => (b.e - b.s) - (a.e - a.s))[0], suma = f => L.filter(f).reduce((n, x) => n + x.e - x.s, 0);
+  const crea = x => x.a === 'proyectos' || x.a === 'influ', ent = mas(x => x.a === 'salud'), tra = mas(esTrab), cum = F0.find(f => /cumple/.test(sig(f.t))), fer = F0.find(f => f.fer);
+  const junta = x => x.g && x.a !== 'salud' && !esTrab(x), J = L.filter(junta), seg = ent ? tramo(k, vaEnt) : 0, cita = mas(x => x.a === 'familia');
+  const R = [
+    [cum, ['Cariño', 'Gratitud', 'Cercanía'], () => 'Es ' + cum.t[0].toLowerCase() + cum.t.slice(1) + '.'],
+    [fer && !td, ['Pausa', 'Libertad', 'Respiro'], () => 'Es feriado: el día es tuyo.', ent],
+    [J.length >= 3, ['Escucha', 'Claridad', 'Paciencia'], () => 'Tienes ' + J.length + ' reuniones.', mas(junta)],
+    [seg >= 3, ['Equilibrio', 'Aguante', 'Temple'], () => 'Entrenas ' + seg + ' días seguidos: escucha a tu cuerpo.', ent],
+    [td?.ofi && ent, ['Energía', 'Empuje', 'Impulso'], () => 'Entrenas y además vas a la oficina.', ent],
+    [td?.ofi, ['Presencia', 'Conexión', 'Encuentro'], () => 'Vas a la oficina.', tra],
+    [suma(crea) >= 120, ['Crear', 'Imaginar', 'Construir'], () => 'Tienes ' + H(suma(crea)) + ' para tus proyectos.', mas(crea)],
+    [td && ent, ['Disciplina', 'Fuerza', 'Constancia'], () => 'Entrenas y trabajas desde casa.', ent],
+    [td, ['Enfoque', 'Calma', 'Recarga'], () => 'Trabajas desde casa y tu cuerpo descansa.', tra],
+    [ent, ['Movimiento', 'Vitalidad', 'Constancia'], () => 'Tu día gira en el entrenamiento.', ent],
+    [cita, ['Compañía', 'Cercanía', 'Encuentro'], () => 'Lo principal es ' + cita.t + '.', cita],
+    [finde || !L.length, ['Descanso', 'Calma', 'Respiro'], () => 'Tienes el día casi libre.'],
+    [true, ['Orden', 'Avance', 'Ritmo'], () => 'Tienes ' + L.length + (L.length === 1 ? ' actividad.' : ' actividades.'), mas(x => x.a !== 'comida')]
+  ];
+  const [, W, por, x] = R.find(r => r[0]), n = Math.round(P(k) / 864e5);
+  return { t: W[n % W.length], por: por(), x, si: x ? estado(k, x).v === 1 : k <= today(), no: !!x && estado(k, x).v === 0 };
+}
+const ganadas = () => { const L = []; for (let k = '2027-01-01'; k <= today() && k < '2028'; k = add(k, 1)) { const w = palabra(k); if (w?.si) L.push([k, w.t]); } return L; };
+
+// ---------- Sueño: la noche que termina en la mañana de k. a y b son minutos desde las 0:00 de k; a es negativo si se acostó antes ----------
+// Si el usuario no confirma, vale lo calculado: el calendario, corregido por la última y la primera vez que tocó una pantalla.
+const toques = (k, de, a) => { const L = new Set(); for (const s of senales(k)) for (const c of ['u', 'on', 'ap', 'm']) for (const b in s[c] || {}) if (b * 15 >= de && b * 15 < a && (c !== 'on' || s.on[b])) L.add(+b); return [...L].sort((x, y) => x - y); };
+const despierta = k => plan(k).find(x => x.s >= 180 && x.s < 720 && !/dormir/.test(sig(x.t)))?.s ?? null;
+const acuesta = k => { const L = plan(k), d = L.find(x => x.s >= 1140 && /dormir|acostar/.test(sig(x.t))); return d ? d.s : L.filter(x => x.e >= 1200).reduce((m, x) => Math.max(m, x.e), 0) || null; };
+function noche(k) {
+  const d = S.days[k] || {}, v = add(k, -1);
+  if (d.sh) return { ...d.sh, h: (d.sh.b - d.sh.a) / 60, por: 'tú' };
+  if (d.sueno != null) return { h: d.sueno, por: 'tú' };
+  if (k > today()) return null;
+  const B = despierta(k), A = acuesta(v), am = toques(k, 180, 720)[0], pm = toques(v, 1140, 1440).at(-1), mad = toques(k, 0, 180).at(-1);
+  const b = am === undefined ? B : B === null ? am * 15 : Math.min(B, am * 15), ult = mad !== undefined ? mad * 15 + 15 : pm !== undefined ? pm * 15 - 1425 : null;
+  const a = ult === null ? A === null ? null : A - 1440 : A === null ? ult : Math.max(A - 1440, ult);
+  if (a === null || b === null || k === today() && nowM() < b || b - a < 120 || b - a > 840) return null;
+  return { a, b, h: (b - a) / 60, por: ult !== null && a === ult || b !== B ? 'pantalla' : 'calendario' };
+}
+// Para adultos se recomienda dormir entre 7 y 9 horas.
+const juzga = h => h < 6 ? ['mal', 'Muy corto'] : h < 7 ? ['reg', 'Corto'] : h <= 9 ? ['bien', 'Correcto'] : ['reg', 'Largo'];
+// La hora ideal para acostarse la noche antes de k, según a qué hora empieza ese día.
+function ideal(k) {
+  const b = despierta(k), meta = (S.yo.main?.suenoMeta || 7.5) * 60, A = acuesta(add(k, -1)); if (b === null) return null;
+  const a = b - meta; return { a, b, h: meta / 60, tarde: A !== null && A - 1440 > a ? { a: A - 1440, h: (b - A + 1440) / 60 } : null };
+}
+function sueno(n = 14, k = today()) {
+  const L = [...Array(n)].map((_, i) => add(k, i - n + 1)).map(d => ({ k: d, n: noche(d) })), C = L.filter(x => x.n), A = C.filter(x => x.n.a !== undefined).map(x => x.n.a), prom = C.length ? C.reduce((s, x) => s + x.n.h, 0) / C.length : null;
+  return { L, n: C.length, prom, bien: C.filter(x => juzga(x.n.h)[0] === 'bien').length, varia: A.length > 2 ? Math.max(...A) - Math.min(...A) : null, meta: C.filter(x => { const s = S.days[x.k]?.si; return s && x.n.a !== undefined && x.n.a <= s.a + 20; }).length, metas: C.filter(x => S.days[x.k]?.si).length };
+}
+
+// ---------- Cómo estás: solo lo que marca el usuario, nunca un cálculo. days.cs: { tramo de 2 horas: {a: ánimo, e: energía, t: estrés} } ----------
+// animo, energia y tension guardan el promedio de lo marcado ese día.
+const tramoDe = m => Math.max(2, m / 120 | 0); // 2 es de 4 a 6; 11, de 22 a 24
+const promedio = L => L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length * 10) / 10 : 0;
+const marca = (b, s, x) => { // no pierde lo que se marcó antes para todo el día
+  const c = b.cs ? { ...b.cs } : b.animo || b.energia ? { d: { a: b.animo || 0, e: b.energia || 0 } } : {};
+  c[s] = { ...c[s], ...x }; b.cs = c;
+  for (const [k, q] of [['animo', 'a'], ['energia', 'e'], ['tension', 't']]) b[k] = promedio(Object.values(c).map(v => v[q]).filter(Boolean));
+};

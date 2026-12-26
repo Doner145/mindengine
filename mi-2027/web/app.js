@@ -13,6 +13,7 @@ const ICO = {
   yo: '<circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>', rayo: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>',
   oja: '<path d="M3 12c3-5 6-7 9-7s6 2 9 7c-3 5-6 7-9 7s-6-2-9-7z"/><circle cx="12" cy="12" r="3"/>', vuelve: '<path d="M4 12a8 8 0 1 0 3-6M4 4v5h5"/>',
   tres: '<path d="m5 12 4 4 10-10"/>', luna: '<path d="M19 14A8 8 0 1 1 10 5a7 7 0 0 0 9 9z"/>', foco: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+  candado: '<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', abierto: '<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',
   libro: '<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>', pulso: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', fuego: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-7 1 1 2 2 3-4z"/>', fecha: '<path d="M12 20s-7-4-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 6-7 10-7 10z"/>'
 };
 // ---------- Movimiento: cada icono se mueve a su manera y todo responde al toque ----------
@@ -135,6 +136,8 @@ function ordenar(txt, listo) {
   const Ls = txt.split('\n').map(x => x.trim()).filter(Boolean);
   if (!Ls.length) return;
   if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
+  const R1 = Ls.length === 1 && ordenRango(Ls[0]);
+  if (R1) { sinOficina(R1); return listo?.(); }
   const T1 = Ls.length === 1 && ordenTipo(Ls[0]);
   if (T1) { cambiarTipo(T1.k, T1); return listo?.(); }
   agendar(Ls.map(l => { const n = leer(l, view === 'hoy' && cur > today() ? cur : today()); return { t: n.t, k: n.k, s: n.s, dur: n.s === null ? n.d || (lugar(n.t)?.[1] ? 60 : 30) : n.e - n.s, wd: n.wd, f: n.f, a: area(n.t, 'familia') }; }), listo);
@@ -147,6 +150,31 @@ function ordenTipo(txt) {
   else if (/\b(trabajo|trabajare|trabajar)\b.*\b(virtual|casa|remoto)\b/.test(z)) o.ofi = no;
   if (/\b(no|voy a|ire a|ire al|voy al|toca)\b.*\b(entren\w*|gym|gimnasio)\b|^descanso\b|\bdescansar? del? (gym|entren)/.test(z)) o.ent = !no && !/^descanso|descansar/.test(z);
   return 'ofi' in o || 'ent' in o ? { k: r.k, ...o } : null;
+}
+// "Hasta el 1 de enero no voy a la oficina": devuelve la fecha final.
+function ordenRango(txt) {
+  const z = sig(txt), MS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+  if (!/\bhasta\b/.test(z) || !(/\b(no|ningun|sin)\b.*\boficina\b|\boficina\b.*\bno\b/.test(z) || /desde (mi )?casa|virtual|remoto/.test(z))) return null;
+  const f = z.match(/(\d{1,2}) de ([a-z]+)/), m = f ? MS.indexOf(f[2].replace('septiembre', 'setiembre')) : -1, y = +today().slice(0, 4), arma = y => K(new Date(y, m, +f[1], 12));
+  if (m >= 0) return arma(y) >= today() ? arma(y) : arma(y + 1);
+  return /(fin de|termin\w* (el )?)\s*ano|fin de ano/.test(z) ? y + '-12-31' : null;
+}
+const hoja = (x, s, e, l) => `<p><b>${E(x)}</b> <span class="mut">${T(s)} a ${T(e)}${l ? ', en ' + E(l) : ''}</span></p>`, bloqueC = c => [['Se quita', c.Q.map(x => hoja(x.t, x.s, x.e))], ['Cambia', c.V.map(v => hoja(v.x.t, v.s, v.e, v.l))], ['Se agrega', c.A.map(x => hoja(x.t, x.s, x.e))]].map(([n, L]) => L.length ? `<small>${n}</small>${L.join('')}` : '').join('');
+const conectado = () => ['listo', 'leyendo', 'error'].includes(out?.fase);
+// Muestra juntos los cambios de varios días y los hace en Outlook solo si se confirma.
+function proponerDias(tit1, P, txt, nota = '') {
+  dlg(tit1, nota + P.map(p => `<div class="pr"><b>${E(F(p.k).replace(/^./, c => c.toUpperCase()))}${p.n ? ': ' + E(p.n.toLowerCase()) : ''}</b>${bloqueC(p.c)}${p.c.choca?.length ? `<p class="ojo">Se cruza con ${E(p.c.choca.join(' y '))}. Eso no se toca.</p>` : ''}</div>`).join('') + (conectado() ? '' : '<p class="ojo">Conecta tu Outlook en la vista Yo para poder guardarlo.</p>'), [['Cancelar'], ['Cambiar en Outlook', () => { if (!conectado()) return false; aplicarCambios(P, txt); }, 1]]);
+}
+function sinOficina(a) {
+  const D = []; for (let k = today(); k <= a; k = add(k, 1)) if (tipoDia(k)?.ofi && deOutlook(k) && !(k === today() && nowM() >= tipoDia(k).ini)) D.push(k);
+  if (!D.length) return avisar('Ya estás en casa todos los días hasta el ' + F(a, { day: 'numeric', month: 'long' }) + '. No hay nada que cambiar.');
+  const P = D.map(k => ({ k, n: nomTipo({ ofi: false, ent: tipoDia(k).ent }), c: cambioTipo(k, false, tipoDia(k).ent) })), F1 = P.filter(p => !p.c || p.c.falta), B = P.filter(p => p.c && !p.c.falta);
+  if (!B.length) return avisar('Aún no tengo un día en casa para copiar sus horas. Arma uno en tu Outlook y lo usaré de modelo.');
+  proponerDias('Sin oficina hasta el ' + F(a, { day: 'numeric', month: 'long' }), B, 'Listo: trabajas desde casa hasta el ' + F(a, { day: 'numeric', month: 'long' }) + '.', F1.length ? `<p class="ojo">No pude preparar ${F1.length === 1 ? 'un día' : F1.length + ' días'}: falta un día parecido de modelo.</p>` : '');
+}
+function arreglaGym() {
+  const L = otroGym(); if (!L.length) return avisar('Tus entrenos ya tienen el gimnasio correcto.');
+  proponerDias('Gimnasio de tus entrenos', L.map(({ k, x, l }) => ({ k, c: { Q: [], A: [], V: [{ x, s: x.s, e: x.e, l }] } })), 'Gimnasio corregido.', `<p>${L.length === 1 ? 'Un entreno tiene' : L.length + ' entrenos tienen'} otro lugar en los próximos 60 días. Solo cambia el lugar, no la hora.</p>`);
 }
 function cambiarTipo(k, q = {}) {
   const t = tipoDia(k); if (!t) return;
@@ -164,7 +192,7 @@ function cambiarTipo(k, q = {}) {
     const l = lunes(k), N = [...Array(7)].map((_, i) => add(l, i)).filter(d => d === k ? ent : vaEnt(d)).length, tr = ent ? tramo(k, d => d === k || vaEnt(d)) : 0, meta = cfg().entMeta || 4;
     const dato = `<p class="${N < meta || tr > 3 ? 'ojo' : 'mut'}">Quedas con ${N} ${N === 1 ? 'entreno' : 'entrenos'} esa semana${N < meta ? ', menos que tu meta de ' + meta + '. Después te propongo otro día' : ''}.${tr > 2 ? ` Serían ${tr} días seguidos.` : ''}</p>` + (ofi && !t.ofi && wd(k) === 5 ? '<p class="ojo">Tus viernes son virtuales. Úsalo solo si es una excepción.</p>' : '');
     $('tC').innerHTML = igual ? `<p class="mut">Hoy está así: ${E(nomTipo(t).toLowerCase())}. Elige qué cambia.</p>`.replace('Hoy está', 'Está') : ya ? '<p class="ojo">Ese día ya empezó: no se puede cambiar.</p>' : !c || c.falta ? '<p class="ojo">Aún no tengo un día así para copiar sus horas. Arma uno en tu Outlook y lo usaré de modelo.</p>'
-      : dato + G('Se quita', c.Q.map(x => h(x.t, x.s, x.e))) + G('Cambia de hora', c.V.map(v => h(v.x.t, v.s, v.e))) + G('Se agrega', c.A.map(x => h(x.t, x.s, x.e)))
+      : dato + G('Se quita', c.Q.map(x => h(x.t, x.s, x.e))) + G('Cambia', c.V.map(v => hoja(v.x.t, v.s, v.e, v.l))) + G('Se agrega', c.A.map(x => h(x.t, x.s, x.e)))
         + (c.choca.length ? `<p class="ojo">Se cruza con ${E(c.choca.join(' y '))}. Eso no se toca.</p>` : '') + (c.m ? `<p class="mut">Horas copiadas de tu ${E(F(c.m.k, { weekday: 'long', day: 'numeric', month: 'long' }))}.</p>` : '') + (listo ? '' : '<p class="ojo">Conecta tu Outlook en la vista Yo para poder guardarlo.</p>');
     $('df').querySelector('.go').disabled = igual || ya || !listo || !c || !!c.falta;
   };
@@ -172,15 +200,16 @@ function cambiarTipo(k, q = {}) {
   ver();
 }
 // Primero agrega y mueve, y al final quita: si algo falla a mitad, no se pierde ningún bloque.
-async function aplicarTipo(k, c, nom1) {
-  const pasos = [...c.A.map(x => ({ hace: async h => { h.id = (await out.crear({ ...x, k }))?.id; }, vuelve: h => h.id ? out.quitar(h.id) : null })),
-    ...c.V.map(v => ({ hace: () => out.cambiar(v.x.o, { k, s: v.s, e: v.e }), vuelve: () => out.cambiar(v.x.o, { k, s: v.x.s, e: v.x.e }) })),
-    ...c.Q.map(x => ({ hace: () => out.quitar(x.o), vuelve: () => out.crear({ ...x, k }) }))], H1 = [];
-  const relee = () => out.semana(lunes(k)).catch(() => {});
+const aplicarTipo = (k, c, nom1) => aplicarCambios([{ k, c }], F(k, { weekday: 'long', day: 'numeric' }).replace(/^./, c => c.toUpperCase()) + ': ' + nom1.toLowerCase() + '.');
+async function aplicarCambios(P, txt) {
+  const lug = v => v.l === undefined ? {} : { l: v.l }, pasos = ['A', 'V', 'Q'].flatMap(q => P.flatMap(({ k, c }) => c[q].map(x => q === 'A' ? { hace: async h => { h.id = (await out.crear({ ...x, k }))?.id; }, vuelve: h => h.id ? out.quitar(h.id) : null }
+    : q === 'V' ? { hace: () => out.cambiar(x.x.o, { k, s: x.s, e: x.e, ...lug(x) }), vuelve: () => out.cambiar(x.x.o, { k, s: x.x.s, e: x.x.e, ...(x.l === undefined ? {} : { l: x.x.l || '' }) }) }
+    : { hace: () => out.quitar(x.o), vuelve: () => out.crear({ ...x, k }) }))), H1 = [];
+  const relee = async () => { for (const l of new Set(P.map(p => lunes(p.k)))) await out.semana(l).catch(() => {}); };
   const deshacer = async () => { try { while (H1.length) { avisar('Volviendo atrás en Outlook…', null, 0); const p = H1.at(-1); await p.vuelve(p); H1.pop(); } await relee(); avisar('Outlook volvió como estaba.'); } catch (e) { await relee(); avisar('No pude deshacer todo: faltan ' + H1.length + ' cambios. ' + out.causa(e), deshacer, 15000); } };
   try {
     for (const p of pasos) { avisar('Cambiando en Outlook: ' + (H1.length + 1) + ' de ' + pasos.length + '…', null, 0); await p.hace(p); H1.push(p); }
-    await relee(); avisar(F(k, { weekday: 'long', day: 'numeric' }).replace(/^./, c => c.toUpperCase()) + ': ' + nom1.toLowerCase() + '.', deshacer, 15000);
+    await relee(); avisar(txt, deshacer, 15000);
   } catch (e) { await relee(); avisar((H1.length ? 'Quedó a medias: ' + H1.length + ' de ' + pasos.length + ' cambios. ' : 'No se cambió nada. ') + out.causa(e), H1.length ? deshacer : null, 20000); }
 }
 // Pregunta día y hora de cada cosa. Lo que choca con algo fijo o no tiene hora se queda en pendientes: nunca se pone encima.
@@ -354,7 +383,15 @@ const A = {
   borrar: d => { $('dl').close(); guardar({ ['items/' + d.id]: null }, 'Borraste ' + S.items[d.id].t + '.'); },
   tog: (d, e) => e.setAttribute('aria-pressed', e.getAttribute('aria-pressed') !== 'true'),
   hab: d => { const k = d.k || cur, v = hecho(d.id, S.habits[d.id], k); dia(b => b.done = { ...b.done, [d.id]: !v }, k); },
-  sueno: d => dia(b => b.sueno = num((b.sueno ?? 7) + (b.sueno == null ? 0 : +d.n), 0, 16)),
+  suenoSi: d => { const z = noche(d.k); if (z?.a !== undefined) { dia(b => { b.sh = { a: z.a, b: z.b }; b.sueno = Math.round(z.h * 100) / 100; }, d.k); avisar('Sueño confirmado: ' + H(z.b - z.a) + '.'); } },
+  suenoEd: d => {
+    const z = noche(d.k), I = ideal(d.k), a = z?.a ?? I?.a ?? -90, b = z?.b ?? I?.b ?? 360;
+    dlg('Sueño del ' + F(d.k), `<div class="dos"><label class="cp">Me dormí<input type="time" id="fA" value="${reloj(a)}"></label><label class="cp">Me desperté<input type="time" id="fB" value="${reloj(b)}"></label></div>`, [['Cancelar'], ['Guardar', () => {
+      const x = M($('fA').value || reloj(a)), y = M($('fB').value || reloj(b)), s = x >= 720 ? x - 1440 : x; if (y <= s || y - s > 960) { avisar('Revisa las horas: no puede ser más de 16 horas.'); return false; }
+      dia(q => { q.sh = { a: s, b: y }; q.sueno = Math.round((y - s) / .6) / 100; }, d.k);
+    }, 1]]);
+  },
+  suenoId: d => { const I = ideal(d.k); if (!I) return; dia(b => b.si = { a: I.a, b: I.b }, d.k); avisar('Listo. Mañana te digo si cumpliste.'); },
   leo: d => dia(b => b.leo = num((b.leo || 0) + +d.n, 0, 2000)),
   libro: () => {
     const g = cfg();
@@ -364,7 +401,6 @@ const A = {
   },
   tipo: d => cambiarTipo(d.k, d.n ? { ent: d.n === '1' } : {}),
   entrena: d => agendar([{ t: 'Entrenar', k: d.k, s: +d.s, dur: 60, f: true, a: 'salud', sug: true }]),
-  animo: d => dia(b => b[d.c] = b[d.c] === +d.n ? 0 : +d.n),
   fMin: d => { if (foco) foco.fin += d.n * 6e4; else conf(b => b.foco = num((b.foco || 25) + +d.n, 5, 180)); fGuarda(); draw(); },
   fIr: () => {
     const m = cfg().foco || 25;
@@ -384,6 +420,19 @@ const A = {
   corrNo: d => conf(b => b.noCorr = { ...b.noCorr, [d.c]: today() }),
   cierre: d => cierre(d.k || cur),
   si: (d, e) => { const v = e.getAttribute('aria-pressed') === 'true'; e.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e && !v)); const h = e.closest('.preg').querySelector('input'); if (h) h.hidden = e.dataset.v !== '2' || v; },
+  gym: () => arreglaGym(),
+  mudo: () => conf(b => b.mudo = !b.mudo),
+  tramo: d => { ran = cur === today() && +d.n === tramoDe(nowM()) ? null : { k: cur, s: +d.n }; draw(); },
+  como: () => { ran = null; $('cAnimo').scrollIntoView({ block: 'center', behavior: quieto.matches ? 'auto' : 'smooth' }); },
+  tension: d => dia(b => marca(b, tramoS(), { t: b.cs?.[tramoS()]?.t === +d.n ? 0 : +d.n }), cur),
+  respira: () => { // 6 ciclos de 10 segundos: 4 tomando aire y 6 soltándolo
+    dlg('Respira conmigo', '<div id="aire"><i></i><b id="aT" role="status">Toma aire</b></div><p class="mut" id="aN">6 respiraciones</p>', [['Terminar']]);
+    let s = 0; const caja = $('aire'), t = setInterval(() => {
+      if ($('aire') !== caja || !$('dl').open) return clearInterval(t);
+      if (++s >= 60) { clearInterval(t); caja.classList.add('fin1'); $('aT').textContent = 'Muy bien'; $('aN').textContent = 'Mueve la carita si ahora te sientes distinto.'; return dia(b => b.resp = (b.resp || 0) + 1, today()); }
+      const x = s % 10 < 4 ? 'Toma aire' : 'Suelta despacio'; if ($('aT').textContent !== x) $('aT').textContent = x; $('aN').textContent = (n => n + (n === 1 ? ' respiración' : ' respiraciones'))(6 - (s / 10 | 0));
+    }, 1000);
+  },
   // Conexiones
   oSinc: () => out?.pasada(lunes(cur), true),
   pcSi: () => { if (pc.fase === 'instalar' || pc.fase === 'abrir') pc.instalar().catch(e => avisar(e.message)); else if (pc.fase === 'negado') pc.permisos().catch(e => avisar(e.message)); else pc.empezar().catch(e => avisar('No se pudo activar. ' + (e?.message || ''))); },
@@ -434,6 +483,7 @@ document.addEventListener('change', e => {
   else if (x.id === 'linea') dia(b => b.linea = x.value.trim(), d.k);
   else if (d.real) { if (x.value) otraHora(d.k, d.real, M(x.value), +d.dur); }
   else if (d.cfg) conf(b => { const v = num(Math.round(+x.value) || 1, 1, +x.max || 500); b[d.cfg] = d.cfg === 'libMeses' ? [1, 1, 2, 3, 4, 4, 6][v] : v; });
+  else if (x.id === 'gO' || x.id === 'gC') { conf(b => b.gym = { ...b.gym, [x.id === 'gO' ? 'o' : 'c']: x.value.trim() }); if (otroGym().length) arreglaGym(); }
   else if (x.id === 'cals') { conf(b => b.cals = x.value.split(',').map(t => t.trim()).filter(Boolean)); out?.pasada(lunes(cur), true); }
 });
 const nuevo = { mtN: t => conf(b => b.metas = [...b.metas || [], { id: nid(), t, d: false }]) };
@@ -464,44 +514,102 @@ function fTermina(antes) {
 }
 
 // ---------- Vista Hoy ----------
+const letras = t => `<b class="n lema" role="text" aria-label="${E(t)}">${[...t].map((c, i) => `<span class="letra" aria-hidden="true" style="animation-delay:${250 + i * 60}ms">${E(c)}</span>`).join('')}</b>`;
+const llave = w => w.si ? 'Desbloqueada' + (w.x ? ': cumpliste ' + w.x.t.trim() + '.' : '.') : w.no ? 'Se quedó cerrada: no se hizo ' + w.x.t.trim() + '.' : w.x ? 'Se desbloquea al cumplir ' + w.x.t.trim() + ', ' + T(w.x.s) + '.' : 'Se desbloquea ese día.';
 const xy = (m, r) => { const a = m / 1440 * 2 * Math.PI - Math.PI / 2; return [160 + r * Math.cos(a), 160 + r * Math.sin(a)].map(v => v.toFixed(1)); };
 const arc = (s, e, r) => `M${xy(s, r)}A${r} ${r} 0 ${e - s > 720 ? 1 : 0} 1 ${xy(e, r)}`;
 const diasDe = r => Math.max(0, Math.round((P(today()) - P(r.desde)) / 864e5));
 const nada = t => `<p class="mut">${t}</p>`, pm = (a, v, n) => `<button class="red" data-a="${a}" data-n="${v}" aria-label="${n}">${v < 0 ? '−' : '+'}</button>`;
 const icT = a => `<svg class="i ic"><use href="#i-${TIPOS[a] ? a : 'otro'}"/></svg>`;
-// Fondo de la portada: un paisaje que cambia con la hora. Se dibuja aquí mismo, sin descargar nada.
-const CIELO = [[0, '#050d2c', '#12307c'], [300, '#0d1f5c', '#5b63c9'], [390, '#1b4fb8', '#e59ac0'], [540, '#1a5fd6', '#69b4ff'], [990, '#1c57c4', '#7cb6ff'], [1080, '#1b3f9c', '#f0a27f'], [1170, '#0a1b52', '#4a4fae'], [1290, '#050d2c', '#12307c']];
-function paisaje(m) {
-  const [, a, b] = CIELO.filter(c => c[0] <= m).at(-1), sol = m >= 330 && m < 1110, estr = sol ? 0 : .8;
-  return `<svg class="fondo" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="cie" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="200" fill="url(#cie)"/>`
-    + `<g fill="#fff" opacity="${estr}">${[[30, 22], [72, 48], [118, 16], [160, 40], [205, 20], [248, 52], [290, 14], [332, 38], [374, 24], [54, 78], [182, 70], [312, 74]].map(([u, v], i) => `<circle class="est${i % 3}" cx="${u}" cy="${v}" r="${i % 3 ? .8 : 1.2}"/>`).join('')}</g>`
-    + '<path d="M0 142 L48 104 L86 130 L140 82 L190 126 L236 96 L292 134 L340 102 L400 138 V200 H0Z" fill="#1b459f" opacity=".75"/><path d="M0 164 L60 132 L112 156 L176 118 L238 158 L300 128 L352 154 L400 134 V200 H0Z" fill="#0f2f7c"/><path d="M0 184 C70 160 120 186 190 174 S320 160 400 180 V200 H0Z" fill="#081f58"/></svg>';
+let mira = null, miraK = null, tMira = 0;
+// Pone el cielo, el sol o la luna y el paisaje de la hora m. El sol se pone y se convierte en luna.
+function ponCielo(k, m) {
+  const i = CIELO.findLastIndex(c => c[0] <= m), a = CIELO[i], b = CIELO[i + 1] || a, p = b === a ? 0 : (m - a[0]) / (b[0] - a[0]), caja = $('cielo'), n = escena(k, m);
+  const noche = Math.max(tope((m - 1080) / 60), tope((360 - m) / 60)), dia = m >= 330 && m < 1110, q = dia ? (m - 330) / 780 : ((m + 330) % 1440) / 660, alto = 4 * q * (1 - q), s = $('astro').style;
+  caja.style.background = `linear-gradient(${mezcla(a[1], b[1], p)},${mezcla(a[2], b[2], p)} 85%)`; caja.style.setProperty('--noche', noche);
+  s.left = Math.max(0, (m - 240) / 12) + '%'; s.top = 41 - alto * 34 + 'px';
+  s.setProperty('--c', mezcla(mezcla('#ff9a5c', '#fff0bf', tope(alto * 1.8)), '#eef4ff', noche)); s.setProperty('--b', 210 - noche * 142 + '%');
+  if (caja.dataset.n !== n) {
+    const [l, c, z, v = ''] = PAISAJES[n](), d = document.createElement('div'), capa = (h, t) => `<svg class="capa" style="--t:${t}s" viewBox="0 0 1200 200">${[0, 400, 800].map(x => `<g transform="translate(${x})">${h}</g>`).join('')}</svg>`, r = n === 'carretera' ? .35 : 1;
+    d.className = 'esc'; d.innerHTML = capa(l, 170 * r) + capa(c, 100 * r) + capa(z, 58 * r) + v;
+    const viejas = [...caja.querySelectorAll('.esc')]; caja.append(d); caja.dataset.n = n;
+    const fin = () => viejas.forEach(e => e.remove()), an = viejas.length && mueve(d, [{ opacity: 0 }, { opacity: 1 }], 800, { easing: 'ease' });
+    if (an) an.onfinish = fin; else fin();
+  }
 }
-// El sol sube hasta el mediodía y baja; de noche sale la luna.
-const astro = m => { const sol = m >= 330 && m < 1110, p = sol ? (m - 330) / 780 : ((m + 330) % 1440) / 660; return `<svg class="astro" viewBox="0 0 160 60" aria-hidden="true"><path d="M8 54Q80 -18 152 54" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/><g transform="translate(${(8 + p * 144).toFixed(1)} ${(54 - 144 * p * (1 - p)).toFixed(1)})"><circle r="17" fill="${sol ? '#ffe9b8' : '#cfe0ff'}" opacity=".25"/><circle r="9" fill="${sol ? '#fff3cf' : '#f1f6ff'}"/>${sol ? '' : '<circle cx="4" cy="-3" r="7.5" fill="#17307f"/>'}</g></svg>`; };
+function dCielo(k, ahora) {
+  if (miraK !== k) { mira = null; miraK = k; }
+  const m = mira ?? ahora, h = $('hora'), o = $('oH'), x = enHora(k, m);
+  ponCielo(k, m); h.value = m; h.setAttribute('aria-valuetext', T(m) + ', ' + (x ? x.t : 'libre'));
+  o.hidden = mira === null; o.innerHTML = `<b>${T(m)}</b> ${E(x ? x.t : 'Libre')}`; o.style.left = Math.max(0, Math.min(100, (m - 240) / 12)) + '%'; o.style.translate = `-${Math.max(0, Math.min(100, (m - 240) / 12))}% 0`;
+}
+const horaBase = () => cur === today() ? nowM() : 600;
+$('hora').addEventListener('input', e => { mira = +e.target.value; clearTimeout(tMira); dCielo(cur, horaBase()); });
+$('hora').addEventListener('change', () => { clearTimeout(tMira); tMira = setTimeout(() => { mira = null; dCielo(cur, horaBase()); }, 5000); });
+
+// ---------- Cómo estás: una carita que se arrastra. A los lados el ánimo, arriba y abajo la energía ----------
+const ANIMO = ['Mal', 'Bajo', 'Bien', 'Muy bien', 'Genial'], ENERGIA = ['sin energía', 'con poca energía', 'con energía normal', 'con energía alta', 'a toda energía'];
+const ESTRES = ['Nada', 'Poco', 'Medio', 'Alto', 'Mucho'], TENSO = ['#b0e6ae', '#cfe5ae', '#eee2ae', '#fbd5b0', '#f3bcc0'];
+const PIEL = ['#8ea9de', '#9cc6f0', '#a6e4ea', '#dfe6a4', '#ffd873'];
+function cara(a, e, w = 64) {
+  const A = Math.round(a) || 3, N = Math.round(e) || 3, c = (A - 3) * 4.5, y = 41 - c * .35, ojo = [1.2, 2.6, 4.2, 5, 5.8][N - 1];
+  return `<svg class="cara" viewBox="0 0 64 64" width="${w}" aria-hidden="true" style="--v:${4.4 - N * .7}s;--h:${-N * 1.1}px"><circle cx="32" cy="32" r="28" fill="${PIEL[A - 1]}"/><g fill="#0a2766"><ellipse cx="22" cy="27" rx="3.6" ry="${ojo}"/><ellipse cx="42" cy="27" rx="3.6" ry="${ojo}"/></g><path d="M20 ${y}Q32 ${y + c * 1.5} 44 ${y}${A === 5 ? 'Z' : ''}" fill="${A === 5 ? '#0a2766' : 'none'}" stroke="#0a2766" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>${A < 3 ? `<path d="M17 ${20 - A}l8 -${3 - A}M47 ${20 - A}l-8 -${3 - A}" stroke="#0a2766" stroke-width="2.6" stroke-linecap="round"/>` : ''}${A > 3 ? '<circle cx="14" cy="36" r="4" fill="#ff9d8a" opacity=".5"/><circle cx="50" cy="36" r="4" fill="#ff9d8a" opacity=".5"/>' : ''}</svg>`;
+}
+let llevo = null, ran = null; // ran: el tramo elegido; null es el de ahora
+const tramoS = () => ran?.k === cur ? ran.s : cur === today() ? tramoDe(nowM()) : Math.max(...Object.keys(S.days[cur]?.cs || {}).map(Number).filter(Boolean), 6), horasT = s => s * 2 + ' a ' + (s * 2 + 2) + ' h';
+const frase = (a, e) => a || e ? [a && ANIMO[Math.round(a) - 1], e && ENERGIA[Math.round(e) - 1]].filter(Boolean).join(', ') : 'Arrastra la carita';
+const pondCara = (a, e) => { const b = $('mCara'); b.style.left = 10 + ((a || 3) - 1) * 20 + '%'; b.style.top = 84 - ((e || 3) - 1) * 17 + '%'; b.innerHTML = cara(a, e); $('mTxt').textContent = frase(a, e); $('mPad').style.setProperty('--p', PIEL[Math.round(a || 3) - 1]); };
+function dAnimo(day) {
+  if (llevo) return;
+  const s = tramoS(), c = day.cs?.[s], a = c?.a || 0, e = c?.e || 0, S7 = [...Array(7)].map((_, i) => add(cur, i - 6)), fin = cur < today() ? 11 : cur > today() ? 0 : tramoDe(nowM());
+  if (!$('mPad')) $('cAnimo').innerHTML = tit('pulso', 'Cómo estás') + '<div class="fila linea1"><b id="mTxt" aria-live="polite"></b><small id="mHora" class="fin"></small></div><div id="mPad"><span>Más energía</span><span>Menos energía</span><span>Mal</span><span>Genial</span><div id="mCara"></div></div><div class="solo"><label>Ánimo<input type="range" id="mAn" min="1" max="5"></label><label>Energía<input type="range" id="mEn" min="1" max="5"></label></div><div id="mEst"></div><div id="mTr" role="group" aria-label="Tu día, cada dos horas"></div><div id="mDia"></div><div id="mSem"></div>';
+  $('mAn').value = a || 3; $('mEn').value = e || 3; $('mAn').setAttribute('aria-valuetext', a ? ANIMO[a - 1] : 'sin marcar'); $('mEn').setAttribute('aria-valuetext', e ? ENERGIA[e - 1] : 'sin marcar');
+  $('mPad').classList.toggle('vacio', !a && !e); pondCara(a, e);
+  $('mHora').textContent = (cur === today() && s === fin ? 'Ahora, ' : '') + horasT(s);
+  pinta('mEst', `<b>Estrés${c?.t ? ': ' + ESTRES[c.t - 1].toLowerCase() : ''}</b><div class="tens" role="group" aria-label="Tu estrés de ${horasT(s)}">${ESTRES.map((x, i) => `<button data-a="tension" data-n="${i + 1}" aria-pressed="${c?.t === i + 1}" style="--c:${TENSO[i]}"><i></i>${x}</button>`).join('')}</div>`);
+  pinta('mTr', [...Array(10)].map((_, i) => { const n = i + 2, t = day.cs?.[n]; return `<button data-a="tramo" data-n="${n}" ${n > fin ? 'disabled' : ''} aria-pressed="${n === s}" aria-label="${horasT(n)}: ${t ? [t.a || t.e ? frase(t.a, t.e) : '', t.t ? 'estrés ' + ESTRES[t.t - 1].toLowerCase() : ''].filter(Boolean).join(', ') : 'sin marcar'}"><span>${t?.t ? `<u style="height:${t.t * 20}%;background:${TENSO[t.t - 1]}"></u>` : ''}</span><em>${t?.a || t?.e ? cara(t.a, t.e, 24) : '<i></i>'}</em>${n * 2}</button>`; }).join(''));
+  const nM = Object.keys(day.cs || {}).filter(x => x !== 'd').length, pr = (v, N) => v ? N[Math.round(v) - 1].toLowerCase() : null;
+  pinta('mDia', (nM ? `<p>Promedio de ${nM === 1 ? 'tu marca' : 'tus ' + nM + ' marcas'}: ${[pr(day.animo, ANIMO) && 'ánimo ' + pr(day.animo, ANIMO), pr(day.energia, ENERGIA), pr(day.tension, ESTRES) && 'estrés ' + pr(day.tension, ESTRES)].filter(Boolean).join(', ')}.</p>` : nada('Marca cómo te sientes cuando quieras. Solo cuenta lo que tú marques.')) + (cur === today() ? `<div class="fila"><button data-a="respira">Respirar 1 minuto</button></div>${day.resp ? `<small>Hoy respiraste ${day.resp} ${day.resp === 1 ? 'vez' : 'veces'}.</small>` : ''}` : ''));
+  pinta('mSem', S7.map(k => { const d = S.days[k] || {}; return `<button data-a="dia" data-k="${k}" aria-label="${E(F(k))}: ${E(d.animo || d.energia ? frase(d.animo, d.energia) : 'sin marcar')}" class="${k === cur ? 'hoy' : ''}">${d.animo || d.energia ? cara(d.animo, d.energia, 26) : '<i></i>'}${L7[wd(k)]}</button>`; }).join(''));
+}
+{
+  const caja = $('cAnimo'), donde = e => { const q = $('mPad').getBoundingClientRect(), f = v => num(Math.round(v), 1, 5); return [f(1 + ((e.clientX - q.x) / q.width - .1) / .2), f(1 + (.84 - (e.clientY - q.y) / q.height) / .17)]; };
+  const sigue = e => { const [a, b] = donde(e); if (a !== llevo[0] || b !== llevo[1]) { llevo = [a, b]; $('mPad').classList.remove('vacio'); pondCara(a, b); } };
+  caja.addEventListener('pointerdown', e => { const p = e.target.closest('#mPad'); if (!p) return; p.setPointerCapture(e.pointerId); llevo = []; sigue(e); });
+  caja.addEventListener('pointermove', e => { if (llevo) sigue(e); });
+  caja.addEventListener('pointerup', () => { if (!llevo) return; const [a, b] = llevo; llevo = null; dia(d => marca(d, tramoS(), { a, e: b }), cur); mueve($('mCara').firstElementChild, late('1', '1.25', '.92', '1'), 420); });
+  caja.addEventListener('pointercancel', () => { llevo = null; draw(); });
+  caja.addEventListener('change', e => { const c = { mAn: 'a', mEn: 'e' }[e.target.id]; if (c) dia(d => marca(d, tramoS(), { [c]: +e.target.value }), cur); });
+}
+
+const reloj = m => T((m + 1440) % 1440);
 const desvio = d => Math.round((P(d) - P(today())) / 864e5);
 const EST = { 1: ['si', '✓', 'cumplido'], 0: ['no', '×', 'no cumplido'] };
 function dHoy() {
   const hoy = cur === today(), L = plan(cur), day = S.days[cur] || {}, n = nowM(), act = hoy ? L.filter(x => x.s <= n && n < x.e).pop() : null, sig1 = hoy ? L.find(x => x.s > n) : L[0], g = cfg(), ES = L.map(x => estado(cur, x));
   const sab = ES.filter(e => e.v !== null), va = sab.length ? Math.round(sab.reduce((a, e) => a + e.v, 0) / sab.length * 100) : null, d = P(cur), cum = fechas(cur).map(f => f.t).join(', '), Du = cur <= today() ? dudas(cur) : [];
   const lib = gaps(L, Math.max(360, hoy ? n : 0), 1320).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0], an = desvio(cur), X = m => Math.max(0, (m - 240) / 12);
-  const td = tipoDia(cur);
-  pinta('cHero', paisaje(hoy ? n : 600) + `<div class="alto"><h1>${d.getDate()} ${E(d.toLocaleDateString('es-PE', { month: 'short' }).replace('.', '').slice(0, 3))}</h1>
+  const td = tipoDia(cur), pal = palabra(cur);
+  pinta('hero', `<div class="alto"><h1>${d.getDate()} ${E(d.toLocaleDateString('es-PE', { month: 'short' }).replace('.', '').slice(0, 3))}</h1>
    <svg id="ring" viewBox="0 0 120 120" role="img" aria-label="${va === null ? 'Sin datos de cumplimiento' : va + '% cumplido'}"><circle cx="60" cy="60" r="50" fill="none" stroke="#ffffff33" stroke-width="11"/>${va ? `<circle cx="60" cy="60" r="50" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${va * 3.1416} 400" transform="rotate(-90 60 60)"/>` : ''}<text class="n" x="60" y="66" text-anchor="middle" font-size="34" fill="#fff">${va === null ? '–' : va}${va === null ? '' : '<tspan font-size="18">%</tspan>'}</text><text x="60" y="83" text-anchor="middle" font-size="12" fill="#e6f0ff">${va === null ? 'por medir' : 'cumplido'}</text></svg></div>
-   <p class="diaL">${E(F(cur, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}${an ? ', ' + (an === 1 ? 'mañana' : an === -1 ? 'ayer' : an > 0 ? 'en ' + an + ' días' : 'hace ' + -an + ' días') : ''}${cum ? '. <b>' + E(cum) + '</b>' : ''}</p><div class="fila cielo">${td ? `<button class="chip tipo" data-a="tipo" data-k="${cur}" aria-label="${nomTipo(td)}. Cambiar">${icT(td.ofi ? 'ruta' : 'casa')}${nomTipo(td)}</button>` : ''}${astro(hoy ? n : 600)}</div>
+   <p class="diaL">${E(F(cur, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}${an ? ', ' + (an === 1 ? 'mañana' : an === -1 ? 'ayer' : an > 0 ? 'en ' + an + ' días' : 'hace ' + -an + ' días') : ''}${cum ? '. <b>' + E(cum) + '</b>' : ''}</p>${pal ? `<p class="pal">${ic(pal.si ? 'abierto' : 'candado')}<span>Palabra del día</span> <b class="n">${E(pal.t)}</b></p>` : ''}<div class="fila cielo">${td ? `<button class="chip tipo" data-a="tipo" data-k="${cur}" aria-label="${nomTipo(td)}. Cambiar">${icT(td.ofi ? 'ruta' : 'casa')}${nomTipo(td)}</button>` : ''}${hoy && n >= 240 && !day.cs?.[tramoDe(n)] ? '<button class="chip tipo" data-a="como">¿Cómo estás?</button>' : ''}</div>
    <div class="ahorita">${hoy ? `<div style="--c:${act ? cx(act) : '#fff'}"><small>Ahora</small><b>${E(act ? act.t : 'Libre')}</b><span>${act ? 'hasta las ' + T(act.e) + ', quedan ' + H(act.e - n) : sig1 ? 'por ' + H(sig1.s - n) : 'hasta mañana'}</span></div>` : ''}
    <div style="--c:${sig1 ? cx(sig1) : '#fff'}"><small>${hoy ? 'Después' : 'Empieza con'}</small><b>${E(sig1 ? sig1.t : hoy ? 'Nada más hoy' : 'Día libre')}</b><span>${sig1 ? 'a las ' + T(sig1.s) : ''}</span></div>
-   <div style="--c:#fff"><small>Tu mejor espacio</small><b>${lib ? H(lib[1] - lib[0]) : 'Ninguno'}</b><span>${lib ? T(lib[0]) + ' a ' + T(lib[1]) : 'el día está completo'}</span></div></div>
-   <div class="tira" role="img" aria-label="Tu día de 4 a 24 horas">${L.filter(x => x.e > 240).map(x => `<i title="${E(x.t)}, ${T(x.s)}" style="left:${X(x.s)}%;width:${Math.max(.6, X(x.e) - X(x.s) - .25)}%;background:${cx(x)}${hoy && x.e <= n ? ';opacity:.35' : ''}"></i>`).join('')}${hoy && n > 240 ? `<u style="left:${X(n)}%"></u>` : ''}</div><div class="horas"><span>4</span><span>8</span><span>12</span><span>16</span><span>20</span><span>24</span></div>
-   <div class="fila"><button class="red" data-a="paso" data-n="-1" aria-label="Día anterior">←</button><button data-a="hoy">Hoy</button><button class="red" data-a="paso" data-n="1" aria-label="Día siguiente">→</button>${Du.length ? `<button class="go fin" data-a="cierre" data-k="${cur}">Confirmar ${Du.length}</button>` : ''}</div>`);
+   <div style="--c:#fff"><small>Tu mejor espacio</small><b>${lib ? H(lib[1] - lib[0]) : 'Ninguno'}</b><span>${lib ? T(lib[0]) + ' a ' + T(lib[1]) : 'el día está completo'}</span></div></div>`);
+  pinta('tira', `<div class="tira" role="img" aria-label="Tu día de 4 a 24 horas">${L.filter(x => x.e > 240).map(x => `<i title="${E(x.t)}, ${T(x.s)}" style="left:${X(x.s)}%;width:${Math.max(.6, X(x.e) - X(x.s) - .25)}%;background:${cx(x)}${hoy && x.e <= n ? ';opacity:.35' : ''}"></i>`).join('')}${hoy && n > 240 ? `<u style="left:${X(n)}%"></u>` : ''}</div><div class="horas"><span>4</span><span>8</span><span>12</span><span>16</span><span>20</span><span>24</span></div>`);
+  dCielo(cur, horaBase());
+  pinta('heroP', `<button class="red" data-a="paso" data-n="-1" aria-label="Día anterior">←</button><button data-a="hoy">Hoy</button><button class="red" data-a="paso" data-n="1" aria-label="Día siguiente">→</button>${Du.length ? `<button class="go fin" data-a="cierre" data-k="${cur}">Confirmar ${Du.length}</button>` : ''}`);
   pinta('cTop', tit('tres', 'Tres prioridades') + [0, 1, 2].map(i => { const x = day.top?.[i] || {}; return `<div class="li"><input type="checkbox" data-top="${i}" data-k="${cur}" aria-label="Prioridad ${i + 1} lista" ${x.d ? 'checked' : ''}><input id="t${i}" data-top="${i}" data-k="${cur}" maxlength="90" aria-label="Prioridad ${i + 1}" placeholder="${['Lo más importante', 'Después', 'Si alcanza'][i]}" value="${E(x.t)}"></div>`; }).join(''));
   pinta('cAgenda', tit('semana', 'Agenda', sab.length ? ES.filter(e => e.v === 1).length + ' de ' + L.length : '') + '<div>' + (L.map((x, i) => { const at = `data-k="${cur}" data-id="${E(x.id)}" data-s="${x.s}"`, e = ES[i], z = EST[e.v] || (e.duda ? ['duda', '?', 'por confirmar'] : ['', '', 'sin marcar']); return `<div class="ev ${x === act ? 'ahora' : ''}${paso(cur, x) ? ' pas' : ''} ${z[0]}" style="--c:${cx(x)}"><button class="est ${z[0]}" data-a="est" ${at} aria-label="${E(x.t)}: ${z[2]}">${z[1]}</button><i>${T(x.s)} a ${T(x.e)}</i><button class="tx" data-a="ev" ${at}>${icT(x.a)}${E(x.t)}</button><span class="tag">${x === act ? 'ahora' : e.por === 'auto' ? 'auto' : x.mv ? 'movido' : ''}</span></div>`; }).join('') || nada('Nada agendado.')) + '</div>');
   const Q = Object.entries(S.lista).sort((a, b) => !!a[1].d - !!b[1].d || a[1].n - b[1].n);
   pinta('cLista', (Q.length ? `<div class="fila"><b>Pendientes</b><small class="fin">${Q.filter(x => !x[1].d).length} sin fecha</small></div>` : nada('Lo que no encuentre espacio queda aquí, en pendientes.')) + Q.map(([id, x]) => `<div class="li"><input type="checkbox" data-ls="${E(id)}" aria-label="${E(x.t)}, hecho" ${x.d ? 'checked' : ''}><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${E(x.t)}</span>${x.d ? '' : `<button class="chip" data-a="lsVer" data-id="${E(id)}">Buscar espacio</button>`}<button class="red" data-a="lsDel" data-id="${E(id)}" aria-label="Borrar ${E(x.t)}">×</button></div>`).join(''));
   const Rp = pendientesDe(2);
   pinta('cRecu', tit('vuelve', 'Por recuperar', Rp.length ? 'sin tocar tu horario' : '') + (Rp.map(({ k, x, g }) => { const c = `data-k="${k}" data-c="${E(x.id + x.s)}"`; return `<div class="rec" style="--c:${col(x.a)}"><div><b>${E(x.t)}</b><small>${E(k === today() ? 'Hoy' : F(k, { weekday: 'long' }))} no se cumplió (${H(x.e - x.s)})</small></div><p>${g ? `Cabe ${g.e - g.s < x.e - x.s ? H(g.e - g.s) + ' ' : ''}el <b>${E(F(g.k, { weekday: 'long', day: 'numeric' }))}, ${T(g.s)} a ${T(g.e)}</b>` : 'No hay espacio en los próximos 7 días.'}</p><div class="fila">${g ? `<button class="go" data-a="recu" ${c}>Ponerlo ahí</button>` : ''}<button data-a="recuVer" ${c}>Otra hora</button><button data-a="recuNo" ${c}>Dejarlo pasar</button></div></div>`; }).join('') || nada('Vas al día. Si no cumples algo importante, aquí te propongo cuándo recuperarlo.')));
-  const S7 = [...Array(7)].map((_, i) => add(cur, i - 6)), ns = S7.map(k => S.days[k]?.sueno), con = ns.filter(x => x != null);
-  pinta('cSueno', tit('luna', 'Sueño', con.length ? 'promedio ' + (con.reduce((a, b) => a + b, 0) / con.length).toFixed(1) + ' h' : '') + `<div class="fila"><b class="n g">${day.sueno ?? '–'}<small> h</small></b><span class="fila fin">${pm('sueno', -.25, 'Quince minutos menos')}${pm('sueno', .25, 'Quince minutos más')}</span></div><div class="bars">${S7.map((k, i) => `<span class="${k === cur ? 'hoy' : ''}"><i style="height:${Math.min(100, (ns[i] || 0) / 10 * 100)}%"></i>${L7[wd(k)]}</span>`).join('')}</div>`);
+  const S7 = [...Array(7)].map((_, i) => add(cur, i - 6)), z = noche(cur), W = sueno(7, cur), man = add(cur, 1), I = cur >= today() ? ideal(man) : null, ok = S.days[man]?.si, ju = z && juzga(z.h);
+  pinta('cSueno', tit('luna', 'Sueño', W.prom ? 'promedio ' + H(Math.round(W.prom * 60)) : '') + `<div class="fila"><b class="n g">${z ? H(Math.round(z.h * 60)) : '–'}</b>${ju ? `<span class="juz ${ju[0]} fin">${ju[1]}</span>` : ''}</div>`
+    + (z?.a !== undefined ? `<p>${reloj(z.a)} a ${reloj(z.b)}<small> ${{ tú: 'confirmado por ti', calendario: 'calculado con tu calendario', pantalla: 'calculado con tu calendario y tus pantallas' }[z.por]}</small></p>` : '')
+    + `<div class="fila">${z && z.por !== 'tú' ? `<button class="go" data-a="suenoSi" data-k="${cur}">Es correcto</button>` : ''}<button data-a="suenoEd" data-k="${cur}">${z ? 'Corregir' : 'Anotar'}</button></div><div class="bars">${W.L.map(({ k, n }) => `<span class="${k === cur ? 'hoy' : ''}"><i class="${n ? juzga(n.h)[0] : ''}" style="height:${n ? Math.min(100, n.h * 10) : 0}%"></i>${L7[wd(k)]}</span>`).join('')}</div>`
+    + (I ? `<div class="obj" style="--c:${col('aseo')}"><b>${cur === today() ? 'Esta noche' : 'Esa noche'}, a las ${reloj(I.a)}</b><small>Así duermes ${H(I.h * 60)} y te levantas a las ${T(I.b)}.${I.tarde ? ` Tu calendario termina a las ${reloj(I.tarde.a)}: con eso dormirías ${H(Math.round(I.tarde.h * 60))}.` : ''}</small>${ok ? '<small>✓ Meta aceptada.</small>' : `<button data-a="suenoId" data-k="${man}">Aceptar esta meta</button>`}</div>` : ''));
   const q = fQueda(), tot = foco ? foco.tot : q, seg = Math.ceil(q / 1000);
   pinta('cFoco', tit('foco', 'Foco', day.foco ? H(day.foco) + ' hoy' : '') + `<div class="fila" style="flex-wrap:nowrap"><svg viewBox="0 0 80 80" width="84" style="flex:none"><circle cx="40" cy="40" r="34" fill="none" stroke="#8dbcff40" stroke-width="7"/><circle cx="40" cy="40" r="34" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(foco ? q / tot : 1) * 213.6} 300" transform="rotate(-90 40 40)"/><text class="n" id="fT0" x="40" y="47" text-anchor="middle" font-size="22" fill="#fff">${(seg / 60 | 0) + ':' + String(seg % 60).padStart(2, '0')}</text></svg><div style="flex:1;display:grid;gap:6px">${foco ? '' : `<button data-a="fMin" data-n="5" aria-label="Cinco minutos más" style="padding:0;min-height:38px">+5</button><button data-a="fMin" data-n="-5" aria-label="Cinco minutos menos" style="padding:0;min-height:38px">−5</button>`}</div></div><div class="fila"><button class="go" style="flex:1;padding-inline:4px" data-a="fIr">${!foco ? 'Empezar' : foco.queda ? 'Seguir' : 'Pausa'}</button>${foco ? '<button data-a="fFin" style="flex:1;padding-inline:4px">Listo</button>' : ''}</div>`);
   const Hb = habs(cur);
@@ -511,13 +619,12 @@ function dHoy() {
   const en = entrenos(cur), mE = Math.max(en.meta, en.si), esta = lunes(cur) === lunes(today()), fal = en.meta - en.si;
   pinta('cObj', tit('tres', 'Tus objetivos') + `<div class="obj" style="--c:${col('salud')}"><b>Entrenar ${en.meta} veces por semana</b><div class="pesas" role="img" aria-label="${en.si} de ${en.meta}">${[...Array(mE)].map((_, i) => `<span class="${i < en.si ? 's' : ''}">${icT('salud')}</span>`).join('')}<b class="n">${en.si}/${en.meta}</b></div><small>${fal <= 0 ? '¡Meta cumplida!' : (en.va ? 'Te quedan ' + en.va + ' en el calendario. ' : '') + (en.duda ? en.duda + ' por confirmar. ' : '') + (en.si + en.va + en.duda >= en.meta ? 'Vas bien.' : en.g ? 'Con lo agendado no alcanza.' : en.fin < today() ? 'Esa semana faltaron ' + fal + '.' : 'Esta semana ya no alcanza.')}</small>${en.g ? `<button class="go" ${en.g.tipo ? 'data-a="tipo" data-n="1"' : `data-a="entrena" data-s="${en.g.s}"`} data-k="${en.g.k}">Entrenar el ${E(F(en.g.k, { weekday: 'long' }))}${en.g.tipo ? '' : ', ' + T(en.g.s)}</button>` : ''}${en.r ? `<small>Son ${en.r.lar} días seguidos. Si descansas el ${E(F(en.r.k, { weekday: 'long' }))}, te quedan ${en.r.quedan} entrenos.</small><button data-a="tipo" data-n="0" data-k="${en.r.k}">Descansar el ${E(F(en.r.k, { weekday: 'long' }))}</button>` : ''}</div>
    <div class="obj" style="--c:${col('proyectos')}"><b>Un libro cada ${g.libMeses === 1 ? 'mes' : (g.libMeses || 2) + ' meses'}</b><div class="prog"><i style="background:var(--c);width:${lc.faltan === null ? lc.listo ? 100 : 0 : Math.min(100, lc.leidas / g.libroPag * 100)}%"></i></div><small>${lc.n} de ${lc.de} libros en 2027. ${lc.listo ? 'El de este periodo ya está.' : lc.faltan === null ? `<button class="chip" data-a="libro">${g.libro ? 'Agregar sus páginas' : 'Elegir libro'}</button> para el ${fL}.` : lc.faltan ? `Faltan ${lc.faltan} páginas para el ${fL}: ${lc.ritmo} por día.` : 'Llegaste a la última página. <button class="chip" data-a="libro">Marcar terminado</button>'}</small></div>`);
-  const dial = (c, t, N) => `<div><div class="fila" style="margin-bottom:6px">${t}<b class="fin">${N[day[c] - 1] || ''}</b></div><div class="dial" role="group" aria-label="${t}">${N.map((x, i) => `<button data-a="animo" data-c="${c}" data-n="${i + 1}" aria-pressed="${day[c] === i + 1}" aria-label="${x}" title="${x}"><i>${[1, 2, 3, 4, 5].map(j => `<u class="${j > i + 1 ? 'no' : ''}" style="height:${4 + j * 2.6}px"></u>`).join('')}</i></button>`).join('')}</div></div>`;
-  pinta('cAnimo', tit('pulso', 'Cómo estás') + dial('animo', 'Ánimo', ['Mal', 'Bajo', 'Bien', 'Muy bien', 'Genial']) + dial('energia', 'Energía', ['Nada', 'Poca', 'Normal', 'Alta', 'Full']));
+  dAnimo(day);
   pinta('cRachas', tit('fuego', 'Rachas', 'días sin') + '<div>' + (g.rachas || []).map(r => { const n = diasDe(r), sg = [7, 14, 30, 60, 90, 180, 365].find(x => x > n) || n + 365; return `<div class="li" style="flex-wrap:wrap;padding-block:6px"><b class="n g" style="flex:none;min-width:48px">${n}</b><span><b>${E(r.t)}</b><small style="display:block">Faltan ${sg - n} para ${sg}${r.mejor ? ' · mejor ' + Math.max(r.mejor, n) : ''}</small><div class="prog"><i style="width:${n / sg * 100}%"></i></div></span><button data-a="rachaNo" data-id="${E(r.id)}">Fallé</button><button class="red" data-a="rachaX" data-id="${E(r.id)}" aria-label="Borrar racha">×</button></div>`; }).join('') + '</div>' + ((g.rachas || []).length ? '' : nada('Algo que quieras dejar: aquí cuentas los días seguidos.')) + '<button class="chip" data-a="rachaMas">Agregar racha</button>');
   const ant = Object.entries(S.days).filter(([k, x]) => x.linea && k < cur).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 3);
   pinta('cLinea', tit('notas', 'Una línea al día') + `<textarea id="linea" rows="2" maxlength="280" data-k="${cur}" aria-label="Una línea sobre tu día" placeholder="¿Qué vale la pena recordar de hoy?">${E(day.linea)}</textarea>` + ant.map(([k, x]) => `<p class="mut"><b>${E(F(k, { weekday: 'short', day: 'numeric', month: 'short' }))}</b> ${E(x.linea)}</p>`).join(''));
   const mt = (g.metas || []).find(m => !m.d), falta = Math.round((P('2027-01-01') - P(today())) / 864e5);
-  pinta('cPalabra', tit('anio', '2027', falta > 0 ? 'faltan ' + falta + ' días' : '') + `<b class="n lema">${E(g.palabra || 'Tu palabra')}</b>${mt ? `<label class="fila"><input type="checkbox" data-a="meta" data-id="${E(mt.id)}">${E(mt.t)}</label>` : nada('Elige una palabra y tus metas del año.')}<div class="fila" style="margin-top:auto"><button data-a="palabra">${g.palabra ? 'Cambiar palabra' : 'Elegir palabra'}</button><button data-a="ver" data-v="anio">Ver mi 2027</button></div>`);
+  pinta('cPalabra', tit(pal?.si ? 'abierto' : 'candado', 'Palabra del día', falta > 0 ? 'faltan ' + falta + ' días' : '') + (pal ? letras(pal.t) + `<p>${E(pal.por)}</p><p class="mut">${E(llave(pal))}</p>` : nada('Aparece cuando tu calendario tenga algo ese día.')) + `${mt ? `<label class="fila"><input type="checkbox" data-a="meta" data-id="${E(mt.id)}">${E(mt.t)}</label>` : ''}<div class="fila" style="margin-top:auto"><button data-a="ver" data-v="anio">Ver mi 2027</button></div>`);
   const o = []; for (let i = 1; i < 120 && o.length < 5; i++) fechas(add(cur, i)).forEach(f => o.push([add(cur, i), f]));
   pinta('cFechas', tit('fecha', 'Próximas fechas') + '<div>' + (o.slice(0, 5).map(([k, f]) => `<div class="li"><span>${E(f.t)}</span><small>${E(F(k, { weekday: 'short', day: 'numeric', month: 'short' }))}</small></div>`).join('') || nada('Nada en los próximos 4 meses.')) + '</div>');
 }
@@ -554,8 +661,8 @@ function dSemana() {
   const W4 = [21, 14, 7, 0].map(n => { const l = add(lunes(cur), -n), L = [...Array(7)].flatMap((_, i) => { const k = add(l, i); return k > hoy ? [] : plan(k).map(x => estado(k, x).v).filter(v => v !== null); }); return { l, v: L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length * 100) : null }; });
   pinta('cArea', tit('pulso', 'Plan y realidad', 'hecho de lo planeado') + (Object.entries(ar).sort((a, b) => b[1].p - a[1].p).map(([a, q]) => `<button class="bar" data-a="filtra" data-c="${a}" aria-pressed="${filtro === a}" style="--c:${col(a)}"><span>${icT(a)}${E(nom(a))}</span><div class="pista" style="width:${q.p / mx * 100}%"><u style="width:${Math.min(100, q.h / q.p * 100)}%"></u></div><b>${hs(q.h)} de ${hs(q.p)} h</b></button>`).join('') || nada('Semana libre.')) + nada('Toca una categoría para resaltarla en la semana.')
     + (dd ? nada(hs(dd) + ' h por confirmar en los cierres del día.') : '') + `<p><b>Cumplimiento por semana</b></p><div class="bars alt">${W4.map(w => `<span class="${w.l === lunes(hoy) ? 'hoy' : ''}">${w.v === null ? '–' : w.v + '%'}<i style="height:${(w.v || 0) * .7}%"></i>${f(w.l)}</span>`).join('')}</div>`);
-  const Co = correcciones();
-  pinta('cCorr', tit('rayo', 'Correcciones sugeridas', Co.length ? 'según tus últimas 4 semanas' : '') + (Co.map(c => `<div class="rec" style="--c:${col(c.a)}"><div><b>${E(c.t)}: ${T(c.s0)} a ${T(c.s0 + c.d0)}</b><small>${E(c.por)}</small></div><p>Pasarlo a <b>${T(c.s)} a ${T(c.s + c.d)}</b>, en ${c.F.length} ${c.F.length === 1 ? 'fecha' : 'fechas'} de las próximas 4 semanas${c.salta ? '. ' + (c.salta === 1 ? 'Una queda igual porque ese día está ocupado' : c.salta + ' quedan igual porque esos días están ocupados') : ''}.</p><div class="fila"><button class="go" data-a="corr" data-c="${E(c.c)}">Corregir</button><button data-a="corrNo" data-c="${E(c.c)}">Dejar como está</button></div></div>`).join('')
+  const Co = correcciones(), Gy = otroGym();
+  pinta('cCorr', tit('rayo', 'Correcciones sugeridas', Co.length ? 'según tus últimas 4 semanas' : '') + (Gy.length ? `<div class="rec" style="--c:${col('salud')}"><div><b>Gimnasio de tus entrenos</b><small>${Gy.length === 1 ? 'Uno no coincide' : Gy.length + ' no coinciden'} con el que elegiste</small></div><div class="fila"><button class="go" data-a="gym">Ver y corregir</button></div></div>` : '') + (Co.map(c => `<div class="rec" style="--c:${col(c.a)}"><div><b>${E(c.t)}: ${T(c.s0)} a ${T(c.s0 + c.d0)}</b><small>${E(c.por)}</small></div><p>Pasarlo a <b>${T(c.s)} a ${T(c.s + c.d)}</b>, en ${c.F.length} ${c.F.length === 1 ? 'fecha' : 'fechas'} de las próximas 4 semanas${c.salta ? '. ' + (c.salta === 1 ? 'Una queda igual porque ese día está ocupado' : c.salta + ' quedan igual porque esos días están ocupados') : ''}.</p><div class="fila"><button class="go" data-a="corr" data-c="${E(c.c)}">Corregir</button><button data-a="corrNo" data-c="${E(c.c)}">Dejar como está</button></div></div>`).join('')
     || nada('Comparo lo que planeas con lo que pasa. Cuando algo se repite 3 veces, aquí preparo la corrección:') + '<ul class="mut"><li>Siempre lo haces a otra hora: lo paso a tu hora real.</li><li>Te toma más o menos tiempo: ajusto la duración.</li><li>Casi nunca se cumple: busco otra hora libre.</li></ul>'));
   pinta('cHabSem', tit('tres', 'Hábitos de la semana') + '<div>' + (Object.entries(S.habits).sort((a, b) => a[1].n - b[1].n).map(([id, h]) => `<div class="li"><span>${E(h.t)}</span><span class="dias">${D.map(k => h.days.includes(wd(k)) ? `<button data-a="hab" data-id="${E(id)}" data-k="${k}" aria-pressed="${!!hecho(id, h, k)}" aria-label="${E(h.t)}, ${E(F(k))}">${L7[wd(k)]}</button>` : '').join('')}</span></div>`).join('') || nada('Agrega hábitos en la vista Yo.')) + '</div>');
 }
@@ -637,7 +744,8 @@ function metasAuto() { // se cuentan solas
 function dAnio() {
   siembra();
   const g = cfg(), Mt = g.metas || [], falta = Math.round((P('2027-01-01') - P(today())) / 864e5), van = num(Math.round((P(today()) - P('2027-01-01')) / 864e5) + 1, 0, 365);
-  pinta('cLema', tit('anio', 'Tu palabra', falta > 0 ? 'empieza en ' + falta + ' días' : van + ' de 365 días') + `<b class="n lema">${E(g.palabra || 'Sin elegir')}</b><p class="mut">La ves todos los días en Hoy.</p><div class="fila" style="margin-top:auto"><button data-a="palabra">${g.palabra ? 'Cambiar' : 'Elegir palabra'}</button></div>`);
+  const G = ganadas(), ph = palabra(today());
+  pinta('cLema', tit(ph?.si ? 'abierto' : 'candado', 'Tus palabras', falta > 0 ? 'empieza en ' + falta + ' días' : van + ' de 365 días') + (ph ? letras(ph.t) + `<p>${E(ph.por)}</p><p class="mut">${E(llave(ph))}</p>` : nada('La palabra de hoy aparece cuando tu calendario tenga algo.')) + (G.length ? `<p><b>${G.length}</b> ${G.length === 1 ? 'desbloqueada' : 'desbloqueadas'} en 2027</p><div class="fila">${G.slice(-6).reverse().map(([k, t]) => `<button class="chip" data-a="dia" data-k="${k}" title="${E(F(k))}">${E(t)}</button>`).join('')}</div>` : '') + `<div class="fila" style="margin-top:auto"><button data-a="palabra">${g.palabra ? 'Palabra del año: ' + E(g.palabra) : 'Elegir palabra del año'}</button></div>`);
   pinta('cMetas', tit('tres', 'Metas del año', Mt.length ? Mt.filter(m => m.d).length + ' de ' + Mt.length : '') + '<input id="mtN" maxlength="120" aria-label="Agregar meta" placeholder="Escribe una meta y presiona Enter"><div>' + metasAuto() + Mt.map(m => `<div class="li"><input type="checkbox" data-a="meta" data-id="${E(m.id)}" aria-label="${E(m.t)}, lograda" ${m.d ? 'checked' : ''}><span>${E(m.t)}</span><button class="red" data-a="metaX" data-id="${E(m.id)}" aria-label="Borrar meta">×</button></div>`).join('') + '</div>');
   pinta('cDias', tit('semana', 'Los 365 días') + '<div>' + [...Array(12)].map((_, m) => `<div class="m"><span>${E(new Date(2027, m, 1).toLocaleDateString('es-PE', { month: 'short' }).slice(0, 3))}</span>${[...Array(new Date(2027, m + 1, 0).getDate())].map((_, i) => { const k = K(new Date(2027, m, i + 1, 12)), p = pct(k), f = fechas(k), t = F(k) + (p ? ', ' + Math.round(p * 100) + '% cumplido' : '') + (f.length ? ': ' + f.map(x => x.t).join(', ') : ''); return `<button data-a="dia" data-k="${k}" title="${E(t)}" aria-label="${E(t)}" class="${f.length ? 'f' : ''} ${k === cur ? 'sel' : ''}" ${p ? `style="background:rgb(255 255 255/${.25 + .75 * p})"` : ''}></button>`; }).join('')}</div>`).join('') + '</div><p class="mut">Se llena solo: más blanco, más cumpliste ese día. La línea naranja marca cumpleaños y feriados.</p>');
   const y = P(cur).getFullYear(), m = P(cur).getMonth(), N = new Date(y, m + 1, 0).getDate(), D = [...Array(N)].map((_, i) => K(new Date(y, m, i + 1, 12))), Hs = Object.entries(S.habits).sort((a, b) => a[1].n - b[1].n);
@@ -769,20 +877,30 @@ function dRueda(r, ayer) {
   pinta('cRueda', tit('yo', 'Rueda de tu vida', usa.length ? 'promedio ' + pr(r).toFixed(1) : '') + `<svg id="rueda" viewBox="-25 0 450 340" role="img" aria-label="Rueda con tus ocho áreas">${[2, 4, 6, 8, 10].map(n => `<polygon points="${RUEDA.map((_, i) => enR(i, n)).join(' ')}" fill="none" stroke="#8dbcff${n === 10 ? '90' : '40'}"/>`).join('')}${RUEDA.map((a, i) => { const [x, y] = enR(i, 11.4), c = Math.cos(-Math.PI / 2 + i / 4 * Math.PI); return `<path d="M200 170L${enR(i, 10)}" stroke="#8dbcff40"/><text x="${x}" y="${y + 5}" text-anchor="${c > .2 ? 'start' : c < -.2 ? 'end' : 'middle'}" font-size="14" fill="#dbe9ff">${a}</text>`; }).join('')}${nivel(ayer)} fill="none" stroke="#ffb066" stroke-width="1.5" stroke-dasharray="4 4"/>${nivel(r)} fill="#6db0ff80" stroke="#fff" stroke-width="2.5"/>${RUEDA.map((a, i) => { const [x, y] = enR(i, r[a].v); return r[a].v ? `<circle cx="${x}" cy="${y}" r="5" fill="#fff"/>` : ''; }).join('')}</svg>
    <p style="text-align:center">${cam.length ? cam.slice(0, 2).map(a => `<b>${a}</b> ${r[a].v > ayer[a].v ? 'sube' : 'baja'} de ${ayer[a].v.toFixed(1)} a ${r[a].v.toFixed(1)}`).join('. ') + '.' : usa.length ? 'Hoy está igual que ayer.' : 'Se llena sola con lo que vas cumpliendo.'}</p><p class="mut" style="text-align:center">${min ? 'Lo más bajo: ' + min + ' (' + E(r[min].por) + '). ' : ''}Mide tus últimos 14 días. La línea naranja es ayer.</p>`);
 }
+function dNoches() { // seguimiento: 14 noches, de las 20:00 a las 10:00
+  const W = sueno(14), Y = m => num((m + 240) / 8.4, 0, 100), pr = W.prom && juzga(W.prom);
+  const consejo = !W.n ? 'Cuando pasen unas noches verás aquí si tu sueño va bien.' : W.prom < 7 ? 'Te faltan unos ' + H(Math.round((7 - W.prom) * 60)) + ' por noche para llegar a 7 horas.' : W.varia > 90 ? 'Duermes suficiente, pero tu hora de acostarte cambia hasta ' + H(W.varia) + '. Intenta que sea parecida.' : W.prom > 9 ? 'Duermes más de 9 horas en promedio.' : W.varia === null ? 'Vas bien: duermes suficiente.' : 'Vas bien: duermes suficiente y a horas parecidas.';
+  pinta('cNoches', tit('luna', 'Seguimiento del sueño', 'últimas 14 noches') + `<div class="ahorita"><div style="--c:#b8ecfb"><small>Promedio</small><b>${W.prom ? H(Math.round(W.prom * 60)) : 'Sin datos'}</b><span>${pr ? pr[1] : ''}</span></div><div style="--c:#b0e6ae"><small>Noches correctas</small><b>${W.bien} de ${W.n}</b><span>entre 7 y 9 horas</span></div><div style="--c:#d6d1f9"><small>${W.metas ? 'Metas cumplidas' : 'Tu hora de dormir'}</small><b>${W.metas ? W.meta + ' de ' + W.metas : W.varia === null ? 'Sin datos' : W.varia <= 60 ? 'Estable' : 'Cambia mucho'}</b><span>${W.varia === null ? '' : 'varía ' + H(W.varia)}</span></div></div>
+   <div class="noches"><div class="ejeN">${[-240, 0, 240, 480].map(m => `<span style="top:${Y(m)}%">${reloj(m).slice(0, 2)} h</span>`).join('')}</div>${W.L.map(({ k, n }) => { if (n && n.a === undefined) { const b = despierta(k) ?? 420; n = { ...n, a: b - n.h * 60, b }; } return `<button data-a="suenoEd" data-k="${k}" aria-label="${E(F(k))}: ${n ? H(Math.round(n.h * 60)) + ', ' + juzga(n.h)[1].toLowerCase() + (n.por === 'tú' ? '' : ', sin confirmar') : 'sin datos'}"><span class="col1">${n?.a !== undefined ? `<i class="${juzga(n.h)[0]}${n.por === 'tú' ? '' : ' est1'}" style="top:${Y(n.a)}%;height:${Y(n.b) - Y(n.a)}%"></i>` : ''}</span>${L7[wd(k)]}<small>${n ? (Math.round(n.h * 10) / 10).toFixed(1) : '–'}</small></button>`; }).join('')}</div>
+   <p>${consejo}</p><p class="mut">Verde: 7 a 9 horas. Amarillo: un poco corto o largo. Rosado: menos de 6. Con borde punteado: calculado, sin confirmar. Toca una noche para corregirla.</p>`);
+}
 function dYo() {
   const g = cfg(), r = rueda(), sin = RUEDA.filter(a => !r[a].auto), dn = Math.round(P(today()) / 864e5), preg = sin.filter(a => g.ruedaF?.[a] !== today()), q = preg.length && Object.values(g.ruedaF || {}).filter(k => k === today()).length < 1 ? preg.sort((a, b) => (g.ruedaF?.[a] || '') < (g.ruedaF?.[b] || '') ? -1 : 1)[g.ruedaF ? 0 : dn % preg.length] : null;
   dRueda(r, rueda(add(today(), -1)));
   pinta('cAreas', tit('pulso', 'Tus áreas') + (q ? `<div class="pr"><b>Pregunta de hoy: del 1 al 10, ¿cómo va ${q}?</b><div class="diez">${[...Array(10)].map((_, i) => `<button data-a="valor" data-c="${q}" data-n="${i + 1}" aria-pressed="${r[q].v === i + 1}">${i + 1}</button>`).join('')}</div></div>` : '')
     + RUEDA.map(a => `<div class="ar"><span>${a}<small>${E(r[a].por)}</small></span><div class="prog"><i style="width:${r[a].v * 10}%"></i></div><output class="n">${r[a].v ? r[a].v.toFixed(1) : '–'}</output></div>`).join(''));
+  dNoches();
   pinta('cEdHab', tit('tres', 'Tus hábitos') + '<div>' + Object.entries(S.habits).sort((a, b) => a[1].n - b[1].n).map(([id, h]) => `<div class="li"><span>${E(h.t)}<small style="display:block">${h.days.length === 7 ? 'Todos los días' : ORDEN.filter(d => h.days.includes(d)).map(d => NOM[d].slice(0, 3)).join(', ')}</small></span><button data-a="habEd" data-id="${E(id)}">Cambiar</button></div>`).join('') + '</div><button class="chip" data-a="habEd">Agregar hábito</button>');
   const vis = [...new Set([...Array(7)].flatMap((_, i) => senales(add(today(), -i)).flatMap(s => Object.values(s.ap || {}).flatMap(o => Object.keys(o)))))].sort().slice(0, 14), f = pc?.fase;
   const fila = (t, x, b = '') => `<div class="li alta"><span><b>${t}</b><small>${x}</small></span>${b}</div>`, bot = t => `<button class="go" data-a="pcSi">${t}</button>`;
   pinta('cDet', tit('oja', 'Detección automática') + '<div>'
     + fila('Computadora', { activa: 'Activa. Anota qué programa usas y si hay teclado o ratón. No lee lo que escribes.', permiso: 'Falta tu permiso. Claude avisará que la app puede ejecutar programas: lo uso solo para ver qué programa está al frente.', negado: 'Le negaste el permiso.', instalar: 'Instala esta página como app para detectar tu Proyecto IA mientras trabajas.', abrir: 'Ya está instalada. Ábrela y déjala minimizada.', error: E(pc?.msg) }[f] || 'Abre esta página en la app de Claude para computadora (Windows) y elige Instalar como app.', { permiso: bot('Activar'), negado: bot('Permisos'), instalar: bot('Instalar'), abrir: bot('Abrir'), error: bot('Reintentar') }[f])
     + fila('Temporizador de foco', 'Activo en todos tus equipos. Si lo usas durante un bloque, cuenta como trabajado.')
-    + fila('Celular y ubicación', 'Todavía no. Una página web no puede ver tu ubicación ni qué usas en el celular: eso lo hará la app de Android. Mientras tanto te pregunto al final del día.') + '</div>'
+    + fila('Celular y ubicación', 'Todavía no. Una página web no puede ver tu ubicación ni qué usas en el celular: eso lo hará la app de Android. Mientras tanto te pregunto al final del día, y para tu sueño uso la última y la primera vez que tocas esta página o tu computadora.') + '</div>'
     + (vis.length ? ['proyectos', 'influ'].map(c => `<p class="mut">Programas que cuentan para ${nom(c)}${g.apps?.[c]?.length ? '' : ' (ahora, cualquiera)'}</p><div class="seg">${vis.map(n => `<button class="chip" data-a="app1" data-c="${c}" data-n="${E(n)}" aria-pressed="${!!g.apps?.[c]?.includes(n)}">${E(n)}</button>`).join('')}</div>`).join('') : ''));
   pinta('cAjustes', tit('semana', 'Tu calendario') + (out || Object.keys(S.cal).length ? `<div class="fila">${eOut()}</div><label class="cp">Otros calendarios de Outlook, separados por comas<input id="cals" value="${E((g.cals || []).join(', '))}" placeholder="Trabajo"></label>${out?.falta ? `<p class="ojo">No encuentro el calendario "${E(out.falta)}" en tu Outlook. Revisa que el nombre sea igual.</p>` : ''}${nada(Object.keys(S.cal).length + ' semanas guardadas. Tu Outlook manda: nada se pone encima de lo que hay ahí.')}` : nada(window.puente ? 'La app aún no lee Outlook: usa tu rutina guardada.' : 'Outlook no está disponible aquí: uso tu rutina guardada.'))
+    + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div>`
+    + `<datalist id="gimn">${[...new Set(Object.values(S.cal).flatMap(w => w.ev || []).filter(x => x.l && area(x.t) === 'salud').map(x => x.l))].map(l => `<option value="${E(l)}">`).join('')}</datalist><div class="dos"><label class="cp">Gimnasio los días de oficina<input id="gO" list="gimn" maxlength="120" value="${E(g.gym?.o)}"></label><label class="cp">Gimnasio desde casa<input id="gC" list="gimn" maxlength="120" value="${E(g.gym?.c)}"></label></div>`
     + `<label class="cp">Páginas al día si no hay libro elegido<input id="lM" type="number" min="1" max="500" data-cfg="leoMeta" value="${g.leoMeta || 20}"></label><div class="dos"><label class="cp">Entrenamientos por semana<input id="eM" type="number" min="1" max="7" data-cfg="entMeta" value="${g.entMeta || 4}"></label><label class="cp">Un libro cada (meses)<input id="bM" type="number" min="1" max="6" data-cfg="libMeses" value="${g.libMeses || 2}"></label></div>` + (window.puente ? `<h2>Tus datos</h2>${nada('Están solo en este celular. Exporta una copia de vez en cuando y guárdala en otro lugar: si desinstalas la app, se borran.')}<div class="fila"><button class="go" data-a="exportar">Exportar copia</button><button data-a="importar">Importar copia</button></div>` : nada('Todo se guarda en tu cuenta y se actualiza al momento en los equipos donde abras esta página.')));
 }
 
@@ -897,6 +1015,21 @@ function conectar() {
 let hoyEra = today();
 const tic = () => { if (document.activeElement?.matches('input:not([type=checkbox]),textarea')) return; if (hoyEra !== today()) { if (cur === hoyEra) cur = today(); hoyEra = today(); } draw(); tocaCierre(); };
 setInterval(tic, 30000);
+// Avisa lo que toca con la página abierta: al empezar cada bloque, y 10 minutos antes de citas y traslados.
+const yaAviso = new Set();
+function avisaToca() {
+  if (cfg().mudo || $('aviso').textContent) return; // no tapa un aviso con Deshacer: espera a la siguiente vuelta
+  const n = nowM(), L = plan(today()).filter(x => !x.f), ll = (x, q) => today() + x.t + x.s + q;
+  const y = L.find(x => n >= x.s && n < x.s + 3 && !yaAviso.has(ll(x, 'y'))), a = !y && L.find(x => (x.a === 'ruta' || x.g || x.fix && x.a === 'familia') && x.s > n && x.s - n <= 10 && !yaAviso.has(ll(x, 'a'))), z = y || a;
+  if (!z) return;
+  yaAviso.add(ll(z, y ? 'y' : 'a')); avisar(y ? `Te toca: ${z.t.trim()}, hasta las ${T(z.e)}.` : `En ${z.s - n} min: ${z.t.trim()}, a las ${T(z.s)}.`, null, 20000); navigator.vibrate?.([120, 80, 120]);
+  try { const c = new AudioContext(), g = c.createGain(); g.connect(c.destination); g.gain.value = .06; [660, 880].forEach((q, i) => { const o = c.createOscillator(); o.frequency.value = q; o.connect(g); o.start(c.currentTime + i * .18); o.stop(c.currentTime + i * .18 + .15); }); setTimeout(() => c.close(), 900); } catch { /* sin sonido queda el aviso escrito */ }
+}
+setInterval(avisaToca, 20000);
 setInterval(() => { if (!foco || foco.queda) return; if (Date.now() >= foco.fin) fTermina(); else if (view === 'hoy') draw(); }, 1000);
+// Para el sueño: el primer toque de la mañana y los de la noche. Solo guarda el cuarto de hora, nunca qué se tocó.
+let toqueQ = '';
+const anotaToque = () => { const m = nowM(), q = today() + (m / 15 | 0), p = 'senal/' + today() + '_us', v = S.senal[today() + '_us']?.u; if (q === toqueQ || !ok.senal || m >= 720 && m < 1140 || m >= 180 && m < 720 && Object.keys(v || {}).some(b => b * 15 >= 180 && b * 15 < 720)) return; toqueQ = q; set(p, { ...previo(p), u: { ...v, [m / 15 | 0]: 1 } }); };
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, anotaToque, { passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tic(); else fNota(); });
 }

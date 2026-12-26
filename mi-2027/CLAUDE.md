@@ -8,7 +8,7 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Al trabajar en el proyecto: leer solo los archivos necesarios, agrupar cambios y responder corto.
 
 ## Punto de partida
-- `web/`: la misma página para la app y para la web. `nucleo.js` tiene la lógica (`plan()`, `leer()`, `reflow()`), `app.js` la pantalla, `puente.js` los datos en Android y `conexiones.js` lo que solo hay en la web: Outlook y el uso de la computadora. Conservar su diseño.
+- `web/`: la misma página para la app y para la web. `nucleo.js` tiene la lógica (`plan()`, `leer()`, `reflow()`), `app.js` la pantalla, `paisajes.js` los 18 fondos, el sol y la carita de ánimo, `puente.js` los datos en Android y `conexiones.js` lo que solo hay en la web: Outlook y el uso de la computadora. Conservar su diseño.
 - Colecciones: `items`, `base`, `days`, `lista`, `notas`, `mapas`, `yo`, `cal` (copia de Outlook por semana, id = lunes) y `senal` (actividad por cuarto de hora). Una nueva va también en `Respaldo.COLECCIONES`.
 - `datos/rutina.json`: datos iniciales, `items` (bloques semanales, cumpleaños, feriados) y `habits`. Son datos personales: no subirlos a un repositorio público.
 - En la web los datos se guardan con `window.claude.use("db")`, que no existe en Android. Ahí los da un puente local con la misma forma: `collection(c).onSnapshot`, `doc(p).set`, `doc(p).delete`.
@@ -16,8 +16,12 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 ## Horario y cumplimiento
 - Outlook es el horario que manda. La página lo lee completo y solo escribe en él tras confirmar. Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes. Excepción, solo si el usuario lo acepta: `sugerencias()` ofrece ocupar un Proyecto IA, o el trabajo para oficinas (`LUGARES`), sin mover ni borrar ese bloque.
 - `estado(k, x)` dice si un bloque se cumplió: primero lo que dijo el usuario (`days.est`), luego lo detectado. Si no alcanza, se pregunta en el cierre del día.
-- Días laborales de 4 tipos: oficina o casa, con o sin entreno (`tipoDia`, `cambioTipo`). Las horas se copian del día parecido más cercano de Outlook, nunca del código. Los viernes son virtuales salvo excepción. El entreno depende de la recuperación: mínimo 4 por semana, 3 seguidos es raro y más de 3 no.
+- Días laborales de 4 tipos: oficina o casa, con o sin entreno (`tipoDia`, `cambioTipo`). Las horas se copian del día parecido más cercano de Outlook, nunca del código. Los viernes son virtuales salvo excepción. Cada tipo de día tiene su gimnasio (`yo.gym`, lo elige el usuario en Yo). El entreno depende de la recuperación: mínimo 4 por semana, 3 seguidos es raro y más de 3 no.
 - Falta detectar el celular (almuerzo sin usarlo) y la ubicación (entrenamiento): solo puede hacerlo la app de Android, y necesita sincronizar con la web.
+- Sueño: `noche(k)` lo calcula con el calendario y con el último y el primer toque de pantalla (`senal/FECHA_us`); el usuario lo confirma o corrige (`days.sh`) y, si no lo hace, vale lo calculado. La app de Android podrá usar el uso real del celular.
+- Ánimo, energía y estrés: solo lo que marca el usuario, por tramos de 2 horas (`days.cs`). Pidió no calcular ni suponer nada hasta que diga lo contrario.
+- Palabra del día: `palabra(k)` la elige con reglas según el calendario y se desbloquea al cumplir el bloque clave de ese día.
+- Mapas: un solo árbol que nace en "Mi 2027"; los cuatro temas del año se crean una sola vez (`siembra`).
 - Objetivos: entrenar 4 veces por semana y leer un libro cada 2 meses.
 
 ## Arquitectura
@@ -33,6 +37,8 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Órdenes: "me demoré 30 minutos", "hoy no voy al gym", "pasa Proyecto IA a mañana".
 
 ## Alarmas
+- Pedido: si cambia el horario, cambian solas las alarmas del celular. Vía elegida, sin servidor ni tokens: la app de Android lee el calendario del celular (Outlook sincronizado, permiso de calendario) y, cuando cambia, reprograma sus alarmas. Por comprobar en su celular: que Outlook deje activar "Sincronizar calendarios". La página solo avisa mientras está abierta (`avisaToca`).
+- Fines de semana: el lugar de entreno varía; no corregirlo ni proponerlo.
 - La app es dueña de sus alarmas: `AlarmManager.setAlarmClock`. Android no permite leer ni editar las alarmas ya creadas en la app Reloj.
 - Tras cada cambio aplicado: cancelar y reprogramar las alarmas de los próximos 7 días. Sin duplicados: un id estable por fecha y bloque.
 - Por defecto: alarma fuerte al inicio del primer bloque del día y aviso 10 min antes de citas y traslados. Ajustable por bloque: alarma, aviso o nada.

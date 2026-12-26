@@ -70,7 +70,7 @@ function Outlook({ mcp, extras, leida, guardar, cambio }) {
   };
   o.semana = semana;
   const cuando = (k, m) => ({ dateTime: k + 'T' + T(m) + ':00', timeZone: ZONA });
-  o.cambiar = (id, x) => llamar('outlook_update_event', { eventId: id, start: cuando(x.k, x.s), end: cuando(x.k, x.e), ...(x.t ? { subject: x.t } : {}) });
+  o.cambiar = (id, x) => llamar('outlook_update_event', { eventId: id, start: cuando(x.k, x.s), end: cuando(x.k, x.e), ...(x.t ? { subject: x.t } : {}), ...(x.l !== undefined ? { location: x.l } : {}) });
   o.crear = async x => partes(await llamar('outlook_create_event', { subject: x.t.trim(), start: cuando(x.k, x.s), end: cuando(x.k, x.e), ...(x.f ? { showAs: 'free' } : {}), ...(x.l ? { location: x.l } : {}) })).find(r => r.id || r.eventId || r.event?.id);
   o.quitar = id => llamar('outlook_delete_event', { eventId: id });
   o.causa = causa;

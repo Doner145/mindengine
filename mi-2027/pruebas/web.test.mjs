@@ -197,8 +197,8 @@ test('el editor cambia un día o toda la serie', async () => {
 
 test('tarjetas del día: sueño, ánimo, hábitos, línea y prioridades', async () => {
   const p = await abrir();
-  await p.click('#cSueno [aria-label="Quince minutos más"]');
-  await p.click('#cAnimo button >> nth=2');
+  await p.click('#cSueno [data-a=suenoEd]'); await p.fill('#fA', '23:00'); await p.fill('#fB', '06:00'); await p.click('#df .go');
+  await p.fill('#mAn', '3');
   await p.check('#cHabitos input');
   await p.fill('#linea', 'Buen <día>'); await p.fill('#t0', 'Informe');
   await p.click('#cTop h2');
@@ -371,6 +371,72 @@ test('reconoce los cuatro tipos de día y propone descansar o entrenar', async (
   assert.deepEqual(p.errores, []);
 });
 
+test('la palabra del día sale del calendario y se desbloquea al cumplir', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T12:00:00-05:00'), extra: { cal: calTipos() } });
+  const r = await p.evaluate(() => ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-13', '2027-01-10'].map(k => { const w = palabra(k); return w && [w.por, w.x?.t ?? null, w.si]; }));
+  assert.deepEqual(r, [['Entrenas y además vas a la oficina.', 'Entrenamiento', false], ['Entrenas y trabajas desde casa.', 'Entrenamiento', false], ['Es cumpleaños de Prueba.', null, false], ['Vas a la oficina.', 'Trabajo', false], ['Tienes el día casi libre.', null, false]]);
+  const w = await p.evaluate(() => palabra(today()).t);
+  assert.equal(await p.textContent('#cPalabra .lema'), w); assert.match(await p.textContent('#cPalabra'), /Se desbloquea al cumplir Entrenamiento/);
+  await p.click('#cAgenda .ev:has(.tx:text-is("Entrenamiento")) .est');
+  await p.waitForFunction(() => /Desbloqueada: cumpliste Entrenamiento/.test(document.querySelector('#cPalabra').textContent));
+  await p.click('nav [data-v=anio]'); assert.match(await p.textContent('#cLema'), /1 desbloqueada en 2027/);
+  assert.deepEqual(p.errores, []);
+});
+test('el paisaje sale del horario y el sol se vuelve luna al recorrer el día', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T09:00:00-05:00'), extra: { cal: calTipos() } });
+  assert.equal(await p.evaluate(() => Object.keys(PAISAJES).length), 18);
+  assert.deepEqual(await p.evaluate(() => [260, 290, 310, 350, 430, 600, 1050, 1100, 1200, 1300].map(m => escena('2027-01-04', m)).concat(escena('2027-01-05', 600), escena('2027-01-09', 900))), ['campamento', 'lago', 'carretera', 'estadio', 'carretera', 'ciudad', 'carretera', 'cafe', 'montana', 'campamento', 'barrio', 'campo']);
+  assert.equal(await p.getAttribute('#cielo', 'data-n'), 'ciudad');
+  const luz = () => p.evaluate(() => [document.querySelector('#cielo').style.getPropertyValue('--noche'), document.querySelector('#astro').style.getPropertyValue('--c')]);
+  assert.deepEqual((await luz())[0], '0');
+  await p.fill('#hora', '1300'); assert.deepEqual(await luz(), ['1', '#eef4ff']); assert.match(await p.textContent('#oH'), /21:40\s*Libre/); assert.equal(await p.getAttribute('#cielo', 'data-n'), 'campamento');
+  await p.clock.runFor(5100); assert.ok(await p.isHidden('#oH')); assert.equal(await p.getAttribute('#cielo', 'data-n'), 'ciudad');
+  for (const n of await p.evaluate(() => Object.keys(PAISAJES))) assert.doesNotMatch(await p.evaluate(n => PAISAJES[n]().join(''), n), /undefined|NaN/, n);
+  assert.deepEqual(p.errores, []);
+});
+test('cómo estás: cada dos horas, solo lo que marca el usuario', async () => {
+  const days = Object.fromEntries([1, 2, 3].map(i => ['2027-01-0' + i, { cs: { 6: { a: 3, e: 2, t: 5 } }, animo: 3, energia: 2, tension: 5 }]));
+  const p = await abrir({ ahora: new Date('2027-01-04T17:00:00-05:00'), extra: { cal: calTipos(), days } });
+  if (await p.isVisible('#dl')) await p.click('#df button');
+  assert.equal(await p.locator('#mTr .cara, #mTr u').count(), 0, 'no supone nada'); assert.match(await p.textContent('#mDia'), /Solo cuenta lo que tú marques/);
+  await p.click('#mTr [data-n="7"]'); assert.match(await p.textContent('#mHora'), /14 a 16 h/);
+  await p.fill('#mAn', '1'); await p.fill('#mEn', '1'); await p.click('.tens button >> nth=4');
+  await p.click('#mTr [data-n="8"]'); await p.fill('#mAn', '4'); await p.fill('#mEn', '4'); await p.click('.tens button >> nth=0');
+  await p.waitForFunction(() => disco.days['2027-01-04']?.cs?.[8]?.t === 1);
+  const d = (await disco(p)).days['2027-01-04']; assert.deepEqual([d.cs, d.animo, d.energia, d.tension], [{ 7: { a: 1, e: 1, t: 5 }, 8: { a: 4, e: 4, t: 1 } }, 2.5, 2.5, 3]);
+  assert.match(await p.textContent('#mDia'), /Promedio de tus 2 marcas: ánimo bien, con energía normal, estrés medio/);
+  assert.ok(await p.isDisabled('#mTr [data-n="11"]')); assert.deepEqual(p.errores, []);
+});
+test('avisa lo que toca con la página abierta, una sola vez', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-06T06:33:00-05:00'), extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.evaluate(() => document.getElementById('aviso').textContent = ''); await p.clock.runFor(21000);
+  assert.match(await p.textContent('#aviso'), /En 7 min: Ir al trabajo, a las 06:40/);
+  await p.clock.runFor(42000); assert.equal(await p.textContent('#aviso'), '');
+  await p.clock.runFor(330000); for (let i = 0; i < 20 && !await p.textContent('#aviso'); i++) await p.clock.runFor(5000);
+  assert.match(await p.textContent('#aviso'), /Te toca: Ir al trabajo/); assert.deepEqual(p.errores, []);
+});
+test('el sueño se calcula solo, se confirma y se sigue en Yo', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-06T12:00:00-05:00'), extra: { cal: calTipos(), senal: { '2027-01-04_us': { u: { 91: 1 } }, '2027-01-05_us': { u: { 20: 1, 86: 1 } } } } });
+  const r = await p.evaluate(() => { const z = k => { const n = noche(k); return n && [T((n.a + 1440) % 1440), T(n.b), n.por]; }; return [z('2027-01-05'), z('2027-01-06'), z('2027-01-07'), ideal('2027-01-07'), [5, 6.5, 8, 10].map(h => juzga(h)[1])]; });
+  assert.deepEqual(r[0], ['23:00', '05:00', 'pantalla'], 'último toque 22:45 y primero 5:00'); assert.deepEqual(r[1], ['21:45', '06:00', 'pantalla']); assert.equal(r[2], null);
+  assert.equal(r[3].b, 315); assert.equal(r[3].a, 315 - 450); assert.deepEqual(r[4], ['Muy corto', 'Corto', 'Correcto', 'Largo']);
+  assert.match(await p.textContent('#cSueno'), /8 h 15 min.*Correcto.*21:45 a 06:00/s);
+  await p.click('#df button >> text=Después'); // el cierre de ayer se abre primero
+  await p.click('#cSueno [data-a=suenoSi]'); await p.click('#cSueno [data-a=suenoId]');
+  await p.waitForFunction(() => disco.days['2027-01-06']?.sh && disco.days['2027-01-07']?.si);
+  assert.deepEqual((await disco(p)).days['2027-01-06'].sh, { a: -135, b: 360 }); assert.match(await p.textContent('#cSueno'), /confirmado por ti/);
+  await p.click('nav [data-v=yo]'); assert.equal(await p.locator('.noches button').count(), 14); assert.match(await p.textContent('#cNoches'), /Noches correctas/);
+  assert.deepEqual(p.errores, []);
+});
+test('ánimo y energía se marcan arrastrando la carita', async () => {
+  const p = await abrir({ ancho: 390 });
+  await p.locator('#mPad').scrollIntoViewIfNeeded(); const q = await p.locator('#mPad').boundingBox();
+  await p.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await p.mouse.down(); await p.mouse.move(q.x + q.width * .9, q.y + q.height * .84, { steps: 4 }); await p.mouse.up();
+  await p.waitForFunction(() => Object.values(disco.days)[0]?.animo === 5); const d = Object.values((await disco(p)).days)[0];
+  assert.deepEqual([d.animo, d.energia], [5, 1]); assert.match(await p.textContent('#mTxt'), /Genial, sin energía/);
+  await p.click('[data-a=respira]'); assert.match(await p.textContent('#aT'), /Toma aire/); await p.clock.runFor(5000); assert.match(await p.textContent('#aT'), /Suelta/); await p.clock.runFor(56000);
+  await p.waitForFunction(() => Object.values(disco.days).some(d => d.resp === 1)); assert.deepEqual(p.errores, []);
+});
 test('en el celular la semana muestra tres días completos y se desliza', async () => {
   const p = await abrir({ ahora: new Date('2027-01-04T12:00:00-05:00'), extra: { cal: calTipos() }, ancho: 390 });
   if (await p.isVisible('#dl')) await p.click('#df button');
@@ -513,10 +579,10 @@ test('Outlook: cambiar el tipo de día pide confirmar, y se puede deshacer', asy
   await ctx.exposeFunction('leer_', c => datos[c] || {});
   await ctx.exposeFunction('escribir_', async (x, d) => { const [c, i] = x.split('/'); datos[c] ||= {}; if (d) datos[c][i] = d; else delete datos[c][i]; });
   await ctx.exposeFunction('outlook_', async (s, t, x) => {
-    if (t === 'outlook_calendar_search') { const a = x.afterDateTime.slice(0, 10), b = x.beforeDateTime.slice(0, 10), L = ev.filter(e => e.k >= a && e.k < b); return [...L.slice(x.offset, x.offset + 25).map(e => ({ id: e.i, subject: e.t, start: f(e.k, e.s), end: f(e.k, e.e), showAs: 'busy', categories: [] })), { totalResultCount: L.length }]; }
+    if (t === 'outlook_calendar_search') { const a = x.afterDateTime.slice(0, 10), b = x.beforeDateTime.slice(0, 10), L = ev.filter(e => e.k >= a && e.k < b); return [...L.slice(x.offset, x.offset + 25).map(e => ({ id: e.i, subject: e.t, start: f(e.k, e.s), end: f(e.k, e.e), showAs: 'busy', location: e.l || '', categories: [] })), { totalResultCount: L.length }]; }
     hechos.push(t);
     if (t === 'outlook_delete_event') ev = ev.filter(e => e.i !== x.eventId);
-    else if (t === 'outlook_update_event') Object.assign(ev.find(e => e.i === x.eventId), { s: min(x.start.dateTime), e: min(x.end.dateTime) });
+    else if (t === 'outlook_update_event') Object.assign(ev.find(e => e.i === x.eventId), { s: min(x.start.dateTime), e: min(x.end.dateTime), ...(x.location !== undefined ? { l: x.location } : {}) });
     else { const i = 'nuevo' + hechos.length; ev.push({ i, t: x.subject, k: x.start.dateTime.slice(0, 10), s: min(x.start.dateTime), e: min(x.end.dateTime) }); return [{ id: i }]; }
     return [{ ok: true }];
   });
@@ -526,7 +592,7 @@ test('Outlook: cambiar el tipo de día pide confirmar, y se puede deshacer', asy
   if (await p.isVisible('#dl')) await p.click('#df button');
   const foto = k => ev.filter(e => e.k === k).map(e => e.t + e.s + '-' + e.e).sort(), antes = foto('2027-01-08');
   await p.click('#cObj >> text=Descansar el viernes');
-  assert.match(await p.textContent('#dc'), /Quedas con 4 entrenos.*Se quita.*Entrenamiento.*Cambia de hora.*Alistarse/s);
+  assert.match(await p.textContent('#dc'), /Quedas con 4 entrenos.*Se quita.*Entrenamiento.*Cambia.*Alistarse/s);
   assert.equal(hechos.length, 0, 'nada cambia antes de confirmar');
   await p.click('#df .go');
   await p.waitForFunction(() => /Viernes 8: casa, sin entreno/.test(document.getElementById('aviso').textContent));
@@ -535,6 +601,20 @@ test('Outlook: cambiar el tipo de día pide confirmar, y se puede deshacer', asy
   await p.click('#aviso button');
   await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent));
   assert.deepEqual(foto('2027-01-08'), antes);
+  // Sin oficina hasta una fecha: junta los días, pide confirmar una sola vez y se deshace
+  const todo = () => JSON.stringify(ev.map(e => [e.k, e.t, e.s, e.e, e.l || '']).sort()), orig = todo(), n0 = hechos.length;
+  const pide = async x => { await p.fill('#q', x); await p.click('[data-q=q]'); };
+  assert.deepEqual(await p.evaluate(() => S.cal['2027-01-04'].ev.filter(x => x.k === '2027-01-06').map(x => x.t).includes('Ir al trabajo')), true);
+  await pide('Hasta el 8 de enero no voy a la oficina');
+  assert.match(await p.textContent('#dt'), /Sin oficina hasta el 8 de enero/); assert.match(await p.textContent('#dc'), /Lunes, 4.*Ir al trabajo.*Miércoles, 6.*Ir al trabajo/s); assert.equal(hechos.length, n0);
+  await p.click('#df .go'); await p.waitForFunction(() => /desde casa hasta el 8 de enero/.test(document.getElementById('aviso').textContent));
+  assert.equal(ev.some(e => e.k <= '2027-01-08' && e.t === 'Ir al trabajo'), false); assert.ok(ev.some(e => e.k === '2027-01-11' && e.t === 'Ir al trabajo'), 'la semana siguiente no cambia');
+  await p.click('#aviso button'); await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent)); assert.equal(todo(), orig);
+  // Un gimnasio por tipo de día
+  await p.click('nav [data-v=yo]'); await p.fill('#gC', 'Gimnasio Norte'); await p.locator('#gC').blur(); await p.click('#df button >> text=Cancelar');
+  await p.fill('#gO', 'Gimnasio Sur'); await p.locator('#gO').blur(); assert.match(await p.textContent('#dc'), /en Gimnasio Norte.*en Gimnasio Sur/s);
+  await p.click('#df .go'); await p.waitForFunction(() => /Gimnasio corregido/.test(document.getElementById('aviso').textContent));
+  const l = k => ev.find(e => e.k === k && e.t === 'Entrenamiento').l; assert.deepEqual([l('2027-01-05'), l('2027-01-11')], ['Gimnasio Norte', 'Gimnasio Sur']);
   assert.deepEqual(p.errores, []);
   await ctx.close();
 });
