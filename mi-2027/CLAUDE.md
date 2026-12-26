@@ -3,6 +3,10 @@
 Zona horaria: America/Lima. Interfaz y mensajes en español simple.
 Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del celular también. Aspecto futurista y azul.
 
+## Regla principal: gastar cero tokens de Claude
+- La app no consulta a Claude para nada: detección, reacomodo, correcciones y lectura de texto son código propio. No usar la capacidad `sample` ni tareas programadas con Claude.
+- Al trabajar en el proyecto: leer solo los archivos necesarios, agrupar cambios y responder corto.
+
 ## Punto de partida
 - `web/`: la misma página para la app y para la web. `nucleo.js` tiene la lógica (`plan()`, `leer()`, `reflow()`), `app.js` la pantalla, `puente.js` los datos en Android y `conexiones.js` lo que solo hay en la web: Outlook y el uso de la computadora. Conservar su diseño.
 - Colecciones: `items`, `base`, `days`, `lista`, `notas`, `mapas`, `yo`, `cal` (copia de Outlook por semana, id = lunes) y `senal` (actividad por cuarto de hora). Una nueva va también en `Respaldo.COLECCIONES`.
