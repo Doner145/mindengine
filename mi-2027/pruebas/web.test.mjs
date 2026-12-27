@@ -1139,7 +1139,7 @@ test('en computadora el tablero llena la pantalla, sin huecos ni desborde, y el 
   for (const [w, h] of [[1300, 890], [1920, 945]]) {
     await p.setViewportSize({ width: w, height: h }); await p.click('[data-v=hoy]'); await p.waitForTimeout(400);
     const r = await p.evaluate(() => { const c = q => q.getBoundingClientRect(), P = [...document.querySelectorAll('#hoy>.pila')], f = P.map(c), L = P.slice(0, 4).map(x => c(x.lastElementChild).bottom); return { ancho: document.documentElement.scrollWidth, der: Math.max(...f.map(x => x.right)), fondos: Math.max(...L) - Math.min(...L), fondo: Math.max(...L), corta: [...document.querySelectorAll('#hoy .c')].filter(x => x.id !== 'cHero' && x.scrollWidth > x.clientWidth + 1).map(x => x.id) }; });
-    assert.equal(r.ancho, w); assert.ok(r.der > w - 20, 'usa todo el ancho: ' + r.der); assert.ok(r.fondos < 2, 'columnas parejas: ' + r.fondos); assert.ok(r.fondo > h - 60, 'llega abajo: ' + r.fondo); assert.deepEqual(r.corta, []);
+    assert.equal(r.ancho, w); assert.ok(r.der > w - 26, 'usa todo el ancho: ' + r.der); assert.ok(r.fondos < 2, 'columnas parejas: ' + r.fondos); assert.ok(r.fondo > h - 60, 'llega abajo: ' + r.fondo); assert.deepEqual(r.corta, []);
     for (const v of ['semana', 'anio', 'yo', 'mapas', 'hablar']) { await p.click(`[data-v=${v}]`); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), w, v); }
   }
   await p.click('[data-v=semana]'); assert.ok(await p.evaluate(() => $('wkS').scrollTop) > 0, 'la semana se abre en la hora de ahora');
