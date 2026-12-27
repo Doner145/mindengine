@@ -1033,6 +1033,7 @@ test('el viaje sale de donde estará a esa hora: casa, trabajo u otro sitio', as
   assert.match(await digo(p, 'el miércoles iré a Miraflores a las 6 de la tarde por 1 hora'), /estará en el trabajo.*¿en qué distrito queda su trabajo\?/s); const t = await digo(p, 'en Los Olivos'); assert.match(t, /Sale del trabajo a las 1[56]:\d\d/);
   assert.equal((t.match(/Regresar a casa/g) || []).length, 1, 'su regreso habitual lo reemplaza el de la salida'); assert.match(await digo(p, 'mejor desde mi casa'), /Sale de su casa a las 17:\d\d/); await digo(p, 'no');
   assert.match(await digo(p, 'la casa de mi tía queda en Comas'), /la casa de mi tía queda en Comas/i); assert.match(await digo(p, 'mañana iré a la casa de mi tía a las 10 de la mañana por 2 horas'), /Ir a la casa de mi tía/);  await digo(p, 'no');
+  assert.match(await digo(p, 'mi trabajo queda en Los Olivos, en la avenida Universitaria'), /su trabajo queda en Los Olivos/);
   assert.match(await digo(p, 'mis lugares'), /Casa: Barranco.*Trabajo: Los Olivos.*Casa de mi tía: Comas/s);
   assert.match(await digo(p, 'estoy en Surco'), /saliendo de Surco/); assert.equal(await p.evaluate(() => dondeE(today(), nowM() + 5)[1]), 'Surco'); assert.deepEqual(p.errores, []);
 });

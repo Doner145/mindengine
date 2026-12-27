@@ -19,8 +19,8 @@ android {
         applicationId = "com.mi2027.agenda"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 12
+        versionName = "2.1"
     }
 
     signingConfigs {
