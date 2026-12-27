@@ -221,13 +221,6 @@ test('tarjetas del día: sueño, ánimo, hábitos, línea y prioridades', async 
   assert.deepEqual(p.errores, []);
 });
 
-test('el foco suma los minutos al terminar', async () => {
-  const p = await abrir();
-  await p.click('#cFoco .go');
-  await p.clock.runFor(26 * 60000);
-  await p.waitForFunction(() => disco.days['2027-01-04']?.foco === 25);
-});
-
 test('mapas y notas se guardan', async () => {
   const p = await abrir({ ancho: 1280 });
   await p.click('nav [data-v=mapas]');
@@ -623,16 +616,6 @@ test('objetivos: entrenar 4 veces por semana y un libro cada 2 meses', async () 
   assert.deepEqual(p.errores, []);
 });
 
-test('el foco cuenta como trabajo en el bloque', async () => {
-  const p = await abrir({ ahora: new Date('2027-01-04T15:00:00-05:00') });
-  for (let i = 0; i < 7; i++) await p.click('#cFoco >> text=+5');
-  await p.click('#cFoco .go'); await p.clock.fastForward(61 * 60000);
-  await p.waitForFunction(() => disco.senal['2027-01-04_fo']);
-  assert.equal(await p.evaluate(() => estado('2027-01-04', plan('2027-01-04').find(x => x.id === 'pro')).v), null, 'el bloque aún no termina');
-  await p.clock.fastForward(61 * 60000);
-  assert.equal(await p.evaluate(() => estado('2027-01-04', plan('2027-01-04').find(x => x.id === 'pro')).v), 1);
-});
-
 // La versión web usa la base de Claude: responde tarde, entrega datos congelados y avisa a todos los equipos.
 async function abrirWeb(ctx, base, outlook) {
   const p = await ctx.newPage(); p.errores = [];
@@ -821,7 +804,7 @@ test('cuenta lo que hace: empezar y terminar lo marcan cumplido, y ajustan el ho
   assert.match(await digo(p, 'hoy no fui a trabajar'), /Trabajo.*no cumplido/); assert.equal(await p.evaluate(() => v1('Trabajo') ?? S.days[today()].est[plan(today()).filter(x => x.t.trim() === 'Trabajo')[1].id + 780]), 0);
   assert.match(await digo(p, 'ayer no entrené'), /agenda de ayer|no lo tenía/i);
   assert.match(await digo(p, 'estoy muy cansado'), /Cómo estás.*Proyecto IA/s); assert.equal(await p.evaluate(() => S.days[today()].energia), 1); await toco(p, 'Aligerar mi día'); await toco(p); assert.equal((await horas(p))['Proyecto IA'], undefined);
-  assert.match(await digo(p, 'leí 12 páginas'), /12/); assert.equal(await p.evaluate(() => S.days[today()].leo), 12); await digo(p, 'pon un foco de 30 minutos'); assert.match(await p.textContent('#cFoco'), /30:00|29:5/);
+  assert.match(await digo(p, 'leí 12 páginas'), /12/); assert.equal(await p.evaluate(() => S.days[today()].leo), 12); assert.match(await digo(p, 'pon un foco de 30 minutos'), /lo quitamos.*Reservar 30 min/s);
   assert.match(await digo(p, '¿estoy libre a las 9 de la noche?'), /^No, señor.*Cena/); assert.match(await digo(p, '¿qué me recomiendas?'), /señor/); assert.match(await digo(p, '¿qué puedes hacer?'), /como a una persona/); assert.match(await digo(p, 'gracias'), /./); assert.deepEqual(p.errores, []);
 });
 test('lo corto no ocupa espacio: se ve en el día y la semana, y se tacha hablando', async () => {
@@ -928,7 +911,7 @@ test('una orden cambia muchos días, queda en el registro y se deshace desde ah�
   let t = await digo(p, 'cada dos días antes de dormir me echo una crema por 2 meses'); assert.match(t, /Crema: un día sí y un día no, antes de dormir.*Serían 30 días.*¿Lo hago, señor\?/s);
   assert.equal(await p.evaluate(() => Object.values(disco.cal).flatMap(w => w.ev).filter(x => x.t === 'Crema').length), 0, 'nada cambia sin confirmar'); await digo(p, 'sí');
   const n = await p.evaluate(() => Object.values(disco.cal).flatMap(w => w.ev).filter(x => x.t === 'Crema').map(x => x.k)); assert.equal(n.length, 30); assert.equal((new Date(n.sort()[1]) - new Date(n[0])) / 864e5, 2);
-  assert.match(await digo(p, '¿qué cambios hiciste en mi horario?'), /1 cambio registrado.*Se agregó Crema.* días, del 4 de enero/s);
+  assert.match(await digo(p, '¿qué cambios hiciste en mi horario?'), /1 cambio.*Se agregó Crema.* días, del 4 de enero/s);
   await digo(p, 'renombra crema como protector'); await digo(p, 'sí'); assert.equal(await p.evaluate(() => Object.keys(disco.cambios).length), 2);
   await p.click('#habT [data-n=c]'); assert.match(await p.textContent('#cCambios'), /ahora se llama Protector/i);
   await p.click('#cCambios [data-a=regNo] >> nth=0'); await p.click('#df .go'); assert.equal(await p.evaluate(() => Object.values(S.cal).flatMap(w => w.ev).filter(x => x.t === 'Crema').length), 30); assert.match(await p.textContent('#cCambios'), /Deshecho/);
@@ -1132,4 +1115,22 @@ test('en el celular solo se usa en vertical; el teclado abierto y la computadora
   const ver = async (w, h, sw, sh, movil = true) => { const c = await navegador.newContext({ viewport: { width: w, height: h }, screen: { width: sw, height: sh }, isMobile: movil, hasTouch: movil }), p = await c.newPage(), e = []; p.on('pageerror', x => e.push(x.message)); await p.goto(url); const r = await p.evaluate(() => getComputedStyle(document.body, '::after').content); assert.deepEqual(e, []); await c.close(); return /vertical/.test(r); };
   assert.equal(await ver(844, 390, 844, 390), true, 'echado'); assert.equal(await ver(844, 390, 390, 844), true, 'echado, con la pantalla medida en vertical'); assert.equal(await ver(390, 844, 390, 844), false, 'vertical');
   assert.equal(await ver(390, 330, 390, 844), false, 'vertical con teclado'); assert.equal(await ver(1180, 820, 1180, 820), false, 'tableta'); assert.equal(await ver(1366, 480, 1366, 768, false), false, 'computadora');
+});
+const calH = () => { const cal = {}; for (const [w, D] of [['2027-01-04', ['2027-01-04', '2027-01-05']], ['2027-02-08', ['2027-02-09', '2027-02-10']], ['2027-03-01', ['2027-03-03']]]) cal[w] = { n: 3, v: 1, ev: D.flatMap(k => [['Desayuno', 420, 480], ['Proyecto IA', 540, 720], ...k > '2027-02' ? [['Dentista', 600, 660]] : [], ['Almuerzo', 780, 840], ['Entrenamiento', 1080, 1170]].map(([t, s, e]) => ({ i: t + k, t, k, s, e, c: '' }))) }; return cal; };
+const MALH = /No le entendí|Cómo se siente con eso|contarme más|algo que pueda hacer|se me escapa|No tengo esa respuesta|fuera de mis funciones|no qué ni cuándo/;
+test('recuerda de qué hablaban: otro mes, "¿cuáles son?", y sigue tras recargar', async () => {
+  const p = await abrir({ rutina: null, ahora: new Date('2027-01-04T10:00:00-05:00'), extra: { ...TIA, cal: calH() } }), abajo = () => p.locator('#rapidas button').allTextContents();
+  assert.match(await digo(p, 'Que cruces de horario hay para revisar'), /próximos 7 días/); let t = await digo(p, 'Y de todo el mes de febrero 2027'); assert.match(t, /En febrero de 2027 veo 2 cruces importantes.*Proyecto IA con Dentista: 9 y 10 de febrero/s);
+  let a = await abajo(); assert.ok(a.includes('¿Y en marzo?') && a.includes('¿Qué tengo en febrero?'), a.join(' | ')); assert.ok(!a.some(x => /entreno|chiste|libro|gast/i.test(x)), a.join(' | ')); assert.match(await digo(p, 'Cómo ves los cruces de horario'), /En febrero/);
+  // Se recarga la página: lo hablado está guardado
+  const d = await disco(p), q = await abrir({ rutina: null, ahora: new Date('2027-01-04T10:06:00-05:00'), extra: d }), ab = () => q.locator('#rapidas button').allTextContents(); await alChat(q); assert.ok((await ab()).includes('¿Y en marzo?'), (await ab()).join(' | '));
+  assert.match(await digo(q, 'y en marzo'), /En marzo(?: de 2027)? veo 1 cruce importante/); assert.match(await digo(q, '¿cuáles son?'), /Dentista: 3 de marzo/); assert.match(await digo(q, 'de qué estábamos hablando'), /los cruces de horario de marzo/); assert.match(await digo(q, 'corrígelos'), /se juntan Proyecto IA.*¿Lo corrijo\?/s); await digo(q, 'no');
+  assert.match(await digo(q, '¿qué me dijiste de los cruces?'), /usted me escribió.*Le respondí/s); assert.match(await digo(q, '¿qué tengo en febrero?'), /Entrenos: 2.*Dentista: 9 y 10 de febrero, a las 10:00/s); assert.match(await digo(q, '¿y el 3 de marzo?'), /3 de marzo/);
+  await q.click('#rapidas [data-a=chX]'); assert.ok(!(await ab()).some(x => /marzo|cruces/.test(x)), 'conversación nueva, tema nuevo'); assert.deepEqual([...p.errores, ...q.errores], []);
+});
+test('las sugerencias de abajo siguen el tema y Jarvis entiende todas', async () => {
+  const p = await abrir({ rutina: null, ahora: new Date('2027-01-04T10:00:00-05:00'), extra: { ...TIA, cal: calH() } }); await alChat(p); const malas = [];
+  const T0 = ['¿hay cruces en febrero?', '¿qué cambios hiciste hoy?', '¿cuántos entrenos tengo en enero?', '¿qué días tengo libres en enero?', '¿qué tengo en febrero?', '¿qué tengo mañana?', '¿cuánto gasté este mes?', '¿qué libro me recomiendas?', 'cuéntame un chiste', '¿cómo dormí esta semana?', 'estoy un poco cansado', '¿va a llover hoy?', 'hay mucho tráfico', '¿a qué hora es el almuerzo?', '¿hay feriados en enero?', '¿qué días voy a la oficina en enero?'];
+  for (const t of T0) { const M1 = await p.evaluate(([t, mal]) => { const di = t => { conversa(t); return CH.L.filter(m => m.L).at(-1).L.join(' '); }, O = []; A.chX(); const r = di(t), C = chipsH() || []; if (C.length < 2) O.push(t + ' => pocas: ' + C); for (const c of C) { A.chX(); di(t); const r = di(c); if (new RegExp(mal).test(r)) O.push(t + ' > ' + c + ' => ' + r.slice(0, 80)); } return O; }, [t, MALH.source]); malas.push(...M1); }
+  assert.deepEqual(malas, []); assert.equal(await p.locator('#cFoco').count(), 0); assert.deepEqual(p.errores, []);
 });

@@ -13,7 +13,7 @@ function calcula(t) {
   try { const v = ex(); return i === Q.length && Number.isFinite(v) ? v : null; } catch { return null; }
 }
 const NUX = '(\\d+(?:[.,]\\d+)?)', nDe = t => +String(t).replace(/,(?=\d{3}\b)/g, '').replace(',', '.');
-function periodo(z) { const h = today(); return /\bhoy\b/.test(z) ? [h, h, 'hoy'] : /\bayer\b/.test(z) ? [add(h, -1), add(h, -1), 'ayer'] : /semana pasada/.test(z) ? [add(lunes(h), -7), add(lunes(h), -1), 'la semana pasada'] : /semana/.test(z) ? [lunes(h), h, 'esta semana'] : /mes pasado/.test(z) ? (d => [d.slice(0, 8) + '01', d, 'el mes pasado'])(add(h.slice(0, 8) + '01', -1)) : /\bano\b/.test(z) ? [h.slice(0, 4) + '-01-01', h, 'este año'] : [h.slice(0, 8) + '01', h, 'este mes']; }
+function periodo(z) { const h = today(), q = periodoH(z); if (q?.u === 'mes' && q.a > h) q.a = add(q.a, -365).slice(0, 8) + '01', q.b = finMesH(q.a), q.en = 'en ' + F(q.a, { month: 'long' }).toLowerCase(); if (q?.u === 'mes' && !/\b(?:este mes|mes pasado)\b/.test(z)) return [q.a, q.b > h ? h : q.b, q.en]; return /\bhoy\b/.test(z) ? [h, h, 'hoy'] : /\bayer\b/.test(z) ? [add(h, -1), add(h, -1), 'ayer'] : /semana pasada/.test(z) ? [add(lunes(h), -7), add(lunes(h), -1), 'la semana pasada'] : /semana/.test(z) ? [lunes(h), h, 'esta semana'] : /mes pasado/.test(z) ? (d => [d.slice(0, 8) + '01', d, 'el mes pasado'])(add(h.slice(0, 8) + '01', -1)) : /\bano\b/.test(z) ? [h.slice(0, 4) + '-01-01', h, 'este año'] : [h.slice(0, 8) + '01', h, 'este mes']; }
 function intencionX(l) {
   const f = frase2(l), z = f.z.replace(/s\/\.? ?(?=\d)/g, ''), preg = /[¿?]/.test(l) || /^(?:cuanto|en que|como|cual|que|dime)\b/.test(z); let m;
   // Dinero

@@ -72,6 +72,8 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Lo dictado pasa por `leer()` y muestra la misma propuesta. Nunca aplicar sin confirmar.
 - Convertir números hablados: "a las cuatro y media", "dos horas", "mediodía".
 - Duración (`duracion.js`): "el evento de ahora cámbialo a 3 horas", "que X dure…", "alarga X hasta las…" cambian el bloque que ya está, nunca crean otro. `sinRodeo` quita "te digo que…" y las quejas del inicio. `vacioT` impide agendar nombres sin sentido ("Te digo"): pregunta. `corrigeT` arregla al abrir los que se crearon así.
+- Memoria de la charla (`hilo.js`): `CH.hilo` = de qué se habla y de qué fechas. Sale de los mensajes guardados (últimas 3 h), así que aguanta recargas y cambio de equipo; "Nueva conversación" lo corta. `periodoH` lee mes, semana o rango; `POR` responde cada tema por fechas; `chipsH` da las sugerencias de abajo según el tema: cada una debe ser algo que Jarvis entienda (hay prueba).
+- El temporizador de foco se quitó a pedido del usuario: no volver a ponerlo.
 - Entreno (`gimnasios.js`): sugiere horario y lugar, no ejercicios, según horario del gimnasio, viaje y tipo de día. Lugares, horas y viajes: `PRIV.gyms`; el que ya no usa: `PRIV.gymBaja` (se cambia una sola vez, con Deshacer).
 - Fin de semana en pareja (`juntos.js`): entrenar juntos, solo salir o sin ella, un día o todos. Sin respuesta no cambia nada; pregunta cada viernes desde `PRIV.juntos.desde`.
 - Recuadro de Hoy (`avisos.js`): solo sugerencias vivas del día, sin frases ni chistes. Esos salen a veces en la charla.
