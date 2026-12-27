@@ -143,7 +143,7 @@ function buscaHora(r) {
   return r;
 }
 // Lo mismo, ya agendado a esa hora: mejor avisar que duplicar.
-const repetido = r => r.s === null || r.wd ? null : plan(r.k).find(x => mismo(x.t, r.t) && x.s < r.s + r.dur + 30 && x.e > r.s - 30 || x.a === 'comida' && r.a === 'comida' && nombra(r.t, raices(x.t)) && Math.abs(x.s - r.s) <= 180);
+const repetido = r => r.s === null || r.wd ? null : plan(r.k).find(x => mismo(x.t, r.t) && (x.s < r.s + r.dur + 30 && x.e > r.s - 30 || (r.sug || r.hue) && !x.f && (r.k > today() || x.s > nowM())) || x.a === 'comida' && r.a === 'comida' && nombra(r.t, raices(x.t)) && Math.abs(x.s - r.s) <= 180);
 
 // ---------- Reacomodar ----------
 // Lo que no se mueve solo: trabajo, citas, salidas y lo que el usuario puso a mano. Lo demás cede.

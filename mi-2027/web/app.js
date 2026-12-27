@@ -1,4 +1,5 @@
 {
+const angosto = matchMedia('(max-width:759px)');
 const $ = i => document.getElementById(i), E = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const col = a => (TIPOS[a] || TIPOS.otro)[1][0], cx = x => colores(x)[0], bx = x => colores(x)[1], nom = a => (TIPOS[a] || TIPOS.otro)[0];
 const L7 = ['D', 'L', 'M', 'M', 'J', 'V', 'S'], ORDEN = [1, 2, 3, 4, 5, 6, 0];
@@ -68,7 +69,7 @@ const cascada = () => document.querySelectorAll('#wk .bk').forEach((b, i) => { c
 const desliza = (L, n) => L.forEach((q, i) => mueve(q, [{ opacity: 0, translate: n * 46 + 'px 0' }, { opacity: 1, translate: '0 0' }], 340, { delay: Math.min(i, 14) * 18, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.3,1)' }));
 $('iconos').innerHTML = Object.entries(ICO).map(([k, v]) => `<symbol id="i-${k}" viewBox="0 0 24 24">${v}</symbol>`).join('');
 const ic = k => `<svg class="i" aria-hidden="true"><use href="#i-${k}"/></svg>`, tit = (i, t, s = '') => `<h2>${ic(i)}${t}<small>${s}</small></h2>`;
-const VISTAS = { hoy: ['sol', 'Hoy'], semana: ['semana', 'Semana'], hablar: ['rayo', 'Jarvis'], anio: ['anio', '2027'], mapas: ['mapas', 'Mapas'], notas: ['notas', 'Notas'], yo: ['yo', 'Yo'] };
+const VISTAS = { hoy: ['sol', 'Hoy'], hablar: ['rayo', 'Jarvis'], semana: ['semana', 'Semana'], mapas: ['mapas', 'Mapas'], anio: ['anio', '2027'], notas: ['notas', 'Notas'], yo: ['yo', 'Yo'] };
 // Las notas no tienen pestaña: nacen en "Surgió algo" y ahí se ven.
 $('nav').innerHTML = Object.entries(VISTAS).filter(([v]) => v !== 'notas').map(([v, [i, t]]) => `<button data-a="ver" data-v="${v}">${ic(i)}${t}</button>`).join('');
 
@@ -276,7 +277,7 @@ function dCharla(baja = true) {
   const antesH = (PS.length > nP ? '<button class="chip" data-a="chMas">Ver mensajes anteriores</button>' : '') + viejo.map(m => sep(m.v) + (m.y ? `<p class="yo1 vj">${E(m.y)}</p>` : `<div class="el1 vj">${m.j.map(t => `<p>${E(t)}</p>`).join('')}${m.e ? `<small>Eligió: ${E(m.e)}</small>` : ''}</div>`)).join('') + (viejo.length || CH.L.length ? sep(CH.L[0]?.v || Date.now()) : '');
   const n = CH.L.length - 1, h = CH.L.map((m, i) => m.yo ? `<p class="yo1">${E(m.yo)}</p>` : `<div class="el1${i === n ? ' ult' : ''}">${(q => m.L.slice(0, q).map(t => `<p>${E(t)}</p>`).join('') + (m.html || '') + m.L.slice(q).map(t => `<p>${E(t)}</p>`).join(''))(m.html && /\?$/.test(m.L.at(-1)) ? m.L.length - 1 : m.L.length)}${m.sal ? `<p class="sal">${E(m.sal)}</p>` : ''}${m.b.length ? `<div class="fila">${m.b.map(([t, , g], j) => `<button data-a="ch" data-i="${i}" data-n="${j}" ${m.ya !== undefined || i !== n && m.b.some(b => b[2]) ? 'disabled' : ''} class="${g ? 'go' : 'chip'}" aria-pressed="${m.ya === j}">${E(t)}</button>`).join('')}</div>` : ''}</div>`).join('')
     || `<div class="el1 ult"><p>${franja() === 'dias' ? 'Buenos días' : franja() === 'tardes' ? 'Buenas tardes' : 'Buenas noches'}, señor. Dígame qué surgió, qué está haciendo o qué necesita saber.</p></div>`;
-  pinta('charla', antesH + h); if (baja) { const c = $('charla'); c.scrollTop = c.scrollHeight; }
+  pinta('charla', antesH + h); if (CH.L.length) crece(); if (baja) { const c = $('charla'); c.scrollTop = c.scrollHeight; }
   pinta('rapidas', rapidas().map(t => `<button class="chip" data-a="di">${E(t)}</button>`).join('') + (n >= 0 ? '<button class="chip" data-a="chX">Nueva conversación</button>' : ''));
 }
 const NO1 = () => { CH.pide = null; dice(di('no1', 'Muy bien, señor. No cambié nada.', 'Entendido, señor. Lo dejo como estaba.', 'De acuerdo, señor. Todo sigue igual.')); };
@@ -591,7 +592,7 @@ const HACE = {
   vecino: ({ k, x, antes }) => { const L = plan(k).filter(y => !y.f && y !== x), y = antes ? L.filter(y => y.s < x.s).at(-1) : L.find(y => y.s >= x.s && y.e > x.e); dice(y ? `${antes ? 'Antes' : 'Después'} de ${nomb(x)} tiene ${nomb(y)}, de ${T(y.s)} a ${T(y.e)}, señor.` : `No tiene nada ${antes ? 'antes' : 'después'} de ${nomb(x)}, señor.`); },
   carga: ({ k }) => { const L = plan(k).filter(x => !x.f), n = ocupa(L, 360, 1320), q = Math.round(n / 9.6); dice([`${Hoy(k)} está al ${q} %, señor: ${H(n)} ocupadas entre las 6:00 y las 22:00.`, n < 960 ? `Le ${960 - n < 120 ? 'queda' : 'quedan'} ${H(960 - n)} libres.` : '']); },
   masLibre: ({ no }) => { const D = entreDias(add(today(), 1), add(today(), 7)).map(k => [k, 960 - ocupa(plan(k).filter(x => !x.f), 360, 1320)]).sort((a, b) => no ? a[1] - b[1] : b[1] - a[1]); dice([`De los próximos 7 días, el más ${no ? 'ocupado' : 'libre'} es ${cuandoD(D[0][0])}, señor: ${H(D[0][1])} sin nada.`, `Le sigue ${cuandoD(D[1][0])}, con ${H(D[1][1])}.`]); },
-  hueco: ({ m, k }) => { const G = k ? gaps(plan(k), Math.max(420, k === today() ? Math.ceil((nowM() + 5) / 15) * 15 : 0), 1320).filter(g => g[1] - g[0] >= m).slice(0, 4).map(g => ({ k, s: g[0] })) : [...Array(10)].map((_, i) => huecos(m, add(today(), i), 1, 1)[0]).filter(Boolean).slice(0, 4), pon1 = g => { dice(`${Hoy(g.k)} a las ${T(g.s)}, perfecto. ¿Qué pongo ahí, señor?`); CH.pregunta = l => { const r = entiende(l); Object.assign(r, { k: g.k, s: g.s, dur: r.hd ? r.dur : m, f: true, dicho: true, mini: false, por: '' }); propon([r]); }; }; dice(G.length ? `Tengo estos espacios de ${H(m)}, señor. ¿Cuál le sirve?` : `No encuentro ${H(m)} seguidos ${k ? cuandoD(k) : 'en los próximos días'}, señor.`, G.map(g => [F(g.k, { weekday: 'short', day: 'numeric' }) + ', ' + T(g.s), () => pon1(g)])); },
+  hueco: ({ m, k }) => { const G = k ? gaps(plan(k), Math.max(420, k === today() ? Math.ceil((nowM() + 5) / 15) * 15 : 0), 1320).filter(g => g[1] - g[0] >= m).slice(0, 4).map(g => ({ k, s: g[0] })) : [...Array(10)].map((_, i) => huecos(m, add(today(), i), 1, 1)[0]).filter(Boolean).slice(0, 4), pon1 = g => { dice(`${Hoy(g.k)} a las ${T(g.s)}, perfecto. ¿Qué pongo ahí, señor?`); CH.pregunta = l => { const r = entiende(l); Object.assign(r, { k: g.k, s: g.s, dur: r.hd ? r.dur : m, f: true, dicho: true, mini: false, por: '', hue: true }); propon([r]); }; }; dice(G.length ? `Tengo estos espacios de ${H(m)}, señor. ¿Cuál le sirve?` : `No encuentro ${H(m)} seguidos ${k ? cuandoD(k) : 'en los próximos días'}, señor.`, G.map(g => [F(g.k, { weekday: 'short', day: 'numeric' }) + ', ' + T(g.s), () => pon1(g)])); },
   puedo: ({ t }) => { const r = lee1(t), k0 = r.k; r.mini = false; if (r.s !== null && /^Hay espacio/.test(r.por)) return propon([r], 'Sí le alcanza, señor.'); if (r.s === null) r.dicho = false; const g = r.s === null || r.sug ? sugerencias(r.t, r.dur, r.k, r.f ? 1 : 3).find(g => !g.x) : null; if (r.s !== null && r.dicho) { const c = plan(r.k).filter(x => !x.f && x.s < r.s + r.dur && x.e > r.s), f = c.filter(firme); return propon([r], f.length ? `Está justo, señor: a esa hora tiene ${lista3([...new Set(f.map(nomb))])}.` : c.length ? 'Sí se puede, señor, moviendo un poco lo demás.' : 'Sí, señor. A esa hora está libre.'); } if (!g) { r.pend = false; const o = sugerencias(r.t, r.dur, add(r.k, 1), 7)[0]; if (!o) return dice(`No veo espacio para eso en la semana, señor. Si es importante, dígame la hora y muevo lo demás.`); Object.assign(r, { k: o.k, s: o.s, sug: true, f: true, por: 'Ahí cabe bien.' }); return propon([r], `${Hoy(k0)} está difícil, señor.`); } Object.assign(r, { k: g.k, s: g.s, sug: true, por: 'Ahí cabe sin mover nada.' }); propon([r], 'Sí le alcanza, señor.'); },
   opina: ({ k }) => dice([di('opi', 'Déjeme ver, señor.', 'Mi opinión sincera, señor.', 'Lo reviso, señor.'), ...opinion(k)], [['Aligerar ese día', () => HACE.despeja({ k, de: 0, a: 1440, n: 'el día', poco: true })]]),
   // Recuento
@@ -1668,7 +1669,7 @@ addEventListener('resize', () => { if (view === 'mapas') draw(); });
 // ---------- Dictado (solo en navegadores que lo permiten) ----------
 let dic = null, oye = false;
 const tactil = matchMedia('(pointer:coarse)').matches;
-const conMic = () => { document.querySelector('.mic').hidden = false; $('q').placeholder = 'Toca Hablar y di:\n"ya estoy empezando a entrenar"'; };
+const conMic = () => { document.querySelector('.mic').hidden = false; if (!angosto.matches) $('q').placeholder = 'Toca Hablar y di:\n"ya estoy empezando a entrenar"'; };
 // Lo dictado queda escrito en "Surgió algo" y abre la misma propuesta. Nada se guarda sin confirmar.
 const dictado = t => { t = t.trim(); if (!t) return; if (view !== 'hablar') A.ver({ v: 'hablar' }); const q = $('q'); q.value = (q.value.trim() ? q.value.trimEnd() + '\n' : '') + t; A.ordenar({ q: 'q' }); sigueOyendo(); };
 // Si hizo una pregunta, vuelve a abrir el micrófono para la respuesta. Solo si el usuario lo activó en Yo.
@@ -1680,7 +1681,7 @@ function oyeUna() {
   const r = una = new (reco())(), b = document.querySelector('.mic'), et = b.querySelector('span'), antes = $('q').value.trimEnd(); let fijo = '', mal = '';
   if (nombrado.va) { nombrado.pausa = true; nombrado.corta(); }
   Object.assign(r, { lang: 'es-PE', interimResults: true }); oye = true; b.classList.add('oye'); et.textContent = 'Te escucho…';
-  r.onresult = e => { fijo = [...e.results].map(x => x[0].transcript).join(' ').trim(); $('q').value = (antes ? antes + '\n' : '') + fijo; };
+  r.onresult = e => { fijo = [...e.results].map(x => x[0].transcript).join(' ').trim(); $('q').value = (antes ? antes + '\n' : '') + fijo; crece(); };
   r.onerror = e => { mal = e.error; };
   r.onend = () => {
     una = null; oye = false; b.classList.remove('oye'); et.textContent = 'Hablar'; if (nombrado.va) { nombrado.pausa = false; nombrado.sigue(); }
@@ -1700,8 +1701,8 @@ window.claude?.use?.('dictation').then(d => {
   dic = d; conMic(); const b = document.querySelector('.mic'), et = b.querySelector('span'); let previo = '', nueva = false;
   d.onState(({ state }) => { oye = state === 'listening'; b.classList.toggle('oye', oye); et.textContent = oye ? 'Te escucho…' : 'Hablar'; if (nombrado.va) { nombrado.pausa = oye; if (oye) nombrado.corta(); else nombrado.sigue(); } if (jar) { if (oye) { callar(); jar.habla = false; } dJarvis(); } if (oye) { previo = $('q').value.trim(); nueva = false; } else if (nueva) { nueva = false; A.ordenar({ q: 'q' }); } });
   const une = t => (previo ? previo + (previo.endsWith('\n') ? '' : '\n') : '') + t;
-  d.onPartial(({ text }) => { $('q').value = une(text); });
-  d.onFinal(({ text }) => { previo = une(text.trim()); $('q').value = previo; nueva = true; });
+  d.onPartial(({ text }) => { $('q').value = une(text); crece(); });
+  d.onFinal(({ text }) => { previo = une(text.trim()); $('q').value = previo; crece(); nueva = true; });
 }).catch(() => {});
 
 // ---------- Lo que llama MainActivity: avisos, botón Atrás y archivo elegido para importar ----------
@@ -1717,7 +1718,10 @@ window.revisarImportacion = () => {
 const hot = window.claude?.hot, repone = d => { if (d?.view in VISTAS) { cur = d.cur; view = d.view; nota = d.nota; mapa = d.mapa; $('q').value = d.q || ''; } };
 hot?.snapshot?.(() => ({ cur, view, nota, mapa, q: $('q').value }));
 if (hot?.ready) hot.ready(d => { repone(d); draw(); }); else repone(hot?.data);
-function ponLetra() { document.documentElement.style.setProperty('--l', memoria.lee('letra') || '1'); }
+// En el celular la letra normal es un poco más chica. Quien elige Chica o Grande la sigue cambiando desde ahí.
+function ponLetra() { document.documentElement.style.setProperty('--l', +((memoria.lee('letra') || 1) * (angosto.matches ? .93 : 1)).toFixed(3)); if (angosto.matches) $('q').placeholder = 'Escriba a Jarvis…'; }
+function crece() { const q = $('q'); if (!angosto.matches || CSS.supports('field-sizing', 'content')) return q.style.height = ''; q.style.height = '42px'; q.style.height = Math.min(120, q.scrollHeight) + 'px'; }
+angosto.addEventListener('change', () => { ponLetra(); crece(); }); $('q').addEventListener('input', crece);
 ponLetra();
 draw();
 avisar('Cargando…', null, 0);
