@@ -242,7 +242,7 @@ function entrenos(k = today()) {
   const F = D.filter(x => x.d > today() && !x.si), con = d => tramo(d, z => z === d || en(z));
   let g = null, r = null;
   if (van.size < meta) for (const x of F.filter(x => !x.va && con(x.d) <= 3).sort((a, b) => con(a.d) - con(b.d) || !!tipoDia(a.d)?.ofi - !!tipoDia(b.d)?.ofi || (a.d < b.d ? -1 : 1))) {
-    if (!g) g = tipoDia(x.d) && deOutlook(x.d) ? { k: x.d, tipo: true } : huecos(60, x.d, 1, 1)[0] || null;
+    if (!g) g = tipoD(x.d) && deOutlook(x.d) ? { k: x.d, tipo: true } : huecos(60, x.d, 1, 1)[0] || null;
   }
   const lar = Math.max(0, ...D.filter(x => en(x.d)).map(x => tramo(x.d, en)));
   if (lar >= 3) { // qué día soltar para que queden los tramos más cortos
@@ -266,12 +266,12 @@ const esTrab = x => /^trabajo\b/.test(sig(x.t)), irOfi = x => /^ir (al trabajo|a
 const vaEnt = k => plan(k).some(x => x.a === 'salud');
 const tramo = (k, en) => { if (!en(k)) return 0; let n = 1; for (let d = add(k, -1); n < 9 && en(d); d = add(d, -1)) n++; for (let d = add(k, 1); n < 9 && en(d); d = add(d, 1)) n++; return n; };
 const tipoDia = k => { const L = plan(k), t = L.filter(esTrab); return t.length ? { ofi: L.some(irOfi), ent: L.some(x => x.a === 'salud'), ini: Math.floor(t[0].s / 30) * 30, fin: Math.max(...t.map(x => x.e)) } : null; };
-const nomTipo = t => (t.ofi ? 'Oficina' : 'Casa') + (t.ent ? ' y entreno' : ', sin entreno');
+const nomTipo = t => t.finde ? t.ent ? 'Entreno' : 'Descanso' : (t.ofi ? 'Oficina' : 'Casa') + (t.ent ? ' y entreno' : ', sin entreno');
 // El día parecido más cercano sirve de modelo: así las horas salen del propio Outlook.
 function modelo(k, ofi, ent) {
   for (let i = 1; i < 90; i++) for (const d of [add(k, -i), add(k, i)]) {
     const t = deOutlook(d) && tipoDia(d);
-    if (t && t.ofi === ofi && t.ent === ent && !fechas(d).some(x => x.fer)) return { k: d, ...t, L: plan(d) };
+    if (t && t.ofi === ofi && t.ent === ent && !fechas(d).some(x => x.fer)) return { k: d, ...t, L: plan(d).filter(x => !esTrat(x)) };
   }
   return null;
 }
@@ -290,8 +290,8 @@ function diaSalida(k, m, ent = true) {
 }
 // Qué quitar, mover y agregar para que el día pase a ser de otro tipo. Solo toca lo personal: nunca citas ni reuniones.
 function cambioTipo(k, ofi, ent) {
-  const t = tipoDia(k); if (!t || !deOutlook(k)) return null;
-  const L = plan(k), m = modelo(k, ofi, ent), mio = (a, ...A) => x => A.includes(x.a) && !x.w && !x.g && (a ? x.s < t.ini : x.s >= t.fin);
+  const t = tipoDia(k); if (!t) return tipoFinde(k) ? cambioFinde(k, ent) : null; if (!deOutlook(k)) return null;
+  const L = plan(k).filter(x => !esTrat(x)), m = modelo(k, ofi, ent), mio = (a, ...A) => x => A.includes(x.a) && !x.w && !x.g && (a ? x.s < t.ini : x.s >= t.fin);
   const M = ['salud', 'ruta', 'aseo', 'comida'], N = ['ruta', 'aseo', 'comida', 'casa'], Q = [], V = [], A = [];
   let man, noc = null;
   if (m) man = m.L.filter(x => x.s < m.ini && M.includes(x.a) && !x.w);
@@ -313,7 +313,7 @@ function cambioTipo(k, ofi, ent) {
   if (noc) cruza(L.filter(mio(0, ...N)), noc);
   const nu = [...V, ...A], tocado = new Set([...Q, ...V.map(v => v.x)]);
   const choca = [...new Set(L.filter(x => !tocado.has(x) && x.fix && nu.some(y => !y.f && y.s < x.e && y.e > x.s)).map(x => x.t))];
-  return { Q, V, A, choca, m };
+  return conTrat(k, { Q, V, A, choca, m });
 }
 
 const media = L => [...L].sort((a, b) => a - b)[L.length >> 1], a15 = n => Math.round(n / 15) * 15;
