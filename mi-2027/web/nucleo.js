@@ -62,7 +62,7 @@ const plan = k => {
       id, t: i.t, a: S.rut?.[id] ? area(i.t, i.a) : i.a, s: g.s, e: g.e, mv: !!mv[id],
       fix: ['trabajo', 'familia', 'salida'].includes(i.a) || !!i.date && !i.flex
     })))
-    .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: PRIV.salida && /^salida\s*$/i.test(x.t) ? PRIV.salida : x.t, a: area(x.t, x.w ? 'trabajo' : 'otro'), cat: x.c, w: x.w, g: x.g, f: x.f, s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
+    .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: PRIV.salida && /^salida\s*$/i.test(x.t) ? PRIV.salida : x.t, a: x.a || area(x.t, x.w ? 'trabajo' : 'otro'), cat: x.c, w: x.w, g: x.g, f: x.f, s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
     .sort((a, b) => a.s - b.s || a.e - b.e);
 };
 
@@ -192,7 +192,7 @@ const LUGARES = [
   [/\breniec\b/, 'Reniec', [1, 2, 3, 4, 5], 525, 1005],
   [/\b(bancos?|notaria|municipalidad|migraciones|consulado|embajada|ministerio|sunarp|essalud)\b/, 'Ese lugar', [1, 2, 3, 4, 5], 540, 1020],
   [/dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital/, '', [1, 2, 3, 4, 5, 6], 540, 1140, 'libre'],
-  [/cabello|\bpelo\b|peluquer|barber|\bcompra|tienda|mercado|farmacia|lavander|\btaller\b|recoger/, '', [0, 1, 2, 3, 4, 5, 6], 540, 1200]
+  [/cabello|\bpelo\b|peluquer|barber|\bcompra|tienda|mercado|\bsuper\b|farmacia|lavander|\btaller\b|recoger/, '', [0, 1, 2, 3, 4, 5, 6], 540, 1200]
 ];
 const lugar = t => LUGARES.find(l => l[0].test(sig(t)));
 const atiende = (l, k, s, e) => l[2].includes(wd(k)) && s >= l[3] && e <= l[4];
@@ -200,7 +200,7 @@ const atiende = (l, k, s, e) => l[2].includes(wd(k)) && s >= l[3] && e <= l[4];
 const cede = (x, t) => x.a === 'proyectos' || !!lugar(t)?.[1] && !x.w && /^trabajo\b/.test(sig(x.t));
 const pisa = (k, s, e) => plan(k).filter(x => x.fix && x.s < e && x.e > s);
 function sugerencias(t, dur, k, dias = 14, extra = []) {
-  const l = lugar(t), libres = [], ceden = [], de = l ? l[3] : 360, a = l ? l[4] : 1320;
+  const l = lugar(t), libres = [], ceden = [], de = l ? l[3] : ['aseo', 'salud', 'ruta', 'comida'].includes(area(t)) ? 360 : 480, a = l ? l[4] : 1320;
   for (let i = 0; i < dias; i++) {
     const d = add(k, i), ya = d === today() ? Math.ceil((nowM() + 5) / 15) * 15 : 0, otros = extra.filter(x => x.k === d), L = plan(d);
     if (d < today() || l && !l[2].includes(wd(d)) || l?.[1] && fechas(d).some(x => x.fer)) continue;
@@ -460,12 +460,13 @@ function leer(txt, base = today()) {
 // Ensaya cambios sobre una copia de S y devuelve qué habría que guardar (w: ruta → documento o null).
 function ensayar(f) {
   const antes = S, w = {};
-  S = { ...S, items: { ...S.items }, days: { ...S.days } };
+  S = { ...S, items: { ...S.items }, days: { ...S.days }, cal: { ...S.cal }, lista: { ...S.lista } };
   const pon = (ruta, d) => {
     const [c, id] = ruta.split('/');
     w[ruta] = d;
     if (c === 'items') { if (d && !d.del) S.items[id] = d; else delete S.items[id]; }
     if (c === 'days') S.days[id] = d || {};
+    if (c === 'cal' || c === 'lista') { if (d) S[c][id] = d; else delete S[c][id]; }
   };
   try { return { ...f(pon, w), w }; } finally { S = antes; }
 }
