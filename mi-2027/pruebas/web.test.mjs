@@ -1134,3 +1134,17 @@ test('las sugerencias de abajo siguen el tema y Jarvis entiende todas', async ()
   for (const t of T0) { const M1 = await p.evaluate(([t, mal]) => { const di = t => { conversa(t); return CH.L.filter(m => m.L).at(-1).L.join(' '); }, O = []; A.chX(); const r = di(t), C = chipsH() || []; if (C.length < 2) O.push(t + ' => pocas: ' + C); for (const c of C) { A.chX(); di(t); const r = di(c); if (new RegExp(mal).test(r)) O.push(t + ' > ' + c + ' => ' + r.slice(0, 80)); } return O; }, [t, MALH.source]); malas.push(...M1); }
   assert.deepEqual(malas, []); assert.equal(await p.locator('#cFoco').count(), 0); assert.deepEqual(p.errores, []);
 });
+test('en computadora el tablero llena la pantalla, sin huecos ni desborde, y el celular sigue igual', async () => {
+  const p = await abrir({ rutina: null, ahora: new Date('2027-01-04T10:00:00-05:00'), extra: { ...TIA, cal: calH() } });
+  for (const [w, h] of [[1300, 890], [1920, 945]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.click('[data-v=hoy]'); await p.waitForTimeout(400);
+    const r = await p.evaluate(() => { const c = q => q.getBoundingClientRect(), P = [...document.querySelectorAll('#hoy>.pila')], f = P.map(c), L = P.slice(0, 4).map(x => c(x.lastElementChild).bottom); return { ancho: document.documentElement.scrollWidth, der: Math.max(...f.map(x => x.right)), fondos: Math.max(...L) - Math.min(...L), fondo: Math.max(...L), corta: [...document.querySelectorAll('#hoy .c')].filter(x => x.id !== 'cHero' && x.scrollWidth > x.clientWidth + 1).map(x => x.id) }; });
+    assert.equal(r.ancho, w); assert.ok(r.der > w - 20, 'usa todo el ancho: ' + r.der); assert.ok(r.fondos < 2, 'columnas parejas: ' + r.fondos); assert.ok(r.fondo > h - 60, 'llega abajo: ' + r.fondo); assert.deepEqual(r.corta, []);
+    for (const v of ['semana', 'anio', 'yo', 'mapas', 'hablar']) { await p.click(`[data-v=${v}]`); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), w, v); }
+  }
+  await p.click('[data-v=semana]'); assert.ok(await p.evaluate(() => $('wkS').scrollTop) > 0, 'la semana se abre en la hora de ahora');
+  await p.setViewportSize({ width: 390, height: 844 }); await p.click('[data-v=hoy]');
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#hoy .c')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(x => x.id).slice(0, 8)), ['cHero', 'cPend', 'cProd', 'cTop', 'cAgenda', 'cRecu', 'cObj', 'cHabitos']);
+  await p.click('[data-v=yo]'); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#yo .c')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(x => x.id)), ['cRueda', 'cAreas', 'cMio', 'cNoches', 'cDet', 'cAjustes', 'cEdHab']);
+  assert.deepEqual(p.errores, []);
+});

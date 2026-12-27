@@ -1263,6 +1263,12 @@ function dProd() {
   pinta('cProd', tit('rayo', hoy ? 'Productividad ahora' : 'Productividad', hoy ? 'a las ' + T(nowM()) : '') + `<div class="prod"><svg viewBox="0 0 120 120" role="img" aria-label="${v === null ? 'Aún sin datos' : 'Productividad: ' + v + '%'}"><circle cx="60" cy="60" r="50" fill="none" stroke="#ffffff33" stroke-width="11"/>${v ? `<circle cx="60" cy="60" r="50" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${v * 3.1416} 400" transform="rotate(-90 60 60)"/>` : ''}<text class="n" x="60" y="66" text-anchor="middle" font-size="${v === 100 ? 30 : 34}" fill="#fff">${v === null ? '–' : v + '<tspan font-size="18">%</tspan>'}</text><text x="60" y="83" text-anchor="middle" font-size="12" fill="#e6f0ff">${v === null ? 'por medir' : v >= 85 ? 'excelente' : v >= 65 ? 'buen ritmo' : v >= 40 ? 'en camino' : 'por subir'}</text></svg>
     <div>${p.P.map(([n, q, , d]) => `<div class="pp"><span>${n}</span><b>${d || Math.round(q * 100) + '%'}</b><i><u style="width:${Math.round(q * 100)}%"></u></i></div>`).join('') || nada(hoy ? 'Marca lo que ya hiciste, o dímelo en "Surgió algo", y lo calculo.' : 'Ese día no tiene nada confirmado.')}</div></div>${c.uso ? `<p>${E(c.uso)}</p>` : ''}${c.sube ? `<p class="mut">${E(c.sube.replace(/^Confirme/, 'Confirma'))}</p>` : ''}`);
 }
+// En computadora la agenda tiene su propio desplazamiento: se abre en lo que toca ahora, y solo se vuelve a mover al cambiar de día o de bloque.
+function alAhora() {
+  const c = $('cAgenda').querySelector('h2+div'); if (view !== 'hoy' || !c || c.scrollHeight < c.clientHeight + 4 || !c.clientHeight) return;
+  const q = c.querySelector('.ev.ahora') || c.querySelector('.ev:not(.pas)'), k = cur + (cur === today() && q ? q.querySelector('.tx').dataset.s : ''); if (alAhora.k === k) return; alAhora.k = k;
+  c.scrollTop = cur === today() && q ? q.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop - 44 : 0;
+}
 function dHoy() {
   const hoy = cur === today(), L = plan(cur), day = S.days[cur] || {}, n = nowM(), act = hoy ? L.filter(x => x.s <= n && n < x.e).pop() : null, sig1 = hoy ? L.find(x => x.s > n) : L[0], g = cfg(), ES = L.map(x => estado(cur, x));
   const sab = ES.filter(e => e.v !== null), va = sab.length ? Math.round(sab.reduce((a, e) => a + e.v, 0) / sab.length * 100) : null, d = P(cur), cum = fechas(cur).map(f => f.t).join(', '), Du = cur <= today() ? dudas(cur) : [];
@@ -1283,6 +1289,7 @@ function dHoy() {
     + hiceDe(cur).map((x, i) => `<div class="obj" style="--c:${col(x.a)}"><b>${E(nom(x.a))}, ${T(x.s)} a ${T(x.e)}</b><small>Lo que hiciste de verdad.</small><button data-a="hiceX" data-n="${i}">Quitar</button></div>`).join('')
     + (oc => oc ? `<div class="obj" style="--c:${col(oc.a)}"><b>Parece que hiciste ${E(nom(oc.a))}, ${T(oc.s)} a ${T(oc.e)}</b><small>${oc.x.length ? 'Tu horario decía ' + E(oc.x.map(x => x.t.trim()).join(' y ')) + '.' : 'No estaba en tu horario.'}</small><div class="fila"><button class="go" data-a="hice" data-s="${oc.s}" data-e="${oc.e}">Anotarlo</button><button data-a="hiceNo" data-s="${oc.s}">No</button></div></div>` : '')(cur <= hoyD ? otraCosa(cur) : null)
     + (cur <= hoyD ? `<div class="fila"><button data-a="hice">${cur === hoyD ? 'Estoy en otra cosa' : 'Hice otra cosa'}</button></div>` : ''));
+  alAhora();
   const Q = Object.entries(S.lista).filter(x => !x[1].mini).sort((a, b) => !!a[1].d - !!b[1].d || a[1].n - b[1].n), hace = x => { const n = Math.floor((Date.now() - x.n) / 864e5); return x.n > 1e12 && n > 0 ? 'hace ' + cuantos(n, 'día', 'días') : ''; };
   const pri = Q.find(x => !x[1].d), cabe = pri && sugerencias(pri[1].t, pri[1].dur || 30, today(), 14).find(g => !g.x);
   const mj = CH.nuevo && [...CH.L].reverse().find(m => m.L); pinta('cJar', tit('rayo', 'Jarvis', mj ? 'tiene algo que decirle' : 'pídale lo que sea') + (mj ? `<button class="avisoJ" data-a="ver" data-v="hablar">${mj.L.slice(0, 2).map(t => `<span>${E(t)}</span>`).join('')}</button>` : '') + (cur === today() ? vivoJ().map(([, i, t, a]) => { const q = `${i === 'salud' ? icT('salud') : ic(i)}<span>${E(t)}</span>`; return a ? `<button class="nt rc" ${a}>${q}</button>` : `<p class="rc vivo">${q}</p>`; }).join('') : '') + '<button class="go" data-a="ver" data-v="hablar">Hablar con Jarvis</button>');
@@ -1343,7 +1350,7 @@ function dSemana() {
     || nada('Comparo lo que planeas con lo que pasa. Cuando algo se repite 3 veces, aquí preparo la corrección:') + '<ul class="mut"><li>Siempre lo haces a otra hora: lo paso a tu hora real.</li><li>Te toma más o menos tiempo: ajusto la duración.</li><li>Casi nunca se cumple: busco otra hora libre.</li></ul>'));
   pinta('cHabSem', tit('tres', 'Hábitos de la semana') + '<div>' + (Object.entries(S.habits).sort((a, b) => a[1].n - b[1].n).map(([id, h]) => `<div class="li"><span>${E(h.t)}</span><span class="dias">${D.map(k => h.days.includes(wd(k)) ? `<button data-a="hab" data-id="${E(id)}" data-k="${k}" aria-pressed="${!!hecho(id, h, k)}" aria-label="${E(h.t)}, ${E(F(k))}">${L7[wd(k)]}</button>` : '').join('')}</span></div>`).join('') || nada('Agrega hábitos en la vista Yo.')) + '</div>');
 }
-const alDia = () => { const c = $('wk').querySelector('.col.t'); if (view === 'semana' && c) $('wkS').scrollLeft = c.offsetLeft - 44; };
+const alDia = () => { const c = $('wk').querySelector('.col.t'), s = $('wkS'); if (view !== 'semana') return; if (c) s.scrollLeft = c.offsetLeft - 44; if (s.scrollHeight > s.clientHeight + 4) s.scrollTop = (c ? Math.max(0, nowM() - 150 - HI) : 60) * esc; };
 
 // Arrastrar: con ratón al mover; con el dedo, tras mantener presionado.
 {
