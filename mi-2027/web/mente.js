@@ -6,7 +6,7 @@ const SINON = [[/^(entren|gym|gimnas|pesas|calisten)/, 'entren'], [/^(almorz|alm
 const VACIAS = /^(por|para|con|que|del?|las?|los?|una?|unos|unas|mis?|tus?|sus?|al|el|en|es|se|me|y|o|a|dia|esta?|este|hoy|manana|pasado|tarde|noche|lunes|martes|miercoles|jueves|viernes|sabado|domingo|evento|actividad|bloque|cita|min|minutos|horas?|voy|ire|hacer|tener|tengo|salir|terminar|acabar|empezar|casa)$/;
 const tallo = w => w.replace(/(ando|iendo|yendo|ado|ido|are|ere|ire|ar|er|ir|as|es|os|e|i|o|a)$/, (m, _, i) => i > 2 ? '' : m).replace(/gu$/, 'g').replace(/qu$/, 'c').replace(/z$/, 'c');
 const raizDe = w => { w = w.replace(/^(\w+(?:ar|er|ir))(?:me|te|se|lo|la|los|las|le|les|nos|selo|sela)$/, '$1'); return SINON.find(([re]) => re.test(w))?.[1] || tallo(w); };
-const raices = t => [...new Set(sig(t).split(/[^a-z0-9]+/).filter(w => w.length > 1 && !VACIAS.test(w) && !/^\d+$/.test(w)).map(raizDe))];
+const raices = t => [...new Set(sig(t).replace(/\bmedia tarde\b/g, 'mediatarde').split(/[^a-z0-9]+/).filter(w => w.length > 1 && !VACIAS.test(w) && !/^\d+$/.test(w)).map(raizDe))];
 const nombra = (t, R) => { const L = raices(t); return R.length > 0 && R.every(r => L.some(l => l === r || r.length > 4 && l.startsWith(r.slice(0, -1)) || parecida(l, r))); };
 const mismo = (a, b) => { const x = raices(a), y = raices(b); return x.length > 0 && x.length === y.length && x.every(r => y.includes(r)); };
 
@@ -219,24 +219,28 @@ function topDe(k) {
 const cumplioArea = (k, a) => { const L = plan(k).filter(x => x.a === a); return L.length > 0 && L.every(x => estado(k, x).v === 1); };
 
 // ---------- Productividad de ahora ----------
-const PESO = { trabajo: 1, proyectos: 1.3, influ: 1.2, salud: 1.3, familia: 1, casa: .8, otro: .8, salida: .7, comida: .5, aseo: .4, ruta: .3 };
+const PESO = { trabajo: 1, proyectos: 1.3, influ: 1.2, salud: 1.3, familia: 1, casa: .8, otro: .8, salida: .7, comida: .5, aseo: .4, ruta: .3, descanso: .2 };
 // Solo cuenta lo confirmado o detectado, hasta la hora n. Cada parte se compara con lo que ya tocaba a esa hora, no con el día completo.
 function productividad(k = today(), n = k === today() ? nowM() : k < today() ? 1440 : 0) {
-  const L = plan(k).filter(x => !x.f), d = S.days[k] || {}, P1 = []; let hecho1 = 0, total = 0, falta = 0;
+  const L = plan(k).filter(x => !x.f), d = S.days[k] || {}, P1 = [], no = []; let hecho1 = 0, total = 0, falta = 0;
   for (const x of L) {
     const w = PESO[x.a] || .8, e = estado(k, x);
-    if (x.e <= n) { if (e.v === null) { if (e.duda) falta++; continue; } total += (x.e - x.s) * w; hecho1 += (x.e - x.s) * w * e.v; }
+    if (x.a === 'descanso') { if (e.v === null && e.duda && x.e <= n) falta++; continue; } // resta: se cuenta abajo
+    if (x.e <= n) { if (e.v === 0) no.push(x); if (e.v === null) { if (e.duda) falta++; continue; } total += (x.e - x.s) * w; hecho1 += (x.e - x.s) * w * e.v; }
     else if (x.s < n && (d.en?.[x.id + x.s] !== undefined || d.est?.[x.id + x.s] === 1)) { const m = (n - x.s) * w; total += m; hecho1 += m; }
   }
   for (const h of hiceDe(k)) if (h.e <= n && PESO[h.a] >= 1) { const m = (h.e - h.s) * PESO[h.a]; hecho1 += m; total += m; }
-  if (total) P1.push(['Horario', hecho1 / total, .6]);
+  // Descanso: suma tiempo sin suma de avance. Lo que ya cuenta como no hecho no se resta dos veces.
+  let desc = 0; for (const x of descD(k)) if (x.s < n) { const e = Math.min(x.e, n); desc += Math.max(0, e - x.s - ocupa(no, x.s, e)); }
+  if (total || desc) P1.push(['Horario', hecho1 / (total + desc), .6]);
   const av = Math.min(1, Math.max(0, (n - 360) / 960)), parte1 = (nom1, h, t, w) => { const toca1 = t * av; if (t && (h || toca1 >= 1)) P1.push([nom1, Math.min(1, h / Math.max(1, Math.floor(toca1))), w, h + ' de ' + t]); };
   parte1('Prioridades', topDe(k).filter(x => x.t && x.d).length, topDe(k).filter(x => x.t).length, .15);
   const Mi = minis(k); parte1('Pequeños pendientes', Mi.filter(x => x.d).length, Mi.length, .1);
   const Hb = habs(k); parte1('Hábitos', Hb.filter(([id, h]) => hecho(id, h, k)).length, Hb.length, .15);
   const w = P1.reduce((a, p) => a + p[2], 0);
-  const algo = total || P1.some(p => p[1] > 0);
-  return { v: w && algo ? Math.round(P1.reduce((a, p) => a + p[1] * p[2], 0) / w * 100) : null, P: P1, falta };
+  const algo = total || desc || P1.some(p => p[1] > 0), v = w && algo ? Math.round(P1.reduce((a, p) => a + p[1] * p[2], 0) / w * 100) : null, baja = desc && total ? Math.round((hecho1 / total - hecho1 / (total + desc)) * .6 / w * 100) : 0;
+  const md = minDesc(k); if (md) P1.push(['Descanso', Math.min(1, md / 240), 0, H(md) + (baja ? `, resta ${baja}` : ''), 'descanso']);
+  return { v, P: P1, falta, baja };
 }
 
 // ---------- Conversar ----------

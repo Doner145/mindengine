@@ -7,18 +7,18 @@ const PRIV = typeof PRIVADO === 'undefined' ? {} : PRIVADO;
 // Los colores de Outlook: fondo y borde.
 const COL = {
   verde: ['#b0e6ae', '#22a71e'], purpura: ['#d6d1f9', '#7b6be9'], amarilla: ['#eee2ae', '#c5a311'], cyan: ['#afebef', '#11bcc7'], 'azul oscuro': ['#9dd6d6', '#0f7171'],
-  azul: ['#b8ecfb', '#12c1f2'], '': ['#aed4ee', '#1179c4'], otro: ['#b3d2e6', '#2c76a6'], roja: ['#f3bcc0', '#d13438'], naranja: ['#fbd5b0', '#e07a1f'], rosa: ['#f7c2e0', '#e3459b']
+  azul: ['#b8ecfb', '#12c1f2'], '': ['#aed4ee', '#1179c4'], otro: ['#b3d2e6', '#2c76a6'], roja: ['#f3bcc0', '#d13438'], naranja: ['#fbd5b0', '#e07a1f'], rosa: ['#f7c2e0', '#e3459b'], gris: ['#c6cad1', '#7d838d']
 };
 const TIPOS = {
   trabajo: ['Trabajo', COL.cyan], proyectos: ['Proyecto IA', COL['']], salud: ['Entrenamiento', COL.amarilla], comida: ['Comidas', COL.verde],
-  salida: [PRIV.salida || 'Salidas', COL.rosa], ruta: ['Traslados', COL.purpura], casa: ['Casa y orden', COL['azul oscuro']], aseo: ['Cuidado personal', COL.azul], familia: ['Citas y familia', COL.roja], otro: ['Otros', COL.otro]
+  salida: [PRIV.salida || 'Salidas', COL.rosa], ruta: ['Traslados', COL.purpura], casa: ['Casa y orden', COL['azul oscuro']], aseo: ['Cuidado personal', COL.azul], familia: ['Citas y familia', COL.roja], otro: ['Otros eventos', COL.naranja], descanso: ['Descanso', COL.gris]
 };
-// w: viene de otro calendario, como el del trabajo. Sin categoría lleva el azul de siempre.
-const colores = x => x.w ? COL.otro : !x.cat && /^alistar/i.test(x.t || '') ? COL.verde : x.cat === undefined || !x.cat && x.a !== 'otro' ? (TIPOS[x.a] || TIPOS.otro)[1] : COL[x.cat] || COL[x.cat.split(' ')[0]] || COL[''];
+// w: viene de otro calendario, como el del trabajo. Sin color de Outlook lleva el de su categoría.
+const colores = x => x.w ? COL.otro : (!x.cat || x.cat === 'verde') && /^alistar/i.test(x.t || '') ? COL.azul : !x.cat ? (TIPOS[x.a] || TIPOS.otro)[1] : COL[x.cat] || COL[x.cat.split(' ')[0]] || COL[''];
 const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const REGLAS = [
   ['salida', { test: t => (/^salida\b/.test(t) || !!PRIV.salida && t.split(/[^a-z0-9]+/).includes(sig(PRIV.salida))) && !/entren|gym|gimnasio|calisten/.test(t) }], // entrenar juntos sigue contando como entreno
-  ['proyectos', /proyecto|influencer|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /^(entren\w* )?(de )?(pecho|espalda|piernas?|cardio|estiramientos?)\b|gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
+  ['descanso', /^(?:descans(?:o|ar)\b|relaj|ocio\b|pausa\b|tiempo libre\b|no hacer nada)|\bsiesta\b/], ['proyectos', /proyecto|influencer|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /^(entren\w* )?(de )?(pecho|espalda|piernas?|cardio|estiramientos?)\b|gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
   ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
 ];
 const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0] || otra;
@@ -26,7 +26,8 @@ const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0]
 // "Influencer IA" ahora se llama "Proyecto IA". Se cambia al leer cada documento (agenda, hábitos, prioridades, historial), así vale también para lo viejo.
 const IAV = /influencer ia\b/gi, horasIA = t => { const m = t.match(/: (?:(\d+) h)? ?(?:(\d+) min)?$/); return m ? (+m[1] || 0) * 60 + (+m[2] || 0) : 0; };
 function unNombre(c, d) {
-  const s = d && JSON.stringify(d); if (!s || !/influencer ia\b|"a":"influ"/i.test(s)) return d; const dos = c === 'days' ? d.top?.findIndex(x => x?.au && x.a === 'influ') ?? -1 : -1, r = JSON.parse(s.replace(IAV, 'Proyecto IA').replace(/, Proyecto IA y Proyecto IA/g, ' y Proyecto IA').replace(/Proyecto IA y Proyecto IA/g, 'Proyecto IA').replace(/"a":"influ"/g, '"a":"proyectos"'));
+  let s = d && JSON.stringify(d); if (s && /\bComer\b/.test(s)) { const s1 = s.replace(/"t":"Comer\s*"/g, '"t":"Comida mediatarde"'); s = c === 'cambios' ? s1.replace(/\bComer\b/g, 'Comida mediatarde') : c === 'charla' ? s1.replace(/([a-záéíóúñ,:(] )Comer\b/g, '$1Comida mediatarde') : s1; d = JSON.parse(s); } // "Comer" ahora se llama "Comida mediatarde"
+  if (!s || !/influencer ia\b|"a":"influ"/i.test(s)) return d; const dos = c === 'days' ? d.top?.findIndex(x => x?.au && x.a === 'influ') ?? -1 : -1, r = JSON.parse(s.replace(IAV, 'Proyecto IA').replace(/, Proyecto IA y Proyecto IA/g, ' y Proyecto IA').replace(/Proyecto IA y Proyecto IA/g, 'Proyecto IA').replace(/"a":"influ"/g, '"a":"proyectos"'));
   if (dos >= 0) { const i = r.top.findIndex((x, j) => j !== dos && x?.au && x.a === 'proyectos'); if (i >= 0) { r.top[i].t = 'Proyecto IA: ' + H(horasIA(r.top[i].t) + horasIA(r.top[dos].t)); r.top[dos] = { t: '', d: false }; } }
   if (r.habits) { const V = {}; for (const [id, h] of Object.entries(r.habits).sort((a, b) => a[1].n - b[1].n)) { const k = sig(h.t), y = r.habits[V[k]]; if (y && /^proyecto ia$/.test(k)) { y.days = [...new Set([...y.days, ...h.days])]; delete r.habits[id]; } else V[k] = id; } }
   return r;
@@ -154,7 +155,7 @@ function otraCosa(k = today()) {
   if (k === today()) u.e = Math.min(u.e, Math.max(u.s + 15, nowM()));
   return { ...u, a: 'proyectos', x: P0.filter(x => x.s < u.e && x.e > u.s) };
 }
-const PREGUNTA = ['trabajo', 'salud', 'proyectos', 'influ', 'comida', 'casa', 'familia', 'salida'];
+const PREGUNTA = ['descanso', 'trabajo', 'salud', 'proyectos', 'influ', 'comida', 'casa', 'familia', 'salida'];
 const paso = (k, x) => k < today() || k === today() && x.e <= nowM();
 const estado = (k, x) => {
   const d = S.days[k], c = x.id + x.s, v = d?.est?.[c] ?? (d?.bk?.[c] ? 1 : null);
@@ -173,7 +174,7 @@ const toca = (h, x) => { const a = area(h.t, ''); return ['salud', 'proyectos', 
 const hecho = (id, h, k) => S.days[k]?.done?.[id] ?? (k <= today() && plan(k).some(x => toca(h, x) && estado(k, x).v === 1));
 const pct = k => {
   if (k > today()) return 0;
-  const E = plan(k).map(x => estado(k, x).v).filter(v => v !== null);
+  const E = plan(k).filter(x => x.a !== 'descanso').map(x => estado(k, x).v).filter(v => v !== null);
   if (E.length) return E.reduce((a, v) => a + v, 0) / E.length;
   const h = habs(k);
   return h.length ? h.filter(([i, x]) => hecho(i, x, k)).length / h.length : 0;
@@ -392,7 +393,7 @@ function reflow(k, nw, lock) {
   const warn = L.filter(x => x.fix && hit(x)).map(x => x.t);
   const mov = L.filter(x => !x.fix && !x.o && hit(x)), busy = L.filter(x => !mov.includes(x)).concat(nw), ex = {};
   for (const x of mov) mv[x.id] = L.filter(z => z.id === x.id && !mov.includes(z)).map(z => ({ s: z.s, e: z.e }));
-  const rk = x => /almuerzo|cena|desayuno|comer/i.test(x.t) ? 0 : { salud: 1, proyectos: 2 }[x.a] || 3;
+  const rk = x => /almuerzo|cena|desayuno|comer|comida/i.test(x.t) ? 0 : { salud: 1, proyectos: 2 }[x.a] || 3;
   for (const x of mov.sort((a, b) => rk(a) - rk(b) || a.s - b.s)) {
     let d = x.e - x.s;
     const pon = (s, e) => { mv[x.id].push({ s, e }); busy.push({ s, e }); d -= e - s; };

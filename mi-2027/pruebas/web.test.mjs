@@ -394,7 +394,7 @@ test('la palabra del día sale del calendario y se abre por día y hora', async 
 test('nota que usas Claude mientras el horario dice otra cosa, y pregunta', async () => {
   const cal = calTipos(), k = '2027-01-09', ap = Object.fromEntries([68, 69, 70].map(b => [b, { claude: 14 }])); cal['2027-01-04'].ev.push({ i: 'c1', t: 'Comer', k, s: 1020, e: 1080, c: '' });
   const p = await abrir({ ahora: new Date(k + 'T17:45:00-05:00'), extra: { cal, senal: { [k + '_pc_a']: { on: {}, ap } } } }); if (await p.isVisible('#dl')) await p.click('#df button');
-  assert.match(await p.textContent('#cAgenda'), /Parece que hiciste Proyecto IA, 17:00 a 17:45.*Tu horario decía Comer/s); assert.equal((await disco(p)).days[k]?.hice, undefined, 'no anota sin preguntar');
+  assert.match(await p.textContent('#cAgenda'), /Parece que hiciste Proyecto IA, 17:00 a 17:45.*Tu horario decía Comida mediatarde/s); assert.equal((await disco(p)).days[k]?.hice, undefined, 'no anota sin preguntar');
   await p.click('#cAgenda .go[data-a=hice]'); await p.click('#df .go'); await p.waitForFunction(k => disco.days[k]?.hice, k);
   const d = (await disco(p)).days[k]; assert.deepEqual(d.hice, [{ a: 'proyectos', s: 1020, e: 1065 }]); assert.deepEqual(Object.values(d.est), [0], 'Comer queda como no cumplido');
   assert.match(await p.textContent('#cAgenda'), /Proyecto IA, 17:00 a 17:45Lo que hiciste de verdad/); assert.doesNotMatch(await p.textContent('#cAgenda'), /Parece que/); assert.deepEqual(p.errores, []);
@@ -691,7 +691,7 @@ test('los eventos de Outlook se traen una sola vez; después la agenda es propia
   await p.click('nav [data-v=semana]');
   const color = (t, k) => p.locator(`.bk[aria-label^="${t}"][data-k="${k}"]`).evaluate(b => [b.style.getPropertyValue('--c'), b.classList.contains('pas')]);
   assert.deepEqual(await color('Proyecto IA', '2027-01-07'), ['#d6d1f9', false], 'el color de su categoría');
-  assert.deepEqual(await color('Bloque 0', '2027-01-04'), ['#aed4ee', true], 'lo pasado se apaga');
+  assert.deepEqual(await color('Bloque 0', '2027-01-04'), ['#fbd5b0', true], 'lo pasado se apaga');
   const horas = (t, k) => p.evaluate(([t, k]) => plan(k).filter(x => x.t === t).map(x => T(x.s)), [t, k]);
   await arrastrar(p, '.bk[aria-label^="Proyecto IA"][data-k="2027-01-07"]', '2027-01-08', 1200);
   assert.match(await p.textContent('#dc'), /Antes: jueves 7.*18:00.*Ahora: viernes 8.*20:00 a 21:00/s); assert.deepEqual(await horas('Proyecto IA', '2027-01-07'), ['18:00'], 'nada cambia antes de confirmar');
@@ -1083,9 +1083,9 @@ test('el domingo con la pareja: entrenar juntos, solo salir o sin ella, un día 
   await digo(p, 'todos los domingos entreno con Sol'); assert.ok(await p.isChecked('#jT')); await p.click('#df .go'); for (const d of [k, '2027-01-17', '2027-01-24']) assert.ok((await diaP(p, d)).includes('Entrenamiento con Sol 06:00'), d);
   await p.evaluate(() => HACE.deshacer()); for (const d of [k, '2027-01-17', '2027-01-24']) assert.ok(!(await diaP(p, d)).some(x => /Sol/.test(x)), d); assert.deepEqual(p.errores, []);
 });
-test('en Hoy, Jarvis sugiere según el día y cambia solo; "Alistarse" es verde', async () => {
+test('en Hoy, Jarvis sugiere según el día y cambia solo; "Alistarse" es celeste', async () => {
   const p = await abrir({ extra: yaAcomodado() }), v = () => p.evaluate(() => vivoJ().map(x => x[2])), T1 = new Set(); for (let i = 0; i < 14; i++) { for (const t of await v()) T1.add(t.replace(/\d+/g, '')); await p.clock.runFor(601000); }
-  assert.ok(T1.size >= 4, [...T1].join(' | ')); assert.ok([...T1].some(t => /estrés/.test(t))); assert.ok(await p.locator('#cJar .rc').count() <= 2); assert.equal(await p.evaluate(() => colores({ t: 'Alistarse', a: 'aseo', cat: '' })[0]), '#b0e6ae'); assert.deepEqual(p.errores, []);
+  assert.ok(T1.size >= 4, [...T1].join(' | ')); assert.ok([...T1].some(t => /estrés/.test(t))); assert.ok(await p.locator('#cJar .rc').count() <= 2); assert.equal(await p.evaluate(() => colores({ t: 'Alistarse', a: 'aseo', cat: 'verde' })[0]), '#b8ecfb'); assert.deepEqual(p.errores, []);
 });
 const TIA = { items: {}, yo: { main: { sem27: true, reg0: 1 } } }, dia4 = L => ({ '2027-01-04': { n: 3, v: 1, ev: L.map(([t, s, e]) => ({ i: t + s, t, k: '2027-01-04', s, e, c: '' })) } });
 const TREN = [['Regresar a casa', 510, 600], ['Ordenar cuarto', 600, 630], ['Proyecto IA', 630, 720], ['Almuerzo', 720, 780], ['Proyecto IA', 810, 1020], ['Cena', 1170, 1230]];
@@ -1203,4 +1203,13 @@ test('conversación hablada con el dictado de la página: un solo toque, y al ca
   assert.match(await di('Hola Jarvis, ¿cómo te va?'), /señor/); assert.match(await di('¿Qué hora es?'), /señor/); assert.equal(await p.evaluate(() => veces), 1); assert.equal(await p.inputValue('#q'), ''); assert.ok(await p.isHidden('#dl'));
   await p.clock.runFor(12500); assert.equal(await p.evaluate(() => estadoD()), 'idle'); assert.match(await p.textContent('.mic'), /Hablar/);
   await p.click('.mic'); await p.waitForFunction(() => /Te escucho/.test(document.querySelector('.mic').textContent)); await p.evaluate(() => corte('viewer_stopped')); assert.match(await p.textContent('.mic'), /Hablar/); assert.deepEqual(p.errores, []); await ctx.close();
+});
+test('categorías: Alistarse en Cuidado personal, Otros eventos y Descanso; el descanso resta a la productividad', async () => {
+  const k = '2027-01-04', cal = { [k]: { n: 1, v: 1, ev: [['Alistarse', 300, 330, 'verde'], ['Proyecto IA', 480, 600, ''], ['Comer', 1020, 1080, 'verde'], ['Festival', 1200, 1260, '']].map(([t, s, e, c], i) => ({ i: 'z' + i, t, k, s, e, c })) } };
+  const p = await abrir({ rutina: null, ahora: new Date('2027-01-04T12:00:00-05:00'), extra: { ...TIA, cal } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  const r = await p.evaluate(k => plan(k).map(x => [x.t, x.a, colores(x)[0] === TIPOS[x.a][1][0]]), k); assert.deepEqual(r, [['Alistarse', 'aseo', true], ['Proyecto IA', 'proyectos', true], ['Comida mediatarde', 'comida', true], ['Festival', 'otro', true]]);
+  await p.click('[data-v=semana]'); const t = await p.textContent('#cArea'); assert.match(t, /Cuidado personal/); assert.match(t, /Otros eventos0 de 1 h/); assert.match(t, /Descanso0 h/); await digo(p, 'ya terminé proyecto ia'); const v0 = await p.evaluate(() => productividad().v);
+  assert.match(await digo(p, 'descansé 1 hora'), /de 11:00 a 12:00.*pasa de \d+ % a \d+ %/s); const v1 = await p.evaluate(() => productividad().v); assert.ok(v1 < v0, `${v1} < ${v0}`); await digo(p, 'estuve descansando 30 minutos'); assert.equal(await p.evaluate(() => productividad().v), v1, 'el mismo rato no resta dos veces');
+  assert.match(await digo(p, '¿cuánto descansé hoy?'), /1 h de descanso.*resta/s); await p.click('[data-v=semana]'); assert.match(await p.textContent('#cArea'), /Descanso1 h/); assert.match(await digo(p, 'voy a descansar 30 minutos'), /Descanso: hoy, de 12:00 a 12:30/); await toco(p, 'No');
+  assert.match(await digo(p, '¿a qué hora es la comida de media tarde?'), /17:00/); assert.equal(await p.evaluate(() => area('Siesta')), 'descanso'); assert.deepEqual(p.errores, []);
 });

@@ -3,7 +3,7 @@
 const conJ = () => PRIV.juntos && PRIV.salida || '', gymJ = k => conJ() ? gimsP().find(g => g.id === PRIV.juntos.gym[wd(k)]) || null : null;
 const ellaJ = x => !!x && !!PRIV.salida && (sig(x.t).split(/[^a-z0-9]+/).includes(sig(PRIV.salida)) || !!gimDe(x.l)?.uso.includes('salida'));
 const modoJ = k => !saleF(plan(k)) ? 'no' : ellaJ(entG(k)) ? 'entrena' : 'sale';
-const ORDJ = { salida: 'rosa', ruta: 'purpura', salud: 'amarilla', aseo: 'verde', comida: 'verde' }, DESJ = /^desayun/, chocan = (a, b) => a.s < b.e && a.e > b.s;
+const ORDJ = { salida: 'rosa', ruta: 'purpura', salud: 'amarilla', aseo: 'azul', comida: 'verde' }, DESJ = /^desayun/, chocan = (a, b) => a.s < b.e && a.e > b.s;
 const cadenaJ = x => ['salud', 'salida'].includes(x.a) || PREP.test(sig(x.t)) && x.s < 1080 || x.a === 'ruta' || DESJ.test(sig(x.t));
 // Lo de siempre de ese día de la semana, sin la salida: de ahí vuelve lo que se había quitado.
 function baseJ(k) {

@@ -55,6 +55,8 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - `ordenes.js`, `consejos.js` y `extras.js` usan lo que `app.js` expone al final con `Object.assign(window, …)`. Los nombres de primer nivel no se pueden repetir entre archivos.
 - En la pestaña Yo, Pareja se mide con lo de la categoría rosada (`conPareja`).
 - Letras del celular: pasan por `calc(Npx*var(--l))`; `--l` es el tamaño elegido en Yo, por equipo.
+- Categorías (27/12/2026): Alistarse es Cuidado personal y lleva su celeste, aunque en Outlook venga en verde. "Otros eventos" (naranja) y "Descanso" (gris, `descanso.js`) se ven siempre en "Plan y realidad". El descanso confirmado resta a la productividad y no suma al cumplimiento; dormir de noche no es descanso. Lo que se pisa o ya cuenta como no hecho no se resta dos veces.
+- "Comer" se llama "Comida mediatarde" (`unNombre`, al leer y al guardar).
 - Pendientes cortos: documentos de `lista` con `mini`, día `k` y hora opcional `s`. Se ven en el calendario sin ocupar espacio. Las tres prioridades se proponen solas (`sugiereTop`). "Productividad ahora" (`productividad`) cuenta solo lo confirmado y lo dice cuando falta confirmar.
 - Notas: sin pestaña propia. Se crean desde "Surgió algo" ("nota: …", "… agrégalo como nota", o lo que no parece una actividad) y se ven debajo.
 - Mapas: un solo árbol que nace en "Mi 2027"; los cuatro temas del año se crean una sola vez (`siembra`).

@@ -208,8 +208,8 @@ function ordenVarios(l) {
   const K1 = Object.keys(por).filter(k => hz(por[k], k).some(([x, s, e]) => x.s !== s || x.e !== e)); if (!K1.length) return dice(`${v} ya está así, señor.`) || true;
   return proponOrden([`${tx}. ${rangoTx(K1).replace(/^./, c => c.toUpperCase())}.`, `Antes: ${T(x0.s)} a ${T(ter ? u0.at(-1).e : x0.e)}. Lo demás no se mueve.`], tx + `, en ${cuantos(K1.length, 'día', 'días')}.`, pon => K1.flatMap(k => hz(por[k], k).filter(([x, s, e]) => x.s !== s || x.e !== e).map(([x, s, e]) => cambiaEv(pon, k, x, { s, e }))));
 }
-const COLW = [[/^rosa/, 'rosa'], [/^verde/, 'verde'], [/^(morad|purp|lila|viol)/, 'purpura'], [/^amar/, 'amarilla'], [/^(cel|cya|cia|turq)/, 'cyan'], [/^azul osc/, 'azul oscuro'], [/^azul/, 'azul'], [/^roj/, 'roja'], [/^(nar|anar)/, 'naranja']];
-const claveCol = x => /^alistar/i.test(x.t) ? 'verde' : ({ salud: 'amarilla', comida: 'verde', ruta: 'purpura', trabajo: 'cyan', aseo: 'azul', casa: 'azul oscuro', familia: 'roja', salida: 'rosa' })[x.a] || '';
+const COLW = [[/^rosa/, 'rosa'], [/^verde/, 'verde'], [/^(morad|purp|lila|viol)/, 'purpura'], [/^amar/, 'amarilla'], [/^(cel|cya|cia|turq)/, 'cyan'], [/^azul osc/, 'azul oscuro'], [/^azul/, 'azul'], [/^roj/, 'roja'], [/^(nar|anar)/, 'naranja'], [/^(gris|plom)/, 'gris']];
+const claveCol = x => ({ salud: 'amarilla', comida: 'verde', ruta: 'purpura', trabajo: 'cyan', aseo: 'azul', casa: 'azul oscuro', familia: 'roja', salida: 'rosa', descanso: 'gris' })[x.a] || '';
 
 // ---------- Mapas, metas, hábitos y ajustes ----------
 function ordenAjuste(l) {

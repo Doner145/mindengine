@@ -10,6 +10,7 @@ const INTERR = /^(?:y )?(?:que|cual|cuales|cuando|cuant[oa]s?|como|donde|quien|a
 const SOCIAL = /\b(?:cumpleanos|fiesta|boda|matrimonio|reunion|parrilla\w*|asado|concierto|bautizo|graduacion|quinceanero|despedida|almuerzo|cena|salida)\b/;
 // Frases de todos los días, dichas como una orden que ya se sabe cumplir
 function comoPersona(l) {
+  if (/^\s*(?:ya |ahora )?(?:voy a comer|estoy comiendo|empiezo a comer)\s*\.?$/i.test(l)) { const n = nowM(), x = plan(today()).filter(x => !x.f && x.a === 'comida' && (x.s <= n && x.e > n || Math.abs(x.s - n) <= 90)).sort((a, b) => Math.abs(a.s - n) - Math.abs(b.s - n))[0]; if (x) return `Estoy empezando ${nomb(x)}`; }
   l = ordenaP(l).replace(/^(\s*)(cancela|quita|borra|pasa|mueve|cambia|atrasa|adelanta) (?:eso|esto|esa|ese)\b/i, '$1$2lo');
   l = l.replace(/^(\s*¿?\s*)puedo (?=(?:pasar|mover|cambiar|adelantar|atrasar|cancelar|quitar) (?:el|la|los|las|mi|mis)\s)/i, '$1puedes ');
   l = sinRodeo(l).replace(/^\s*(c[aá]mbia|mu[eé]ve|qu[ií]ta|canc[eé]la|al[aá]rga|adel[aá]nta|atr[aá]sa)me (?=(?:el|la|los|las|mi|mis)\s)/i, (_, v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + ' ');
