@@ -1,6 +1,6 @@
 // Sábado y domingo: no hay trabajo, así que el tipo de día es solo "Entreno" o "Descanso". Un toque reacomoda la mañana.
 // Solo mueve la rutina propia (alistarse, ir, entrenar, bañarse, volver, desayuno, orden y proyectos). Citas, salidas y tratamiento no se tocan.
-const tipoFinde = k => { if (![0, 6].includes(wd(k)) || !deOutlook(k)) return null; const L = plan(k).filter(x => !x.f); if (!L.length || L.some(esTrab)) return null; const E1 = L.filter(x => x.a === 'salud'); return { finde: true, ofi: false, ent: E1.length > 0, ini: E1[0]?.s ?? 1440, fin: 0 }; };
+const tipoFinde = k => { if (![0, 6].includes(wd(k)) || !deOutlook(k)) return null; const L = plan(k).filter(x => !x.f); if (!L.length || L.some(esTrab)) return null; const E1 = L.filter(x => x.a === 'salud'); return { finde: true, ofi: false, ent: E1.length > 0, sal: !!saleF(L), ini: E1[0]?.s ?? 1440, fin: 0 }; };
 const tipoD = k => tipoDia(k) || tipoFinde(k);
 const PREP = /^(?:alistarse|banarse|ducharse)\b/, ELASF = ['proyectos', 'influ'];
 const propioF = x => x.o && !x.w && !x.g && (!x.f || x.a === 'comida') && !esTrat(x), saleF = L => L.find(x => x.a === 'salida' && !x.f), corteF = L => saleF(L)?.s ?? L.find(x => /^alm/.test(sig(x.t)))?.s ?? 720;

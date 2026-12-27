@@ -128,7 +128,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{font-size:calc(14p
 .ev .tx{padding-left:26px}.ev .tx .ic{margin-left:-26px}
 .bk.cru{box-shadow:inset 0 0 0 2px #e5484d}
 /* Pestaña Jarvis: conversación con historial, y registro de cambios */
-#cPend{display:grid;gap:12px;align-content:start}#cJar,#cReco{display:grid;gap:8px}.avisoJ{display:grid;gap:4px;text-align:left;border-left:4px solid #6fb0ff}.rc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;align-items:center;text-align:left}.rc .ic,.rc .i{margin:0}
+#cPend{display:grid;gap:12px;align-content:start}#cJar{display:grid;gap:8px}#cLista:empty{display:none}.vivo{margin:0;padding:10px 14px;border-radius:16px;background:#ffffff14}.avisoJ{display:grid;gap:4px;text-align:left;border-left:4px solid #6fb0ff}.rc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;align-items:center;text-align:left}.rc .ic,.rc .i{margin:0}
 #cCaptura{grid-column:span 7;display:flex;flex-direction:column;gap:10px;height:calc(100dvh - 120px);min-height:420px}#cCaptura .charla{flex:1;max-height:none;min-height:0}#cCambios{grid-column:span 5;max-height:calc(100dvh - 120px);overflow-y:auto;align-content:start}#habT{display:none}#habE{display:grid;gap:8px;flex:none}#cCaptura textarea{min-height:58px}
 .frase{margin:0;padding:8px 12px;border-left:3px solid #ffffff80;font-style:italic}.frase small{display:block;font-style:normal;margin-top:3px}.sal{color:#bcd7ff;border-top:1px dashed #8dbcff40;padding-top:6px;margin-top:2px}
 .fechaC{justify-self:center;font-size:calc(12px*var(--l,1));color:var(--mut);background:#04133f8c;border-radius:99px;padding:2px 12px}.vj{opacity:.82}.cbos{display:grid;gap:10px}.cbo{display:grid;gap:4px;background:#04133f73;border-radius:14px;padding:10px 12px;border-left:4px solid #6fb0ff}.cbo p{margin:0}.cbo .chip{justify-self:start}.cbo.no{opacity:.6;border-left-color:#8dbcff40}
@@ -140,3 +140,5 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{font-size:calc(14p
 .uvB{position:relative;display:flex;gap:1px;flex:1;max-width:120px;min-width:50px;height:4px;opacity:.75}.uvB i{border-radius:2px}.uvB .uv0{flex:3}.uvB .uv1{flex:3}.uvB .uv2{flex:2}.uvB .uv3{flex:3}.uvB .uv4{flex:1}
 .uv0{background:#4fc35a}.uv1{background:#f2d21f}.uv2{background:#ff9a2e}.uv3{background:#ff6b63}.uv4{background:#c79bff}
 .uvM{position:absolute;top:-2px;width:3px;height:8px;margin-left:-2px;border-radius:2px;background:#fff}
+
+.fila:has(#jT){flex-wrap:nowrap}.fila:has(#jT) span{flex:1;min-width:0}

@@ -14,7 +14,7 @@ const TIPOS = {
   salida: [PRIV.salida || 'Salidas', COL.rosa], ruta: ['Traslados', COL.purpura], casa: ['Casa y orden', COL['azul oscuro']], aseo: ['Cuidado personal', COL.azul], familia: ['Citas y familia', COL.roja], otro: ['Otros', COL.otro]
 };
 // w: viene de otro calendario, como el del trabajo. Sin categoría lleva el azul de siempre.
-const colores = x => x.w ? COL.otro : x.cat === undefined || !x.cat && x.a !== 'otro' ? (TIPOS[x.a] || TIPOS.otro)[1] : COL[x.cat] || COL[x.cat.split(' ')[0]] || COL[''];
+const colores = x => x.w ? COL.otro : !x.cat && /^alistar/i.test(x.t || '') ? COL.verde : x.cat === undefined || !x.cat && x.a !== 'otro' ? (TIPOS[x.a] || TIPOS.otro)[1] : COL[x.cat] || COL[x.cat.split(' ')[0]] || COL[''];
 const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const REGLAS = [
   ['salida', { test: t => (/^salida\b/.test(t) || !!PRIV.salida && t.split(/[^a-z0-9]+/).includes(sig(PRIV.salida))) && !/entren|gym|gimnasio|calisten/.test(t) }], // entrenar juntos sigue contando como entreno
@@ -266,7 +266,7 @@ const esTrab = x => /^trabajo\b/.test(sig(x.t)), irOfi = x => /^ir (al trabajo|a
 const vaEnt = k => plan(k).some(x => x.a === 'salud');
 const tramo = (k, en) => { if (!en(k)) return 0; let n = 1; for (let d = add(k, -1); n < 9 && en(d); d = add(d, -1)) n++; for (let d = add(k, 1); n < 9 && en(d); d = add(d, 1)) n++; return n; };
 const tipoDia = k => { const L = plan(k), t = L.filter(esTrab); return t.length ? { ofi: L.some(irOfi), ent: L.some(x => x.a === 'salud'), ini: Math.floor(t[0].s / 30) * 30, fin: Math.max(...t.map(x => x.e)) } : null; };
-const nomTipo = t => t.finde ? t.ent ? 'Entreno' : 'Descanso' : (t.ofi ? 'Oficina' : 'Casa') + (t.ent ? ' y entreno' : ', sin entreno');
+const nomTipo = t => t.finde ? t.sal && conJ() ? (t.ent ? 'Entreno y ' : 'Con ') + PRIV.salida : t.ent ? 'Entreno' : 'Descanso' : (t.ofi ? 'Oficina' : 'Casa') + (t.ent ? ' y entreno' : ', sin entreno');
 // El día parecido más cercano sirve de modelo: así las horas salen del propio Outlook.
 function modelo(k, ofi, ent) {
   for (let i = 1; i < 90; i++) for (const d of [add(k, -i), add(k, i)]) {
@@ -418,7 +418,7 @@ function hablado(o) {
   return o
     .replace(/\b(?:al? )?mediod[ií]a\b/gi, 'a las 12:00')
     .replace(/\bmedia hora\b/gi, '30 min')
-    .replace(/\b(?:una )?hora y media\b/gi, '1.5 h')
+    .replace(/\b(?:una |1 )?hora y media\b/gi, '1.5 h').replace(/\b(\d{1,2}) horas y media\b/gi, '$1.5 h')
     .replace(new RegExp('\\b' + n + ' horas y media\\b', 'gi'), (_, a) => v(a) + '.5 h')
     .replace(new RegExp('\\b' + n + ' (horas?|minutos|min)\\b', 'gi'), (_, a, u) => v(a) + ' ' + u)
     .replace(new RegExp('\\b(a las?) ' + n + '(:\\d\\d)?(?: y (media|cuarto|diez|veinte|cinco))?( de la (?:mañana|tarde|noche))?(?![\\wáéíóú])', 'gi'),

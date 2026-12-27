@@ -41,7 +41,7 @@ const INICIO = [
   /^(?:pon|ponme|poner|mete|crea|crear|registra|incluye|inserta) en (?:mi|la|el) (?:agenda|calendario|horario)\s+/,
   /^(?:agrega|agregar|agregame|agregues|anade|anadir|anademe|agenda|agendar|agendame|programa|programar|programame|anota|anotar|anotame|apunta|apuntame|ponme)\s+(?:en (?:mi|la|el) (?:agenda|calendario|horario)\s+)?(?:(?:un|una|el|la|otro|otra)\s+)?/,
   /^(?:quiero|quisiera|me gustaria|necesito|deseo|tengo que|debo|hay que|me toca|toca|tendria que|voy a)\s+(?=\w*(?:ar|er|ir)(?:me|lo|la|los|las|le|les)?\b)/,
-  /^(?:tengo|hay|quiero|necesito|me salio|me surgio)\s+(?:un|una|unos|unas|el|la)\s+/, /^(?:pon|ponme|mete|incluye)\s+(?:un|una|el|la)\s+/, /^tengo\s+(?!que\b)(?=\S)/,
+  /^(?:tengo|hay|quiero|necesito|me salio|me surgio)\s+(?:un|una|unos|unas|el|la)\s+/, /^(?:pon|ponme|mete|incluye)\s+(?:(?:un|una|el|la)\s+)?(?=[^\s\d]{3})(?!(?:en|a|de)\b)/, /^tengo\s+(?!que\b)(?=\S)/,
   new RegExp('^(?:un |una |el |la )?' + COSA + '\\b\\s*(?=(?:de|del|para|llamad[oa]|que|con el nombre|:)\\b)'),
   /^(?:que (?:sea|diga|se llame)|llamad[oa]|con el nombre(?: de)?|titulad[oa]|sobre|para|de|que|a)\s+(?=\S)/
 ];
@@ -107,7 +107,7 @@ function entiende(txt, base = today(), previo1 = null) {
   if (hora) { s = r.s; dicho = true; if (!/am|pm|:|de la/.test(sig(o).match(/\ba las? \d.*$/)?.[0] || 'am') && s >= 780 && s < 1140) { const c = costumbre(t), h = c.n > 2 ? comun(c.L.map(x => x.s)) : null; if (h !== null && Math.abs(h - (s - 720)) <= 90) s -= 720; } } // "entrenar a las 6": si siempre es de mañana, es de mañana
   else if (s !== null) dicho = true;
   else if (ahora) { s = Math.min(Math.ceil(nowM() / 5) * 5, 1420); k = nw; dicho = true; por = 'Desde ahora.'; }
-  const zt = sig(t); if (s !== null && dicho && s < 720 && !/\b(?:am|de la manana)\b/.test(sig(txt)) && (/^cen(?:a|ar)\b/.test(zt) && s >= 300 || /^(?:almuerzo|almorzar)\b/.test(zt) && s < 300)) s += 720; if (noct && s === null) { s = Math.min(1410, Math.max(1290, ...plan(k).filter(x => !x.f && x.s >= 1080).map(x => x.e))); f = dicho = true; por = s === 1290 ? 'Media hora antes de las 22:00.' : 'Apenas termine lo último del día.'; }
+  const zt = sig(t); if (s !== null && dicho && s < 720 && !/\b(?:am|de la manana)\b/.test(sig(txt)) && (/^cen(?:a|ar)\b/.test(zt) && s >= 300 || /^(?:almuerzo|almorzar)\b/.test(zt) && s < 300 || /\b(?:cine|concierto|discoteca)\b/.test(zt) && s >= 60 && s <= 600)) s += 720; if (noct && s === null) { s = Math.min(1410, Math.max(1290, ...plan(k).filter(x => !x.f && x.s >= 1080).map(x => x.e))); f = dicho = true; por = s === 1290 ? 'Media hora antes de las 22:00.' : 'Apenas termine lo último del día.'; }
   let atras = false, quita = null;
   if (ref && s === null) {
     const x = ref.x, n = x.t.trim(); k = ref.k; f = true; dicho = true;

@@ -71,11 +71,15 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Hecho en "Surgió algo": botón Hablar en es-PE (el WebView no trae reconocimiento de voz propio).
 - Lo dictado pasa por `leer()` y muestra la misma propuesta. Nunca aplicar sin confirmar.
 - Convertir números hablados: "a las cuatro y media", "dos horas", "mediodía".
+- Duración (`duracion.js`): "el evento de ahora cámbialo a 3 horas", "que X dure…", "alarga X hasta las…" cambian el bloque que ya está, nunca crean otro. `sinRodeo` quita "te digo que…" y las quejas del inicio. `vacioT` impide agendar nombres sin sentido ("Te digo"): pregunta. `corrigeT` arregla al abrir los que se crearon así.
+- Entreno (`gimnasios.js`): sugiere horario y lugar, no ejercicios, según horario del gimnasio, viaje y tipo de día. Lugares, horas y viajes: `PRIV.gyms`; el que ya no usa: `PRIV.gymBaja` (se cambia una sola vez, con Deshacer).
+- Fin de semana en pareja (`juntos.js`): entrenar juntos, solo salir o sin ella, un día o todos. Sin respuesta no cambia nada; pregunta cada viernes desde `PRIV.juntos.desde`.
+- Recuadro de Hoy (`avisos.js`): solo sugerencias vivas del día, sin frases ni chistes. Esos salen a veces en la charla.
 - Órdenes: "me demoré 30 minutos", "hoy no voy al gym", "pasa Proyecto IA a mañana".
 
 ## Alarmas
 - Pedido: si cambia el horario, cambian solas las alarmas del celular. Vía elegida, sin servidor ni tokens: la app de Android reprograma sus alarmas con su propia agenda. La página solo avisa mientras está abierta (`avisaToca`).
-- Fines de semana: el lugar de entreno varía; no corregirlo ni proponerlo.
+- Fines de semana: el lugar de entreno varía. Jarvis puede sugerir hora y lugar entre los de `PRIV.gyms`, pero nunca lo cambia solo.
 - La app es dueña de sus alarmas: `AlarmManager.setAlarmClock`. Android no permite leer ni editar las alarmas ya creadas en la app Reloj.
 - Tras cada cambio aplicado: cancelar y reprogramar las alarmas de los próximos 7 días. Sin duplicados: un id estable por fecha y bloque.
 - Por defecto: alarma fuerte al inicio del primer bloque del día y aviso 10 min antes de citas y traslados. Ajustable por bloque: alarma, aviso o nada.

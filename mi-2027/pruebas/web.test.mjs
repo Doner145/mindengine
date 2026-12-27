@@ -440,7 +440,7 @@ test('lo que no tiene fecha queda en su lista y se le busca espacio', async () =
   assert.deepEqual(p.errores, []);
 });
 test('órdenes habladas: cambian lo agendado, siempre tras confirmar', async () => {
-  const p = await abrir({ ahora: new Date('2027-01-04T10:00:00-05:00') }); if (await p.isVisible('#dl')) await p.click('#df button');
+  const p = await abrir({ ahora: new Date('2027-01-04T10:00:00-05:00'), extra: { yo: { main: { reg0: 1 } } } }); if (await p.isVisible('#dl')) await p.click('#df button');
   const di = async t => { const q = async () => JSON.stringify({ ...await disco(p), charla: 0 }), n = await q(); await p.evaluate(t => window.dictado(t), t); assert.equal(await q(), n, 'nada cambia sin confirmar'); return resp(p).textContent(); }, L = k => p.evaluate(k => plan(k).map(x => x.t + ' ' + T(x.s) + '-' + T(x.e)), k);
   assert.match(await di('pasa proyecto a mañana a las cinco de la tarde'), /Ahora: martes.*5.*17:00 a 19:00/s); await toco(p); assert.ok((await L('2027-01-05')).includes('Proyecto 17:00-19:00')); assert.ok(!(await L('2027-01-04')).some(x => /Proyecto/.test(x)));
   assert.match(await di('Me demoré treinta minutos.'), /Trabajo.*(08:00 a|hasta las) 12:30/s); await p.evaluate(() => dictado('sí')); assert.ok((await L('2027-01-04')).includes('Trabajo 08:00-12:30'), 'basta contestar sí'); assert.ok((await L('2027-01-04')).includes('Almuerzo 12:30-13:30'), 'lo que sigue se corre');
@@ -949,7 +949,7 @@ test('la conversación queda guardada como historial y se puede borrar', async (
 });
 test('recomienda lecturas sin novelas, ejercicios y consejos; una frase o un chiste sale solo', async () => {
   const p = await abrir({ extra: yaAcomodado() });
-  assert.match(await p.textContent('#cReco'), /Leer .*, de /s); assert.match(await p.textContent('#cJar .frase'), /\S{3,}/);
+  assert.equal(await p.locator('#cJar .frase').count(), 0, 'en Hoy no van frases célebres');
   const a = await digo(p, 'recomiéndame un libro de finanzas'); assert.match(a, /Tema: finanzas/); assert.notEqual(await digo(p, 'otro'), a); assert.match(await digo(p, 'recomiéndame una novela'), /no recomendarle novelas/);
   assert.match(await digo(p, 'dame una rutina de piernas'), /Sentadilla|Prensa/); assert.match(await digo(p, 'dame una frase de un matemático'), /De: /); assert.match(await digo(p, 'quiero ahorrar más'), /Finanzas/);
   let sal = 0; for (let i = 0; i < 9; i++) { await digo(p, '¿qué hora es?'); sal += await resp(p).locator('.sal').count(); } assert.ok(sal >= 2 && sal <= 3, 'de vez en cuando: ' + sal);
@@ -1072,4 +1072,52 @@ test('sábado y domingo: un botón cambia entre entreno y descanso, sin trabajo,
   await p.getByRole('button', { name: 'Deshacer' }).first().click(); await p.waitForTimeout(300); assert.deepEqual(await dia('2027-01-10'), a);
   await digo(p, 'este sábado descanso'); await p.click('#df .go'); assert.deepEqual(await dia('2027-01-09'), ['Desayuno 07:00', 'Bañarse 08:00', 'Ordenar cuarto 08:30', 'Influencer IA 09:00', 'Almuerzo 12:00'], 'sin un sábado de descanso, lo calcula');
   assert.match(await digo(p, 'este sábado descanso'), /Ya está así.*descanso/s); await digo(p, 'el sábado voy a entrenar'); await p.click('#df .go'); assert.ok((await dia('2027-01-09')).includes('Entrenamiento 06:00')); assert.deepEqual(p.errores, []);
+});
+const GYMS = { salida: 'Sol', gym: { o: 'Gimnasio Oficina', c: 'Gimnasio Norte' }, gymBaja: { id: 'b1', re: 'gimnasio viejo', por: 'Gimnasio Norte' }, juntos: { wd: 0, desde: '2027-01-10', gym: { 6: 'oeste', 0: 'sur' }, ida: 60, vta: 60 }, gyms: [
+  { id: 'norte', n: 'Gimnasio Norte', c: 'Norte', re: 'gimnasio norte|norte', uso: ['casa'], h: [[9, 15], [6, 23], [6, 23], [6, 23], [6, 23], [6, 23], [8, 18]], ida: 30, vta: 30 }, { id: 'este', n: 'Gimnasio Este', c: 'Este', re: 'gimnasio este', uso: ['casa', 'finde'], h: [[7, 13], [6, 22], [6, 22], [6, 22], [6, 22], [6, 22], [6, 22]], ida: 30, vta: 30 },
+  { id: 'sur', n: 'Gimnasio Sur', c: 'Sur', re: 'gimnasio sur|sur', uso: ['finde'], h: [[6, 16], [5, 23], [5, 23], [5, 23], [5, 23], [5, 23], [6, 18]], ida: 50, vta: 60 }, { id: 'oficina', n: 'Gimnasio Oficina', c: 'Oficina', re: 'gimnasio oficina', uso: ['ofi'] }, { id: 'oeste', n: 'Gimnasio Oeste', c: 'Oeste', re: 'gimnasio oeste', uso: ['salida'], ida: 70, vta: 90 }] };
+const calGym = () => { const cal = {}; for (const [w, D] of [['2027-01-04', { '2027-01-05': 'c', '2027-01-07': 'c', '2027-01-09': 's', '2027-01-10': 'd' }], ['2027-01-11', { '2027-01-12': 'c', '2027-01-16': 's', '2027-01-17': 'd' }], ['2027-01-18', { '2027-01-24': 'd' }]]) cal[w] = { n: 3, v: 1, ev: Object.entries(D).flatMap(([k, q]) => ({
+  c: [['Alistarse', 300, 330], ['Ir a entrenar', 330, 360], ['Entrenamiento', 360, 450, 'Gimnasio Viejo'], ['Regresar a casa', 450, 480], ['Trabajo', 480, 1020]], s: [['Alistarse', 280, 310], ['Ir a entrenar', 310, 360], ['Entrenamiento', 360, 450, 'Gimnasio Sur'], ['Regresar a casa', 450, 510], ['Desayuno', 510, 570], ['Proyecto IA', 570, 720], ['Almuerzo', 720, 780]],
+  d: [['Desayuno', 420, 480], ['Ordenar cuarto', 480, 510], ['Influencer IA', 510, 720], ['Almuerzo', 720, 780], ['Proyecto IA', 810, 1020], ['Cena', 1170, 1230]] })[q].map(([t, s, e, l]) => ({ i: t + s + k, t, k, s, e, c: '', ...(l ? { l } : {}) }))) }; return cal; };
+const diaP = (p, k) => p.evaluate(k => plan(k).filter(x => x.s < 1080).map(x => `${x.t.trim()} ${T(x.s)}`), k);
+test('cambia solo el gimnasio que ya no usa y sugiere horario y lugar para entrenar, no ejercicios', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T19:00:00-05:00'), priv: { ...GYMS, juntos: null }, extra: { cal: calGym(), yo: { main: { sem27: true, reg0: 1 } } } }); if (await p.isVisible('#dl')) await p.keyboard.press('Escape'); await p.clock.runFor(31000);
+  const lug = () => p.evaluate(() => ['2027-01-05', '2027-01-07', '2027-01-12', '2027-01-09'].map(k => entG(k).l)); assert.deepEqual(await lug(), ['Gimnasio Norte', 'Gimnasio Norte', 'Gimnasio Norte', 'Gimnasio Sur']);
+  let t = await digo(p, '¿dónde me conviene entrenar el sábado?'); assert.match(t, /Sur, de 06:00 a 07:30, saliendo a las 05:10.*Este.*ahorra 50 min.*Norte \(abre a las 08:00\)/s); t = await digo(p, '¿dónde me conviene entrenar el domingo?'); assert.match(t, /no tiene entreno.*Este, de 07:00 a 08:30/s);
+  t = await digo(p, 'recomiéndame entrenamiento'); assert.match(t, /semana/); assert.doesNotMatch(t, /Sentadilla|Prensa|Press/); assert.match(await digo(p, 'dame una rutina de piernas'), /Sentadilla|Prensa/);
+  assert.match(await digo(p, '¿a qué hora abre el gimnasio norte el domingo?'), /de 09:00 a 15:00/); assert.match(await digo(p, 'el sábado entreno en el gimnasio norte'), /tarde para usted.*Este/s); await digo(p, 'dejarlo como está');
+  await digo(p, 'el sábado entreno en el gimnasio este'); await toco(p); assert.deepEqual((await diaP(p, '2027-01-09')).slice(0, 6), ['Alistarse 05:00', 'Ir a entrenar 05:30', 'Entrenamiento 06:00', 'Regresar a casa 07:30', 'Desayuno 08:00', 'Proyecto IA 09:00']);
+  await digo(p, 'el gimnasio este abre a las 8 los domingos'); assert.match(await digo(p, '¿dónde me conviene entrenar el domingo?'), /Sur, de 06:00/); assert.deepEqual(p.errores, []);
+});
+test('el domingo con la pareja: entrenar juntos, solo salir o sin ella, un día o todos', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-08T19:00:00-05:00'), priv: GYMS, extra: { cal: calGym(), yo: { main: { sem27: true, reg0: 1, dom1: 1, gymB: 'b1' } } } }); if (await p.isVisible('#dl')) await p.keyboard.press('Escape'); await p.clock.runFor(31000);
+  assert.match(await p.evaluate(() => CH.L.filter(m => m.L).map(m => m.L.join(' ')).join(' ')), /¿el domingo.* sale con Sol\?/, 'pregunta el viernes'); const k = '2027-01-10', a = await diaP(p, k); assert.deepEqual(a, ['Desayuno 07:00', 'Ordenar cuarto 08:00', 'Influencer IA 08:30', 'Almuerzo 12:00', 'Proyecto IA 13:30'], 'nada cambia sin su respuesta');
+  const pon = async (j, n) => { await p.evaluate(k => cambiarTipo(k), k); if (n !== undefined) await p.click(`#dl [data-n="${n}"]`); await p.click(`#dl [data-j=${j}]`); await p.click('#df .go'); };
+  await pon('entrena'); assert.deepEqual(await diaP(p, k), ['Alistarse 04:40', 'Ir a entrenar 05:10', 'Entrenamiento con Sol 06:00', 'Desayuno 08:00', 'Sol 09:00', 'Regresar a casa 10:30', 'Ordenar cuarto 11:30', 'Almuerzo 12:00', 'Proyecto IA 13:30']); assert.equal(await p.evaluate(k => entG(k).l, k), 'Gimnasio Sur');
+  await pon('sale'); assert.deepEqual((await diaP(p, k)).slice(0, 5), ['Alistarse 06:30', 'Desayuno 07:00', 'Ir al encuentro 08:00', 'Sol 09:00', 'Regresar a casa 10:30']); await pon('no'); assert.deepEqual(await diaP(p, k), a, 'sin ella vuelve igual');
+  await digo(p, 'el domingo salgo con Sol a las 3 de la tarde'); assert.equal(await p.inputValue('#jA'), '15:00'); await p.click('#df .go'); assert.ok((await diaP(p, k)).includes('Sol 15:00')); assert.ok((await diaP(p, k)).includes('Influencer IA 08:30')); await pon('no'); assert.deepEqual(await diaP(p, k), a);
+  await digo(p, 'todos los domingos entreno con Sol'); assert.ok(await p.isChecked('#jT')); await p.click('#df .go'); for (const d of [k, '2027-01-17', '2027-01-24']) assert.ok((await diaP(p, d)).includes('Entrenamiento con Sol 06:00'), d);
+  await p.evaluate(() => HACE.deshacer()); for (const d of [k, '2027-01-17', '2027-01-24']) assert.ok(!(await diaP(p, d)).some(x => /Sol/.test(x)), d); assert.deepEqual(p.errores, []);
+});
+test('en Hoy, Jarvis sugiere según el día y cambia solo; "Alistarse" es verde', async () => {
+  const p = await abrir({ extra: yaAcomodado() }), v = () => p.evaluate(() => vivoJ().map(x => x[2])), T1 = new Set(); for (let i = 0; i < 14; i++) { for (const t of await v()) T1.add(t.replace(/\d+/g, '')); await p.clock.runFor(601000); }
+  assert.ok(T1.size >= 4, [...T1].join(' | ')); assert.ok([...T1].some(t => /estrés/.test(t))); assert.ok(await p.locator('#cJar .rc').count() <= 2); assert.equal(await p.evaluate(() => colores({ t: 'Alistarse', a: 'aseo', cat: '' })[0]), '#b0e6ae'); assert.deepEqual(p.errores, []);
+});
+const TIA = { items: {}, yo: { main: { sem27: true, reg0: 1 } } }, dia4 = L => ({ '2027-01-04': { n: 3, v: 1, ev: L.map(([t, s, e]) => ({ i: t + s, t, k: '2027-01-04', s, e, c: '' })) } });
+const TREN = [['Regresar a casa', 510, 600], ['Ordenar cuarto', 600, 630], ['Influencer IA', 630, 720], ['Almuerzo', 720, 780], ['Proyecto IA', 810, 1020], ['Cena', 1170, 1230]];
+test('cambiar cuánto dura "el evento de ahora": se alarga ese, no se crea otro', async () => {
+  const p = await abrir({ rutina: null, ahora: new Date('2027-01-04T09:55:00-05:00'), extra: { ...TIA, cal: dia4(TREN) } }), n = () => p.evaluate(() => [plan(today()).length, Object.keys(S.items).length].join()), a = await n();
+  for (const q of ['Te digo que el evento de ahora de regresar a casa lo cambies a 3 horas', 'el evento de ahora cámbialo a 3 horas', 'cambia el evento actual a 3 horas', 'que regresar a casa dure 3 horas', 'pon regresar a casa de 3 horas', 'alarga regresar a casa hasta las 11:30', 'no, lo que quiero es que regresar a casa dure 3 horas', 'alarga lo de ahora 1 hora y media más', 'Jarvis hubo una avería en el tren y me tomará 3 horas regresar a casa, cámbialo']) {
+    const t = await digo(p, q); assert.match(t, /Regresar a casa terminaría a las 11:30, no a las 10:00/, q + ' => ' + t); assert.equal(await n(), a, q); await digo(p, 'no'); }
+  await digo(p, 'reduce regresar a casa a 1 hora'); assert.match(await resp(p).textContent(), /terminaría a las 09:30/); await digo(p, 'no');
+  await digo(p, 'Te digo que el evento de ahora de regresar a casa lo cambies a 3 horas'); await digo(p, 'sí'); assert.equal(await n(), a); const h = await horas(p); assert.equal(h['Regresar a casa'], '08:30-11:30'); assert.ok(!Object.keys(h).some(t => /digo/i.test(t)));
+  for (const q of ['te digo que', 'hubo una avería', 'cámbialo ya']) { await digo(p, q); assert.equal(await n(), a, q); }
+  assert.match(await digo(p, 'agenda pasear al perro mañana a las 6 de la tarde por 1 hora'), /Paseará al perro/); assert.deepEqual(p.errores, []);
+});
+test('corrige al abrir el bloque "Te digo" que creó por error y alarga el de verdad', async () => {
+  const id = 'nx1', it = { t: 'Te digo', a: 'familia', date: '2027-01-04', s: '09:55', e: '12:55', flex: true }, q = 'Te digo que el evento de ahora de regresar a casa lo cambies a 3 horas', mal = { 'Regresar a casa': [510, 595], 'Ordenar cuarto': [775, 805], 'Influencer IA': [805, 895], Almuerzo: [895, 955], 'Proyecto IA': [955, 1165] };
+  const cal = dia4(TREN.map(([t, s, e]) => [t, ...mal[t] || [s, e]])); for (const e of cal['2027-01-04'].ev) e.i = e.t + TREN.find(x => x[0] === e.t)[1];
+  const D = [...TREN.filter(x => mal[x[0]]).map(([t, s, e]) => ({ i: t + s, a: { k: '2027-01-04', t, s, e, c: '' }, d: { k: '2027-01-04', t, s: mal[t][0], e: mal[t][1], c: '' } })), { it: id, d: it }];
+  const p = await abrir({ rutina: null, saluda: true, ahora: new Date('2027-01-04T10:05:00-05:00'), extra: { ...TIA, items: { [id]: it }, cal, cambios: { cx1: { v: +new Date('2027-01-04T09:56:00-05:00'), q, r: ['x'], n: 1, D } } } }); await p.clock.runFor(31000);
+  const h = await horas(p); assert.equal(h['Regresar a casa'], '08:30-11:30', JSON.stringify(h)); assert.ok(!('Te digo' in h)); assert.equal(await p.evaluate(() => 'nx1' in S.items && !S.items.nx1?.del), false); assert.match(await p.evaluate(() => CH.L.map(m => (m.L || []).join(' ')).join(' ')), /error mío/); assert.deepEqual(p.errores, []);
 });
