@@ -19,8 +19,8 @@ android {
         applicationId = "com.mi2027.agenda"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     signingConfigs {
@@ -38,6 +38,8 @@ android {
 
     // La página y los datos iniciales se leen de sus carpetas. Sin datos/rutina.json la app arranca vacía.
     sourceSets["main"].assets.srcDirs("../web", "../datos")
+    // La voz de Jarvis está en pausa: sus 33 MB no van en la app. Al retomarla, quitar "<dir>voz".
+    androidResources.ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>voz"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

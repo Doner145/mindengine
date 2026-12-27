@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.speech.RecognizerIntent
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -21,6 +22,7 @@ import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,10 +39,21 @@ class MainActivity : ComponentActivity() {
     private lateinit var puente: Puente
     private lateinit var repositorio: Repositorio
     private val disco = Executors.newSingleThreadExecutor()
+    private val red = Executors.newSingleThreadExecutor()
     private var margenes = ""
 
     private val exportarA = registerForActivityResult(CreateDocument("application/json")) { uri -> uri?.let(::exportar) }
     private val importarDe = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::importar) }
+
+    // Escucha la app de voz del celular (la de Google): por eso esta no necesita permiso de micrófono ni de internet.
+    private val dictarCon = registerForActivityResult(StartActivityForResult()) { r ->
+        val texto = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        when {
+            !texto.isNullOrEmpty() -> web.evaluateJavascript("window.dictado?.(${JSONObject.quote(texto)})", null)
+            r.resultCode == RESULT_OK || r.resultCode == RecognizerIntent.RESULT_NO_MATCH -> decir("No escuché nada. Toca Hablar e inténtalo de nuevo.")
+            r.resultCode != RESULT_CANCELED -> decir("El dictado del celular falló. Revisa tu internet o el permiso de micrófono de la app de Google.")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -48,10 +61,13 @@ class MainActivity : ComponentActivity() {
         repositorio = Repositorio(BaseDatos.de(this))
         puente = Puente(
             repositorio,
-            rutinaInicial = ::rutinaIncluida,
+            rutinaInicial = { incluido("rutina.json") },
             pedirExportar = { runOnUiThread { abrir { exportarA.launch("mi-2027-copia-${LocalDate.now()}.json") } } },
             // Muchos celulares no reconocen el tipo .json: se muestran todos los archivos y se revisa el contenido.
             pedirImportar = { runOnUiThread { abrir { importarDe.launch(arrayOf("*/*")) } } },
+            clima = { red.execute { Clima.leer()?.let { t -> runOnUiThread { if (!isDestroyed) web.evaluateJavascript("window.llegaClima?.(${JSONObject.quote(t)})", null) } } } },
+            agendaInicial = { incluido("agenda.json") },
+            pedirDictado = { runOnUiThread { abrir("Tu celular no tiene dictado. Instala o activa la app de Google.") { dictarCon.launch(DICTADO) } } },
         )
         web = crearWeb()
         val marco = FrameLayout(this).apply {
@@ -91,6 +107,7 @@ class MainActivity : ComponentActivity() {
         (web.parent as? FrameLayout)?.removeView(web)
         web.destroy()
         disco.shutdown()
+        red.shutdownNow()
         super.onDestroy()
     }
 
@@ -102,6 +119,8 @@ class MainActivity : ComponentActivity() {
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
         settings.allowContentAccess = false
+        settings.blockNetworkLoads = true // la página nunca sale a internet
+        settings.textZoom = minOf(settings.textZoom, 100) // con la letra grande del sistema, los textos se salían de sus tarjetas
         addJavascriptInterface(puente, "Android")
         val archivos = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this@MainActivity))
@@ -127,8 +146,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun rutinaIncluida(): String? = try {
-        assets.open("rutina.json").bufferedReader().use { it.readText() }
+    private fun incluido(archivo: String): String? = try {
+        assets.open(archivo).bufferedReader().use { it.readText() }
     } catch (e: FileNotFoundException) {
         null
     }
@@ -160,10 +179,10 @@ class MainActivity : ComponentActivity() {
         if (!isDestroyed) web.evaluateJavascript("window.decir?.(${JSONObject.quote(mensaje)})", null)
     }
 
-    private fun abrir(selector: () -> Unit) = try {
+    private fun abrir(falta: String = "Tu celular no tiene una app para elegir archivos.", selector: () -> Unit) = try {
         selector()
     } catch (e: ActivityNotFoundException) {
-        decir("Tu celular no tiene una app para elegir archivos.")
+        decir(falta)
     }
 
     private fun avisarCaida() {
@@ -191,6 +210,10 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         var ultimaCaida = 0L
+        val DICTADO: Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PE")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "¿Qué surgió?")
         const val PAGINA = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html"
         const val POLITICA = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
         const val MAXIMO = 5_000_000

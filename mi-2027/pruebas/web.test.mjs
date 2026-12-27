@@ -41,7 +41,7 @@ before(async () => {
 });
 after(async () => { await navegador?.close(); servidor?.close(); });
 
-async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, jarvis = { voz: 'equipo', nombre: '0' } } = {}) {
+async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, jarvis = { voz: 'equipo', nombre: '0', hablar: '1' } } = {}) {
   const ctx = await navegador.newContext({ viewport: { width: ancho, height: 844 }, timezoneId: 'America/Lima', locale: 'es-PE' });
   const p = await ctx.newPage();
   p.errores = [];
@@ -50,8 +50,9 @@ async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, 
   p.on('request', r => r.url().startsWith(url) || p.errores.push('Pide algo de internet: ' + r.url()));
   await p.clock.install({ time: ahora });
   await p.addInitScript(j => { for (const c in j) if (localStorage.getItem('jarvis_' + c) === null) localStorage.setItem('jarvis_' + c, j[c]); }, jarvis);
-  await p.addInitScript(([rutina, extra]) => {
+  await p.addInitScript(([rutina, extra, conJ]) => {
     const d = { items: {}, base: rutina ? { main: rutina } : {}, days: {}, lista: {}, notas: {}, mapas: {}, yo: {}, cal: {}, senal: {}, ...extra };
+    if (conJ) (d.yo.main ||= {}).sinJarvis = false;
     let pendiente = null, mostrar = null;
     window.falla = '';
     window.disco = d;
@@ -64,7 +65,7 @@ async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, 
       confirmarImportacion: () => { Object.assign(d, pendiente); return ''; },
       exportar: () => { window.exporto = true; }, importar: () => {}
     };
-  }, [rutina, extra]);
+  }, [rutina, extra, jarvis.no !== true]);
   await p.goto(url);
   return p;
 }
@@ -433,6 +434,51 @@ test('lo que no tiene fecha queda en su lista y se le busca espacio', async () =
   await p.click('#cLista [data-a=lsVer] >> nth=0'); await p.click('#dc .seg [data-p] >> nth=0'); await p.click('#df .go'); await p.waitForFunction(() => Object.keys(disco.lista).length === 1 && Object.values(disco.items).some(x => x.t === 'Dentista'));
   assert.deepEqual(p.errores, []);
 });
+test('órdenes habladas: cambian lo agendado, siempre tras confirmar', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T10:00:00-05:00') }); if (await p.isVisible('#dl')) await p.click('#df button');
+  const di = async t => { if (await p.isVisible('#dl')) await p.keyboard.press('Escape'); const n = JSON.stringify(await disco(p)); await p.evaluate(t => window.dictado(t), t); assert.equal(JSON.stringify(await disco(p)), n, 'nada cambia sin confirmar'); return await p.isVisible('#dl') ? await p.textContent('#dt') + ' ' + await p.textContent('#dc') : await msg(p); }, L = k => p.evaluate(k => plan(k).map(x => x.t + ' ' + T(x.s) + '-' + T(x.e)), k);
+  assert.match(await di('pasa proyecto a mañana a las cinco de la tarde'), /Ahora: martes.*5.*17:00 a 19:00/s); await p.click('#df .go'); assert.ok((await L('2027-01-05')).includes('Proyecto 17:00-19:00')); assert.ok(!(await L('2027-01-04')).some(x => /Proyecto/.test(x)));
+  assert.match(await di('Me demoré treinta minutos.'), /Trabajo.*08:00 a 12:30/s); await p.click('#df .go'); assert.ok((await L('2027-01-04')).includes('Trabajo 08:00-12:30'));
+  assert.match(await di('cancela el almuerzo de mañana'), /Quitar Almuerzo.*Martes/s); await p.click('#df .go'); assert.ok(!(await L('2027-01-05')).some(x => /Almuerzo/.test(x))); assert.ok((await L('2027-01-04')).some(x => /Almuerzo/.test(x)), 'solo ese día');
+  assert.match(await di('ya terminé el trabajo'), /como cumplido/); await p.click('#df .go'); assert.equal(await p.evaluate(() => estado(today(), plan(today()).find(x => x.t === 'Trabajo')).v), 1);
+  assert.match(await di('me demoré'), /Dime cuánto/); for (const t of ['cancelar Netflix', 'pasa por mi mamá a las 5', 'cambiar el aceite del carro el sábado']) { await p.fill('#q', ''); await di(t); assert.ok(await p.isVisible('#dc .tt'), t + ' sigue siendo una actividad nueva'); }
+  assert.deepEqual(p.errores, []);
+});
+test('Mostrar Jarvis empieza en no: sin icono ni micrófono, y se puede volver a mostrar', async () => {
+  const p = await abrir({ jarvis: { no: true, voz: 'equipo' } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  assert.ok(await p.isHidden('#jarB')); await p.evaluate(() => { window.pidioMic = 0; navigator.mediaDevices.getUserMedia = async () => { pidioMic++; throw 0; }; }); await p.click('#cHero'); assert.equal(await p.evaluate(() => pidioMic), 0);
+  await p.click('[data-v=yo] >> visible=true'); await p.click('text=Mostrar Jarvis: no'); assert.ok(await p.isVisible('#jarB')); await p.click('text=Mostrar Jarvis: sí'); assert.ok(await p.isHidden('#jarB')); assert.deepEqual(p.errores, []);
+});
+test('desplazarse con el dedo no mueve la carita ni el sol; tocar o ir hacia los lados, sí', async () => {
+  const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, timezoneId: 'America/Lima', locale: 'es-PE' }), p = await ctx.newPage(), E = []; p.on('pageerror', e => E.push(e.message));
+  await p.addInitScript(r => { const d = { items: {}, base: { main: r }, days: {}, lista: {}, notas: {}, mapas: {}, yo: {}, cal: {}, senal: {} }; window.disco = d; window.Android = { leerTodo: () => JSON.stringify(d), guardar: (c, i, j) => { d[c][i] = JSON.parse(j); return ''; }, borrar: () => '', importacionPendiente: () => '', exportar() {}, importar() {} }; }, RUTINA);
+  await p.clock.install({ time: AHORA }); await p.goto(url); if (await p.isVisible('#dl')) await p.click('#df button');
+  const cdp = await ctx.newCDPSession(p), dedo = async (x, y, dx, dy) => { const t = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); await t('touchStart', x, y); for (let i = 1; i <= 10; i++) await t('touchMove', x + dx * i / 10, y + dy * i / 10); await t('touchEnd'); await p.clock.runFor(300); };
+  const centro = async (s, fx = .5, fy = .5) => { await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), s); await p.clock.runFor(200); const q = await p.locator(s).boundingBox(); return [q.x + q.width * fx, q.y + q.height * fy]; }, cs = () => p.evaluate(() => Object.values(disco.days).map(d => d.cs).filter(Boolean)), Y = () => p.evaluate(() => scrollY);
+  let [x, y] = await centro('#mPad', .8, .7), y0 = await Y(); await dedo(x, y, 6, -160); assert.deepEqual(await cs(), []); assert.ok(await Y() > y0 + 60, 'la página se desplaza');
+  [x, y] = await centro('#mPad', .5, .5); await dedo(x, y, 110, 4); assert.equal((await cs()).length, 1, 'hacia los lados sí marca');
+  [x, y] = await centro('#mPad', .1, .5); await p.touchscreen.tap(x, y); await p.clock.runFor(300); assert.equal(await p.evaluate(() => Object.values(Object.values(disco.days).find(d => d.cs).cs)[0].a), 1, 'un toque marca');
+  const sol = () => p.evaluate(() => document.getElementById('astro').style.left), s0 = await (async () => { [x, y] = await centro('#orb', .5, .4); return sol(); })(); await dedo(x, y, 4, -150); assert.equal(await sol(), s0); assert.ok(await p.isHidden('#oH'));
+  [x, y] = await centro('#orb', .5, .4); await dedo(x, y, 120, 3); assert.notEqual(await sol(), s0); assert.ok(await p.isVisible('#oH')); await p.clock.runFor(6000); assert.equal(await sol(), s0, 'vuelve solo a su hora'); assert.deepEqual(E, []); await ctx.close();
+});
+test('clima: recomienda según lo que toca, y dice cuándo no es un pronóstico', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T05:00:00-05:00'), extra: { items: { a: { t: 'Salida', a: 'salida', date: '2027-01-04', s: '12:00', e: '14:00' }, b: { t: 'Ir a entrenar', a: 'ruta', date: '2027-01-05', s: '05:10', e: '05:40' } } } });
+  if (await p.isVisible('#dl')) await p.click('#df button'); assert.match(await p.textContent('.clima'), /26° \/ 20°.*Sol fuerte.*Salida.*12:00.*bloqueador.*lo normal en Lima/s);
+  const r = await p.evaluate(() => { const time = [], t = [], u = [], ll = []; for (const k of ['2027-01-04', '2027-01-05']) for (let h = 0; h < 24; h++) { time.push(k + 'T' + String(h).padStart(2, '0') + ':00'); t.push(h < 8 ? 15.2 : 21); u.push(h === 12 ? 5 : 0); ll.push(h === 13 && k.endsWith('04') ? 80 : 0); } const d = leeClima(JSON.stringify({ hourly: { time, temperature_2m: t, uv_index: u, precipitation_probability: ll } })); set('yo/clima', d); draw(); return [leeClima('<html>'), leeClima('{"hourly":{"time":[]}}'), consejoClima('2027-01-05')]; }).catch(e => e.message);
+  assert.deepEqual(r.slice(0, 2), [null, null]); assert.match(r[2], /casaca: hará 15° al salir a las 05:10/); const c = await p.textContent('.clima'); assert.match(c, /21° \/ 15°.*Puede llover.*Salida/s); assert.doesNotMatch(c, /lo normal/); assert.deepEqual(p.errores, []);
+});
+test('Hablar usa el reconocimiento del navegador si no hay dictado', async () => {
+  const p = await abrir(); if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.evaluate(() => { window.SpeechRecognition = class { constructor() { window.rec = this; } start() { this.on = 1; } stop() { this.onend(); } }; }); await p.click('.mic'); assert.match(await p.textContent('.mic'), /Te escucho/); assert.equal(await p.evaluate(() => rec.lang), 'es-PE');
+  await p.evaluate(() => { rec.onresult({ results: [[{ transcript: 'dentista el martes a las cuatro de la tarde' }]] }); rec.onend(); }); assert.equal(await p.inputValue('#dc .tt'), 'Dentista'); await p.click('#df button >> text=Cancelar');
+  await p.click('.mic'); await p.evaluate(() => { rec.onerror({ error: 'not-allowed' }); rec.onend(); }); assert.match(await msg(p), /permiso del micrófono/); assert.match(await p.textContent('.mic'), /Hablar/); assert.deepEqual(p.errores, []);
+});
+test('en la app, Hablar usa el dictado del celular; Jarvis solo escribe', async () => {
+  const p = await abrir({ jarvis: { nombre: '0' } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.evaluate(() => { window.SpeechRecognition = window.webkitSpeechRecognition = undefined; }); await p.click('.mic'); assert.match(await msg(p), /Windows|teclado/, 'sin dictado explica qué hacer');
+  await p.evaluate(() => { window.pidio = 0; window.puente.dictar = () => { pidio++; dictado('dentista el martes a las cuatro de la tarde'); }; }); await p.click('.mic'); assert.equal(await p.evaluate(() => pidio), 1); assert.equal(await p.inputValue('#dc .tt'), 'Dentista'); assert.match(await p.inputValue('#q'), /dentista el martes/); await p.click('#df button >> text=Cancelar');
+  await p.evaluate(() => { window.sono = 0; if (VOZ) VOZ.speak = () => sono++; window.Worker = class { constructor() { sono++; } }; }); await p.click('#jarB'); await p.clock.runFor(3000); assert.ok((await p.textContent('#jarT')).length > 20); assert.doesNotMatch(await p.textContent('#jar'), /Repetir|Silencio|voz alta|No pude|aplausos/); assert.equal(await p.evaluate(() => sono), 0); assert.deepEqual(p.errores, []);
+});
 test('Jarvis varía sus frases y nunca dice su propio nombre', async () => {
   const p = await abrir({ extra: { lista: { a: { t: 'Dentista', n: 1, d: false } } } });
   const r = await p.evaluate(() => { const o = {}; for (const q of ['abrir', 'hola', 'toca', 'manana', 'hoy', 'semana', 'bien', 'chiste', 'nose', 'analisis', 'animo']) o[q] = [...Array(12)].map(() => informe(q).join(' ')); return o; });
@@ -444,7 +490,7 @@ test('Jarvis varía sus frases y nunca dice su propio nombre', async () => {
   assert.ok(new Set(r.abrir).size >= 11, 'al aplaudir casi nunca saluda igual'); assert.deepEqual(p.errores, []);
 });
 test('la voz de Jarvis se calcula en el equipo, sin internet', { skip: !existsSync(new URL('voz/jarvis.onnx', web)) && 'falta web/voz: correr voz.sh' }, async () => {
-  const p = await abrir({ jarvis: { nombre: '0' } }); if (await p.isVisible('#dl')) await p.click('#df button');
+  const p = await abrir({ jarvis: { nombre: '0', hablar: '1' } }); if (await p.isVisible('#dl')) await p.click('#df button');
   const r = await p.evaluate(async () => { const x = await genera('Buenos días, señor. Todo listo por aquí.'); let m = 0; for (const v of x) m = Math.max(m, Math.abs(v)); return { s: x.length / propia.hz, m }; });
   assert.ok(r.s > 1.5 && r.s < 6, 'dura ' + r.s); assert.ok(r.m > .03); await p.click('#jarB'); await p.waitForFunction(() => propia.f, null, { timeout: 20000 }); assert.match(await p.textContent('#jarT .dice'), /señor|días/i); await p.click('[data-a=jarCalla]'); assert.equal(await p.evaluate(() => hablando), false); assert.deepEqual(p.errores, []);
 });
@@ -626,8 +672,8 @@ test('web: dos equipos se ven al instante y no se pisan', async () => {
   await ctx.close();
 });
 
-test('Outlook manda: se lee por páginas todo 2027, y cambiarlo pide confirmar', async () => {
-  const datos = { base: { main: RUTINA }, yo: { main: { cals: ['Otro', 'No existe'] } } }, pedidos = [], cambios = [];
+test('los eventos de Outlook se traen una sola vez; después la agenda es propia y se edita aquí', async () => {
+  const datos = { base: { main: RUTINA } }, pedidos = [], cambios = [];
   const ev = (k, t, a, b, o = {}) => ({ id: `id-${k}-${t}-${a}`, subject: t + ' ', start: { dateTime: `${k}T${a}:00.0000000`, timeZone: 'SA Pacific Standard Time' }, end: { dateTime: `${k}T${b}:00.0000000`, timeZone: 'SA Pacific Standard Time' }, showAs: 'busy', isAllDay: false, isCancelled: false, location: null, ...o });
   const dia = k => [...Array(6)].map((_, i) => ev(k, 'Bloque ' + i, `0${i + 4}:00`, `0${i + 4}:30`)).concat(ev(k, 'Proyecto IA', '18:00', '19:00', { categories: ['Categoría Púrpura'] }), ev(k, 'Anulado', '20:00', '21:00', { isCancelled: true }));
   const mas = (k, n) => new Date(Date.parse(k + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -637,96 +683,98 @@ test('Outlook manda: se lee por páginas todo 2027, y cambiarlo pide confirmar',
   await ctx.exposeFunction('escribir_', async (x, d) => { const [c, i] = x.split('/'); datos[c] ||= {}; if (d) datos[c][i] = d; else delete datos[c][i]; });
   await ctx.exposeFunction('outlook_', async (s, t, x) => {
     assert.equal(s, 'Microsoft 365');
-    if (t !== 'outlook_calendar_search') { if (falla) return { error: falla }; cambios.push([t, x]); return [{ ok: true }]; }
+    if (t !== 'outlook_calendar_search') { cambios.push([t, x]); return [{ ok: true }]; }
+    if (falla) return { error: falla };
     const k = x.afterDateTime.slice(0, 10);
-    if (x.calendarName === 'No existe') return { error: { code: 'tool_error', message: 'NOT_FOUND' } };
-    if (x.calendarName) return [ev(k, 'Reunión semanal', '15:00', '16:00'), { totalResultCount: 1 }];
     pedidos.push([k, x.offset]);
     const L = [...Array(7)].flatMap((_, i) => dia(mas(k, i))).concat({ ...ev(k, 'Feriado inventado', '00:00', '00:00'), end: { dateTime: mas(k, 1) + 'T00:00:00' }, isAllDay: true });
     return [...L.slice(x.offset, x.offset + 25), { moreResults: true, totalResultCount: L.length }];
   });
   await ctx.clock.setFixedTime(AHORA);
   const p = await abrirWeb(ctx, url, true);
-  for (let i = 0; i < 400 && Object.keys(datos.cal || {}).length < 53; i++) await new Promise(r => setTimeout(r, 100));
-  const S = Object.keys(datos.cal).sort();
-  assert.deepEqual([S[0], S.at(-1), S.length], ['2026-12-28', '2027-12-27', 53], 'todo el año');
+  await p.waitForFunction(() => typeof S !== 'undefined' && S.yo.main?.propio, null, { timeout: 60000 }); assert.match(await msg(p), /eventos copiados.*ya no depende de Outlook/);
+  for (let i = 0; i < 100 && Object.keys(datos.cal || {}).length < 53; i++) await new Promise(r => setTimeout(r, 50));
+  const S1 = Object.keys(datos.cal).sort(); assert.deepEqual([S1.at(-1), S1.includes('2026-12-28')], ['2027-12-27', true], 'todo el año');
   assert.deepEqual(pedidos.filter(x => x[0] === '2027-01-04').map(x => x[1]).sort((a, b) => a - b), [0, 25, 50]);
-  assert.equal(datos.cal['2027-01-04'].ev.length, 7 * 7 + 2, 'sin los anulados y con el otro calendario');
+  assert.equal(datos.cal['2027-01-04'].ev.length, 7 * 7 + 1, 'sin los anulados');
   if (await p.isVisible('#dl')) await p.click('#df button');
-  assert.ok(!/Almuerzo|Gym/.test(await p.textContent('#cAgenda')), 'la rutina inicial deja su lugar a Outlook');
+  assert.ok(!/Almuerzo|Gym/.test(await p.textContent('#cAgenda')), 'la rutina inicial deja su lugar a los eventos');
   await p.click('nav [data-v=semana]');
-  await p.waitForFunction(() => /Outlook al día/.test(document.getElementById('cSem').textContent));
   const color = (t, k) => p.locator(`.bk[aria-label^="${t}"][data-k="${k}"]`).evaluate(b => [b.style.getPropertyValue('--c'), b.classList.contains('pas')]);
   assert.deepEqual(await color('Proyecto IA', '2027-01-07'), ['#d6d1f9', false], 'el color de su categoría');
-  assert.deepEqual(await color('Reunión semanal', '2027-01-04'), ['#b3d2e6', false]);
   assert.deepEqual(await color('Bloque 0', '2027-01-04'), ['#aed4ee', true], 'lo pasado se apaga');
+  const horas = (t, k) => p.evaluate(([t, k]) => plan(k).filter(x => x.t === t).map(x => T(x.s)), [t, k]);
   await arrastrar(p, '.bk[aria-label^="Proyecto IA"][data-k="2027-01-07"]', '2027-01-08', 1200);
-  assert.match(await p.textContent('#dc'), /Antes: jueves 7.*18:00.*Ahora: viernes 8.*20:00 a 21:00/s);
-  assert.equal(cambios.length, 0, 'nada cambia antes de confirmar');
-  await p.click('#df .go');
-  await p.waitForFunction(() => /Cambiado en tu Outlook/.test(document.getElementById('aviso').textContent));
-  assert.deepEqual(cambios[0], ['outlook_update_event', { eventId: 'id-2027-01-07-Proyecto IA-18:00', start: { dateTime: '2027-01-08T20:00:00', timeZone: 'SA Pacific Standard Time' }, end: { dateTime: '2027-01-08T21:00:00', timeZone: 'SA Pacific Standard Time' } }]);
-  assert.equal(await p.locator('.bk[aria-label^="Proyecto IA"][data-k="2027-01-08"]').count(), 2);
-  falla = { code: 'needs_reauth', message: 'x' };
-  await p.click('.bk[aria-label^="Proyecto IA"][data-k="2027-01-06"]'); await p.fill('#fS', '12:00'); await p.click('#df .go');
-  await p.click('#df .go');
-  await p.waitForFunction(() => /No se cambió.*Vuelve a conectarla/.test(document.getElementById('aviso').textContent));
-  assert.match(await p.getAttribute('.bk[aria-label^="Proyecto IA"][data-k="2027-01-06"]', 'aria-label'), /18:00/);
-  assert.deepEqual(p.errores, []);
+  assert.match(await p.textContent('#dc'), /Antes: jueves 7.*18:00.*Ahora: viernes 8.*20:00 a 21:00/s); assert.deepEqual(await horas('Proyecto IA', '2027-01-07'), ['18:00'], 'nada cambia antes de confirmar');
+  await p.click('#df .go'); assert.deepEqual([await horas('Proyecto IA', '2027-01-07'), await horas('Proyecto IA', '2027-01-08')], [[], ['18:00', '20:00']]);
+  // Toda la serie: mismo día de la semana y hora, de ahí en adelante; y se deshace.
+  await p.click('.bk[aria-label^="Proyecto IA"][data-k="2027-01-06"]'); await p.fill('#fS', '12:00'); await p.fill('#fT', 'Mi proyecto'); await p.click('#df .go'); await p.waitForSelector('#fT2'); assert.match(await p.textContent('#dc'), /También los 51 miércoles que siguen/); await p.check('#fT2'); await p.click('#df .go');
+  assert.match(await msg(p), /52 bloques cambiados/); assert.deepEqual([await horas('Mi proyecto', '2027-01-06'), await horas('Mi proyecto', '2027-06-09'), await horas('Mi proyecto', '2027-01-05')], [['12:00'], ['12:00'], []]);
+  await p.click('#aviso button'); assert.deepEqual([await horas('Mi proyecto', '2027-06-09'), await horas('Proyecto IA', '2027-06-09')], [[], ['18:00']]);
+  await p.click('.bk[aria-label^="Proyecto IA"][data-k="2027-01-05"]'); await p.click('#df >> text=Quitar'); await p.waitForFunction(() => /^Quitar/.test(document.getElementById('dt').textContent)); await p.click('#df .go'); assert.deepEqual([await horas('Proyecto IA', '2027-01-05'), await horas('Proyecto IA', '2027-01-12')], [[], ['18:00']], 'solo esa fecha');
+  // Al volver a abrir no lee Outlook, y no se escribió nada en él.
+  for (let i = 0; i < 100 && datos.cal['2027-01-04'].ev.some(x => x.k === '2027-01-05' && /Proyecto/.test(x.t)); i++) await new Promise(r => setTimeout(r, 50));
+  const n = pedidos.length, q = await abrirWeb(ctx, url, true); await q.waitForFunction(() => typeof S !== 'undefined' && S.cal['2027-01-04']); assert.deepEqual(await q.evaluate(() => plan('2027-01-05').some(x => x.t === 'Proyecto IA')), false); assert.equal(pedidos.length, n); assert.deepEqual(cambios, []);
+  // Traer otra vez avisa que se pierden los cambios, y si Outlook falla no se toca nada.
+  if (await q.isVisible('#dl')) await q.click('#df button'); falla = { code: 'needs_reauth', message: 'x' }; await q.click('nav [data-v=yo]'); await q.click('text=Traer otra vez de Outlook'); assert.match(await q.textContent('#dc'), /se pierden/); await q.click('#df .go');
+  await q.waitForFunction(() => /Vuelve a conectarla/.test(document.getElementById('aviso').textContent)); assert.equal(await q.evaluate(() => plan('2027-01-05').some(x => x.t === 'Proyecto IA')), false);
+  assert.deepEqual([...p.errores, ...q.errores], []);
   await ctx.close();
 });
 
-test('Outlook: cambiar el tipo de día pide confirmar, y se puede deshacer', async () => {
+test('cambiar el tipo de día pide confirmar, y se puede deshacer', async () => {
   const datos = { base: { main: RUTINA } }, hechos = []; let ev = ['2027-01-04', '2027-01-11'].flatMap(semTipos);
   const f = (k, m) => ({ dateTime: `${k}T${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`, timeZone: 'SA Pacific Standard Time' }), min = d => +d.slice(11, 13) * 60 + +d.slice(14, 16);
   const ctx = await navegador.newContext({ timezoneId: 'America/Lima', locale: 'es-PE', viewport: { width: 1280, height: 2100 } });
   await ctx.exposeFunction('leer_', c => datos[c] || {});
-  await ctx.exposeFunction('escribir_', async (x, d) => { const [c, i] = x.split('/'); datos[c] ||= {}; if (d) datos[c][i] = d; else delete datos[c][i]; });
+  await ctx.exposeFunction('escribir_', async (x, d) => { const [c, i] = x.split('/'); if (c === 'cal') hechos.push(i); datos[c] ||= {}; if (d) datos[c][i] = d; else delete datos[c][i]; });
   await ctx.exposeFunction('outlook_', async (s, t, x) => {
     if (t === 'outlook_calendar_search') { const a = x.afterDateTime.slice(0, 10), b = x.beforeDateTime.slice(0, 10), L = ev.filter(e => e.k >= a && e.k < b); return [...L.slice(x.offset, x.offset + 25).map(e => ({ id: e.i, subject: e.t, start: f(e.k, e.s), end: f(e.k, e.e), showAs: 'busy', location: e.l || '', categories: [] })), { totalResultCount: L.length }]; }
-    hechos.push(t);
-    if (t === 'outlook_delete_event') ev = ev.filter(e => e.i !== x.eventId);
-    else if (t === 'outlook_update_event') Object.assign(ev.find(e => e.i === x.eventId), { s: min(x.start.dateTime), e: min(x.end.dateTime), ...(x.location !== undefined ? { l: x.location } : {}) });
-    else { const i = 'nuevo' + hechos.length; ev.push({ i, t: x.subject, k: x.start.dateTime.slice(0, 10), s: min(x.start.dateTime), e: min(x.end.dateTime) }); return [{ id: i }]; }
-    return [{ ok: true }];
+    throw new Error('la página no debe escribir en Outlook');
   });
+  const o = '2026-12-05'; for (const [n, s, e, l] of [['Alistarse', 260, 290], ['Ir a entrenar', 290, 360], ['Entrenamiento - Pierna', 360, 480, 'Gimnasio Este'], ['Desayuno', 480, 540], ['Salida', 540, 630], ['Regresar a casa', 630, 720], ['Almuerzo', 720, 780]]) ev.push({ i: 'v' + s, t: n, k: o, s, e, l });
   await ctx.clock.setFixedTime(new Date('2027-01-04T04:00:00-05:00'));
   const p = await abrirWeb(ctx, url, true);
-  await p.waitForFunction(() => typeof S !== 'undefined' && S.cal['2027-01-11']?.n === 3);
+  await p.waitForFunction(() => typeof S !== 'undefined' && S.yo.main?.propio, null, { timeout: 60000 }); await new Promise(r => setTimeout(r, 1500)); hechos.length = 0; const cal = () => p.evaluate(() => Object.values(S.cal).flatMap(w => w.ev));
   if (await p.isVisible('#dl')) await p.click('#df button');
-  const foto = k => ev.filter(e => e.k === k).map(e => e.t + e.s + '-' + e.e).sort(), antes = foto('2027-01-08');
+  const foto = async k => (await cal()).filter(e => e.k === k).map(e => e.t + e.s + '-' + e.e).sort(), antes = await foto('2027-01-08');
   await p.click('#cObj >> text=Descansar el viernes');
   assert.match(await p.textContent('#dc'), /Quedas con 4 entrenos.*Se quita.*Entrenamiento.*Cambia.*Alistarse/s);
   assert.equal(hechos.length, 0, 'nada cambia antes de confirmar');
   await p.click('#df .go');
   await p.waitForFunction(() => /Viernes 8: casa, sin entreno/.test(document.getElementById('aviso').textContent));
-  assert.deepEqual(foto('2027-01-08'), ['Alistarse390-420', 'Cena1050-1110', 'Desayuno420-480', 'Trabajo480-1020']);
-  assert.equal(hechos.slice(0, 2).concat(hechos.slice(-3)).join().match(/update.*update.*delete.*delete.*delete/) !== null, true, 'quita al final');
+  assert.deepEqual(await foto('2027-01-08'), ['Alistarse390-420', 'Cena1050-1110', 'Desayuno420-480', 'Trabajo480-1020']);
   await p.click('#aviso button');
   await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent));
-  assert.deepEqual(foto('2027-01-08'), antes);
+  assert.deepEqual(await foto('2027-01-08'), antes);
+  // Órdenes habladas sobre los bloques propios: preguntan antes y se deshacen.
+  const orden = async (x, bien) => { const n = hechos.length; await p.fill('#q', x); await p.click('[data-q=q]'); const t = await p.textContent('#dt') + ' ' + await p.textContent('#dc'); assert.equal(hechos.length, n, 'sin confirmar no cambia nada'); await p.click('#df .go'); await p.waitForFunction(r => new RegExp(r).test(document.getElementById('aviso').textContent), bien); return t; };
+  const vuelve = async () => { await p.click('#aviso button'); await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent)); };
+  const jue = await foto('2027-01-07'); assert.match(await orden('Cancela la cena del jueves.', 'Cena salió'), /Quitar Cena.*Jueves/s); assert.deepEqual(await foto('2027-01-07'), jue.filter(x => !/^Cena/.test(x))); await vuelve(); assert.deepEqual(await foto('2027-01-07'), jue);
+  await ctx.clock.setFixedTime(new Date('2027-01-04T06:00:00-05:00')); const lun = await foto('2027-01-04'), min1 = L => Object.fromEntries(L.map(x => { const m = x.match(/^(.*?)(\d+)-(\d+)$/); return [m[1] + (m[1] === 'Regresar a casa' ? m[2] > 900 : ''), [+m[2], +m[3]]]; })), a1 = min1(lun);
+  assert.match(await orden('me demoré diez minutos', 'corrido 10 min'), /Demora de 10 min.*Entrenamiento/s); const b1 = min1(await foto('2027-01-04')); assert.equal(b1.Entrenamiento[1], a1.Entrenamiento[1] + 10); assert.deepEqual(b1.Trabajo, a1.Trabajo, 'el trabajo no se corre'); assert.deepEqual(b1.Cena, a1.Cena, 'un espacio libre absorbe la demora'); await vuelve(); assert.deepEqual(await foto('2027-01-04'), lun);
+  await ctx.clock.setFixedTime(new Date('2027-01-04T04:00:00-05:00'));
   // Sin oficina hasta una fecha: junta los días, pide confirmar una sola vez y se deshace
-  const todo = () => JSON.stringify(ev.map(e => [e.k, e.t, e.s, e.e, e.l || '']).sort()), orig = todo(), n0 = hechos.length;
+  const todo = async () => JSON.stringify((await cal()).map(e => [e.k, e.t, e.s, e.e, e.l || '']).sort()), orig = await todo(), n0 = hechos.length;
   const pide = async x => { await p.fill('#q', x); await p.click('[data-q=q]'); };
   assert.deepEqual(await p.evaluate(() => S.cal['2027-01-04'].ev.filter(x => x.k === '2027-01-06').map(x => x.t).includes('Ir al trabajo')), true);
   await pide('Hasta el 8 de enero no voy a la oficina');
   assert.match(await p.textContent('#dt'), /Sin oficina hasta el 8 de enero/); assert.match(await p.textContent('#dc'), /Lunes, 4.*Ir al trabajo.*Miércoles, 6.*Ir al trabajo/s); assert.equal(hechos.length, n0);
   await p.click('#df .go'); await p.waitForFunction(() => /desde casa hasta el 8 de enero/.test(document.getElementById('aviso').textContent));
-  assert.equal(ev.some(e => e.k <= '2027-01-08' && e.t === 'Ir al trabajo'), false); assert.ok(ev.some(e => e.k === '2027-01-11' && e.t === 'Ir al trabajo'), 'la semana siguiente no cambia');
-  await p.click('#aviso button'); await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent)); assert.equal(todo(), orig);
+  { const ev = await cal(); assert.equal(ev.some(e => e.k >= '2027-01-04' && e.k <= '2027-01-08' && e.t === 'Ir al trabajo'), false); assert.ok(ev.some(e => e.k === '2027-01-11' && e.t === 'Ir al trabajo'), 'la semana siguiente no cambia'); }
+  await p.click('#aviso button'); await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent)); assert.equal(await todo(), orig);
   // Salida con una persona especial: copia la mañana de la última vez, aunque haya que buscarla en semanas viejas
-  const o = '2026-12-05'; for (const [n, s, e, l] of [['Alistarse', 260, 290], ['Ir a entrenar', 290, 360], ['Entrenamiento - Pierna', 360, 480, 'Gimnasio Este'], ['Desayuno', 480, 540], ['Salida', 540, 630], ['Regresar a casa', 630, 720], ['Almuerzo', 720, 780]]) ev.push({ i: 'v' + s, t: n, k: o, s, e, l });
-  const sab = foto('2027-01-09'), n1 = hechos.length; await pide('salida el sábado');
+  const sab = await foto('2027-01-09'), n1 = (await new Promise(r => setTimeout(r, 1200)), hechos.length); await pide('salida el sábado');
   await p.waitForFunction(() => /Salidas: sábado/.test(document.getElementById('dt').textContent)); assert.match(await p.textContent('#dc'), /sábado, 5 de diciembre.*Cambia.*Entrenamiento 06:00 a 08:00, en Gimnasio Este.*Se agrega.*Salida 09:00 a 10:30/s); assert.equal(hechos.length, n1);
   await p.click('#df .go'); await p.waitForFunction(() => /Salidas quedó en tu sábado/.test(document.getElementById('aviso').textContent));
-  assert.deepEqual(foto('2027-01-09'), ['Alistarse260-290', 'Desayuno480-540', 'Entrenamiento360-480', 'Ir a entrenar290-360', 'Regresar a casa630-720', 'Salida540-630']);
+  assert.deepEqual(await foto('2027-01-09'), ['Alistarse260-290', 'Desayuno480-540', 'Entrenamiento360-480', 'Ir a entrenar290-360', 'Regresar a casa630-720', 'Salida540-630']);
   assert.deepEqual(await p.evaluate(() => { const x = plan('2027-01-09').find(x => x.t === 'Salida'); return [x.a, colores(x)[0], x.fix, palabra('2027-01-09').x.t, area('Entrenar con ella')]; }), ['salida', '#f7c2e0', true, 'Salida', 'salud']);
-  await p.click('#aviso button'); await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent)); assert.deepEqual(foto('2027-01-09'), sab);
+  await p.click('#aviso button'); await p.waitForFunction(() => /volvió como estaba/.test(document.getElementById('aviso').textContent)); assert.deepEqual(await foto('2027-01-09'), sab);
   // Un gimnasio por tipo de día
   await p.click('nav [data-v=yo]'); await p.fill('#gC', 'Gimnasio Norte'); await p.locator('#gC').blur(); await p.click('#df button >> text=Cancelar');
   await p.fill('#gO', 'Gimnasio Sur'); await p.locator('#gO').blur(); assert.match(await p.textContent('#dc'), /en Gimnasio Norte.*en Gimnasio Sur/s);
   await p.click('#df .go'); await p.waitForFunction(() => /Gimnasio corregido/.test(document.getElementById('aviso').textContent));
-  const l = k => ev.find(e => e.k === k && e.t === 'Entrenamiento').l; assert.deepEqual([l('2027-01-05'), l('2027-01-11')], ['Gimnasio Norte', 'Gimnasio Sur']);
+  const L1 = await cal(), l = k => L1.find(e => e.k === k && e.t === 'Entrenamiento').l; assert.deepEqual([l('2027-01-05'), l('2027-01-11')], ['Gimnasio Norte', 'Gimnasio Sur']);
   assert.deepEqual(p.errores, []);
   await ctx.close();
 });

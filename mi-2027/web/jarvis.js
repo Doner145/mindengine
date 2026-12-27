@@ -8,6 +8,8 @@ const puntos = v => (/^es[-_](pe|419|mx|us|co|ar|cl)/i.test(v.lang) ? 2 : 0) + (
 // Lo escrito se lee mal en voz alta: "18:30" pasa a "6 y 30 de la tarde".
 const hablado1 = t => t.replace(/\b(\d{1,2}):(\d\d)\b/g, (_, h, m) => (h % 12 || 12) + (+m ? ' y ' + (m === '30' ? 'media' : +m) : '') + (+h < 5 ? ' de la madrugada' : +h < 12 ? ' de la mañana' : +h < 13 ? ' del mediodía' : +h < 19 ? ' de la tarde' : ' de la noche'))
   .replace(/\ba las 1( |$)/g, 'a la 1$1').replace(/\blas 1( |$)/g, 'la 1$1').replace(/\b1 h\b/g, '1 hora').replace(/\bh\b/g, 'horas').replace(/\b1 min\b/g, '1 minuto').replace(/\bmin\b/g, 'minutos').replace(/\bIA\b/g, 'I A');
+// En pausa a pedido del usuario: Jarvis solo escribe. Para retomarla, poner true y volver a subir web/voz/ (ver CLAUDE.md).
+const CON_VOZ = memoria.lee('hablar') === '1';
 let turnoV = 0, hablando = false, textoV = '';
 function callar() { turnoV++; hablando = false; VOZ?.cancel(); try { propia.f?.stop(); } catch { /* ya había terminado */ } propia.f = null; }
 // ---------- Su voz propia ----------
@@ -46,7 +48,8 @@ async function hablaPropia(L, yo, { va, fin, mudo, prep }) {
 }
 // Habla frase por frase: algunos navegadores cortan los textos largos.
 function hablar(L, o = {}) {
-  callar(); const yo = turnoV; textoV = sig(L.join(' ')); hablando = true; if (hayPropia()) { hablaPropia(L, yo, o); return true; }
+  callar(); const yo = turnoV; if (!CON_VOZ) { setTimeout(() => yo === turnoV && o.fin?.()); return false; }
+  textoV = sig(L.join(' ')); hablando = true; if (hayPropia()) { hablaPropia(L, yo, o); return true; }
   const { va, fin, mudo: mudo1 } = o, mudo = () => { hablando = false; mudo1?.(); }; if (!VOZ) { mudo(); return false; }
   const V = voces(), v = V.find(x => x.voiceURI === memoria.lee('voz')) || V[0]; let i = 0, empezo = false;
   const sigue = () => {

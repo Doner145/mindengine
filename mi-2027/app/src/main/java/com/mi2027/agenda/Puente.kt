@@ -12,6 +12,9 @@ class Puente(
     private val rutinaInicial: () -> String?,
     private val pedirExportar: () -> Unit,
     private val pedirImportar: () -> Unit,
+    private val pedirDictado: () -> Unit = {},
+    private val clima: () -> Unit = {},
+    private val agendaInicial: () -> String? = { null },
 ) {
     private var pendiente: Copia? = null
     private var porMostrar: String? = null
@@ -19,6 +22,7 @@ class Puente(
     @JavascriptInterface
     fun leerTodo(): String = try {
         repositorio.sembrar(rutinaInicial())
+        repositorio.sembrarAgenda(agendaInicial)
         Respaldo.agrupar(repositorio.todos()).toString()
     } catch (e: Exception) {
         JSONObject().put("error", e.message ?: e.toString()).toString()
@@ -35,6 +39,14 @@ class Puente(
 
     @JavascriptInterface
     fun importar() = pedirImportar()
+
+    /** Abre el reconocimiento de voz del celular. El texto vuelve por window.dictado. */
+    @JavascriptInterface
+    fun dictar() = pedirDictado()
+
+    /** Pide el pronóstico de Lima. Llega por window.llegaClima; sin internet no pasa nada y vale lo normal del mes. */
+    @JavascriptInterface
+    fun pedirClima() = clima()
 
     /** Entrega una sola vez el resultado de revisar el archivo elegido. "" si no hay nada nuevo. */
     @JavascriptInterface

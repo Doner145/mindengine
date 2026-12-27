@@ -22,6 +22,9 @@ interface DocumentoDao {
     @Query("SELECT COUNT(*) FROM documentos")
     fun contar(): Int
 
+    @Query("SELECT COUNT(*) FROM documentos WHERE coleccion = :coleccion")
+    fun contarDe(coleccion: String): Int
+
     @Upsert
     fun guardar(documentos: List<Documento>)
 
@@ -54,6 +57,13 @@ class Repositorio(private val base: BaseDatos) {
     fun sembrar(rutina: String?) {
         if (rutina == null) return
         base.runInTransaction { if (dao.contar() == 0) dao.guardar(Respaldo.interpretar(rutina).documentos) }
+    }
+
+    /** Carga una sola vez la agenda incluida ({"cal":{lunes:semana}}): solo si aún no hay ninguna semana guardada. */
+    fun sembrarAgenda(leer: () -> String?) {
+        if (dao.contarDe("cal") > 0) return
+        val cal = JSONObject(leer() ?: return).getJSONObject("cal")
+        base.runInTransaction { dao.guardar(cal.keys().asSequence().map { Documento("cal", it, cal.getJSONObject(it).toString()) }.toList()) }
     }
 
     fun todos(): List<Documento> = dao.todos()

@@ -31,7 +31,9 @@
         };
       }
     },
+    ...(A.pedirClima ? { pedirClima: () => A.pedirClima() } : {}),
     recargar() { leer(); Object.keys(oyentes).forEach(emitir); },
+    ...(A.dictar ? { dictar: () => A.dictar() } : {}),
     exportar: () => A.exportar(),
     importar: () => A.importar(),
     // Archivo elegido y ya revisado por la app, a la espera de que el usuario confirme. null si no hay.

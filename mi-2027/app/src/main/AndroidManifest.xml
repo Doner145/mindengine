@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sin permiso de INTERNET a propósito: la app funciona sola y los datos no salen del celular. -->
+<!-- INTERNET solo lo usa Clima.kt, para pedir el pronóstico de Lima. La página no puede salir a internet y ningún dato sale del celular. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"
@@ -21,6 +23,9 @@
     </application>
 
     <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="market" />

@@ -8,15 +8,19 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Al trabajar en el proyecto: leer solo los archivos necesarios, agrupar cambios y responder corto.
 
 ## Punto de partida
-- `web/`: la misma página para la app y para la web. `nucleo.js` tiene la lógica (`plan()`, `leer()`, `reflow()`), `app.js` la pantalla, `paisajes.js` los 18 fondos, el sol y la carita de ánimo, `puente.js` los datos en Android y `conexiones.js` lo que solo hay en la web: Outlook y el uso de la computadora. Conservar su diseño.
-- Colecciones: `items`, `base`, `days`, `lista`, `notas`, `mapas`, `yo`, `cal` (copia de Outlook por semana, id = lunes) y `senal` (actividad por cuarto de hora). Una nueva va también en `Respaldo.COLECCIONES`.
+- `web/`: la misma página para la app y para la web. `nucleo.js` tiene la lógica (`plan()`, `leer()`, `reflow()`), `app.js` la pantalla, `paisajes.js` los 18 fondos, el sol y la carita de ánimo, `puente.js` los datos en Android `clima.js` el clima y qué llevar, y `conexiones.js` lo que solo hay en la web: el uso de la computadora y la copia única de Outlook. Conservar su diseño.
+- Colecciones: `items`, `base`, `days`, `lista`, `notas`, `mapas`, `yo`, `cal` (los eventos por semana, id = lunes; vinieron de Outlook y ahora son propios) y `senal` (actividad por cuarto de hora). Una nueva va también en `Respaldo.COLECCIONES`.
 - `datos/rutina.json`: datos iniciales, `items` (bloques semanales, cumpleaños, feriados) y `habits`. Son datos personales: no subirlos a un repositorio público.
 - En la web los datos se guardan con `window.claude.use("db")`, que no existe en Android. Ahí los da un puente local con la misma forma: `collection(c).onSnapshot`, `doc(p).set`, `doc(p).delete`.
 
 ## Horario y cumplimiento
-- Outlook es el horario que manda. La página lo lee completo y solo escribe en él tras confirmar. Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes. Excepción, solo si el usuario lo acepta: `sugerencias()` ofrece ocupar un Proyecto IA, o el trabajo para oficinas (`LUGARES`), sin mover ni borrar ese bloque.
+- La agenda es propia: el usuario ya no quiere usar Outlook. La página copió sus eventos una vez (`traer()`, marca `yo.propio`) y nunca escribe en Outlook. Se editan con `out` (cambiar, crear, quitar), aquí mismo, y siempre tras confirmar; `serie()` aplica el cambio también a los iguales que siguen. En la app van en `datos/agenda.json` (privado, ignorado por git) y se cargan una sola vez.
+- Nada se agenda encima de un bloque fijo: si no cabe, va a pendientes. Excepción, solo si el usuario lo acepta: `sugerencias()` ofrece ocupar un Proyecto IA, o el trabajo para oficinas (`LUGARES`), sin mover ni borrar ese bloque.
+- La página (se sincroniza entre equipos) y la app (solo en el celular) guardan por separado. Pasar cambios de una a otra está pendiente.
+- Clima: `consejoClima(k)` recomienda según lo que toca. La app pide el pronóstico a Open-Meteo (`Clima.kt`, sin clave; el WebView sigue sin internet). La página no puede salir a internet: usa lo normal del mes en Lima y lo dice. Para el pronóstico ahí hace falta que conecte AccuWeather en Claude.
+- Gestos: con el dedo, nada cambia al desplazarse. Lo que se arrastra dentro de la página usa `arrastra()`: solo un toque o un gesto hacia los lados.
 - `estado(k, x)` dice si un bloque se cumplió: primero lo que dijo el usuario (`days.est`), luego lo detectado. Si no alcanza, se pregunta en el cierre del día.
-- Días laborales de 4 tipos: oficina o casa, con o sin entreno (`tipoDia`, `cambioTipo`). Las horas se copian del día parecido más cercano de Outlook, nunca del código. Los viernes son virtuales salvo excepción. Cada tipo de día tiene su gimnasio (`yo.gym`, lo elige el usuario en Yo). El entreno depende de la recuperación: mínimo 4 por semana, 3 seguidos es raro y más de 3 no.
+- Días laborales de 4 tipos: oficina o casa, con o sin entreno (`tipoDia`, `cambioTipo`). Las horas se copian del día parecido más cercano de la agenda, nunca del código. Los viernes son virtuales salvo excepción. Cada tipo de día tiene su gimnasio (`yo.gym`, lo elige el usuario en Yo). El entreno depende de la recuperación: mínimo 4 por semana, 3 seguidos es raro y más de 3 no.
 - Actividad distinta a la planeada: `otraCosa(k)` nota el uso de programas de IA fuera de un Proyecto IA y la página pregunta; lo confirmado va a `days.hice`. En el celular o el navegador no se puede detectar: se anota con "Estoy en otra cosa".
 - Falta detectar el celular (almuerzo sin usarlo) y la ubicación (entrenamiento): solo puede hacerlo la app de Android, y necesita sincronizar con la web.
 - El usuario duerme a más tardar a las 22:00 (`TARDE`); pasada esa hora se avisa que es tarde.
@@ -24,12 +28,15 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Ánimo, energía y estrés: solo lo que marca el usuario, por tramos de 2 horas (`days.cs`). Pidió no calcular ni suponer nada hasta que diga lo contrario.
 - Palabra del día: `palabra(k)` la elige con reglas según el calendario y se abre sola ese día, a la hora de la actividad clave. Hay 200 distintas, según el día, lo que pasó ayer, cómo durmió y lo que viene mañana. Al abrirse queda fija en `days.pal`.
 - Jarvis: asistente que trata al usuario de "señor" y de usted. `dialogo.js` tiene lo que dice y entiende: `di(tema, frases)` no repite las últimas, `CHARLA` son los temas de conversación, `ofrecer()` termina con una pregunta que se contesta con "sí" y `pule()` deja un solo "señor". Solo reconoce lo confirmado o detectado. Tono científico y humor seco, con frases originales (no copiar diálogos de películas); toda cifra se calcula en `calculos()` con datos reales, y con pocos datos lo dice. No debe decir su propio nombre: se activaría a sí mismo.
-- Voz de Jarvis: PENDIENTE, el usuario la dejó para otro día. La actual (Miro) no le gusta, y tampoco las libres de Kokoro y Supertonic 3. Quiere la de Fish Audio con ID `9ae133b0ad8944f588938d6a8f225192`: tono medio (137 Hz), mucha entonación y habla rápida. Plan: grabar las frases una vez, con su clave guardada en el entorno y probando antes el modelo gratuito; pedir permiso antes de pagar o de enviar nombres de actividades. No cambiarla en silencio. `voz.js` (Worker) pasa el español a sonidos y corre un modelo Piper en el equipo: gratis, sin internet ni claves. Los archivos van en `web/voz/`, fuera del repositorio; se traen con `./voz.sh`. `jarvis.js` la reproduce y tiene los oídos. En Android debería servir igual (falta probar). Dos aplausos traen el planificador al frente (`Palmas`, capacidad `microphone`; en la app de escritorio, aun minimizada). "Jarvis, …" escucha solo desde que se abre la página (se apaga con la casilla) y usa el reconocimiento del navegador (capacidad `speech`): solo Chrome en claude.ai, no en las apps de Claude. Con la página cerrada no hay cómo: tocará a la app de Android.
+- "Mostrar Jarvis" (vista Yo, `yo.sinJarvis`) está en "no" por defecto, a pedido del usuario: sin icono, micrófono, aplausos ni nombre.
+- Voz de Jarvis: EN PAUSA (`CON_VOZ` en `jarvis.js`), falló en su celular y se retoma en enero de 2027. Jarvis solo escribe; `web/voz/` no va en la página ni en la app. La actual (Miro) no le gusta, y tampoco las libres de Kokoro y Supertonic 3. Quiere la de Fish Audio con ID `9ae133b0ad8944f588938d6a8f225192`: tono medio (137 Hz), mucha entonación y habla rápida. Plan: grabar las frases una vez, con su clave guardada en el entorno y probando antes el modelo gratuito; pedir permiso antes de pagar o de enviar nombres de actividades. No cambiarla en silencio. `voz.js` (Worker) pasa el español a sonidos y corre un modelo Piper en el equipo: gratis, sin internet ni claves. Los archivos van en `web/voz/`, fuera del repositorio; se traen con `./voz.sh`. `jarvis.js` la reproduce y tiene los oídos. En Android debería servir igual (falta probar). Dos aplausos traen el planificador al frente (`Palmas`, capacidad `microphone`; en la app de escritorio, aun minimizada). "Jarvis, …" escucha solo desde que se abre la página (se apaga con la casilla) y usa el reconocimiento del navegador (capacidad `speech`): solo Chrome en claude.ai, no en las apps de Claude. Con la página cerrada no hay cómo: tocará a la app de Android.
 - Sin fecha: "dentista, no sé cuándo" va a `lista` y muestra dónde cabe lo más antiguo; Jarvis lo recuerda en "Mi semana".
 - Notas: sin pestaña propia. Se crean desde "Surgió algo" ("nota: …", "… agrégalo como nota", o lo que no parece una actividad) y se ven debajo.
 - Mapas: un solo árbol que nace en "Mi 2027"; los cuatro temas del año se crean una sola vez (`siembra`).
 - Salidas con una persona especial: categoría `salida`, rosada, bloque fijo e importante. Escribir su nombre y un día sin hora propone la mañana completa copiada de la última vez (`planSalida`). El nombre y los gimnasios están en `datos/privado.js`, que nunca va al repositorio: al actualizar la página se sube como `privado.js` y se agrega su `<script>` antes de `nucleo.js`.
 - Objetivos: entrenar 4 veces por semana y leer un libro cada 2 meses.
+
+- "Surgió algo" por voz: botón Hablar. En la web usa la capacidad `dictation`; si no está, el reconocimiento del navegador (`oyeUna`); en la app, el del celular (`RecognizerIntent`, sin permisos propios); si no hay ninguno, sugiere el micrófono del teclado. `ordenCambio()` entiende "me demoré 30 minutos", "cancela…", "pasa… a…", "adelanta…" y "ya terminé…"; si ningún bloque coincide, sigue como actividad nueva.
 
 ## Arquitectura
 - Kotlin, una actividad con WebView que carga `web/index.html` desde assets con WebViewAssetLoader. minSdk 29.
@@ -38,13 +45,13 @@ Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del c
 - Incluir las fuentes en la app para que funcione sin internet.
 
 ## Voz
-- Botón de micrófono junto a la barra "Surgió algo". Usar SpeechRecognizer nativo en es-PE (el WebView no trae reconocimiento de voz).
+- Hecho en "Surgió algo": botón Hablar en es-PE (el WebView no trae reconocimiento de voz propio).
 - Lo dictado pasa por `leer()` y muestra la misma propuesta. Nunca aplicar sin confirmar.
 - Convertir números hablados: "a las cuatro y media", "dos horas", "mediodía".
 - Órdenes: "me demoré 30 minutos", "hoy no voy al gym", "pasa Proyecto IA a mañana".
 
 ## Alarmas
-- Pedido: si cambia el horario, cambian solas las alarmas del celular. Vía elegida, sin servidor ni tokens: la app de Android lee el calendario del celular (Outlook sincronizado, permiso de calendario) y, cuando cambia, reprograma sus alarmas. Por comprobar en su celular: que Outlook deje activar "Sincronizar calendarios". La página solo avisa mientras está abierta (`avisaToca`).
+- Pedido: si cambia el horario, cambian solas las alarmas del celular. Vía elegida, sin servidor ni tokens: la app de Android reprograma sus alarmas con su propia agenda. La página solo avisa mientras está abierta (`avisaToca`).
 - Fines de semana: el lugar de entreno varía; no corregirlo ni proponerlo.
 - La app es dueña de sus alarmas: `AlarmManager.setAlarmClock`. Android no permite leer ni editar las alarmas ya creadas en la app Reloj.
 - Tras cada cambio aplicado: cancelar y reprogramar las alarmas de los próximos 7 días. Sin duplicados: un id estable por fecha y bloque.

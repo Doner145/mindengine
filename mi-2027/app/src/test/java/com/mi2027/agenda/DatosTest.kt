@@ -37,6 +37,16 @@ class DatosTest {
         assertEquals(0, vacio.getJSONObject("base").length())
     }
 
+    @Test fun `la agenda incluida se carga una sola vez y no pisa los cambios`() {
+        val agenda = """{"cal":{"2027-01-04":{"n":3,"v":1,"ev":[{"i":"a","t":"Cena","k":"2027-01-04","s":1110,"e":1170}]}}}"""
+        val con = Puente(repo, { rutina }, {}, {}, agendaInicial = { agenda })
+        assertEquals("Cena", JSONObject(con.leerTodo()).getJSONObject("cal").getJSONObject("2027-01-04").getJSONArray("ev").getJSONObject(0).getString("t"))
+        con.guardar("cal", "2027-01-04", """{"n":3,"v":2,"ev":[]}""")
+        assertEquals(0, JSONObject(con.leerTodo()).getJSONObject("cal").getJSONObject("2027-01-04").getJSONArray("ev").length())
+    }
+
+    @Test fun `sin internet el clima no falla`() = assertEquals(null, Clima.leer("http://127.0.0.1:9/"))
+
     @Test fun `guarda, reemplaza y borra`() {
         puente.guardar("days", "2027-01-04", """{"done":{"h1":true}}""")
         puente.guardar("days", "2027-01-04", """{"done":{"h1":false}}""")

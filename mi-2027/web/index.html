@@ -11,9 +11,9 @@
 <main>
 <div id="hoy" class="vista">
  <section id="cHero" class="c hero"><div id="cielo" aria-hidden="true"></div><div id="hero"></div><div id="orb"><svg viewBox="0 0 100 58" preserveAspectRatio="none" aria-hidden="true"><path d="M7.5 41Q40 -27 72.5 41"/></svg><i id="astro"></i><output id="oH" hidden></output><div id="tira"></div><input type="range" id="hora" min="240" max="1435" step="5" aria-label="Recorre las horas de tu día"></div><div id="heroP" class="fila"></div></section>
- <section id="cCaptura" class="c"><h2><svg class="i"><use href="#i-rayo"/></svg>Surgió algo<small>citas, pendientes o notas</small></h2>
+ <section id="cCaptura" class="c"><h2><svg class="i"><use href="#i-rayo"/></svg>Surgió algo<small>escribe o habla</small></h2>
   <textarea id="q" rows="5" aria-label="Escribe lo que surgió, una idea por línea" placeholder="dentista martes 4pm&#10;gym cada lun mié vie 7am&#10;comprar flores&#10;dermatólogo, no sé cuándo&#10;nota: idea para un video"></textarea>
-  <div class="fila"><button class="mic red" data-a="mic" hidden aria-label="Dictar"><svg class="i"><use href="#i-mic"/></svg></button><button class="chip" data-a="ejemplo">llamar a mamá sábado 10am</button><button class="go fin" data-a="ordenar" data-q="q">Buscar espacio</button></div><div id="cLista"></div></section>
+  <div class="fila acc"><button class="mic" data-a="mic" hidden><svg class="i"><use href="#i-mic"/></svg><span>Hablar</span></button><button class="go" data-a="ordenar" data-q="q">Buscar espacio</button></div><button class="chip" data-a="ejemplo">llamar a mamá sábado 10am</button><div id="cLista"></div></section>
  <section id="cTop" class="c"></section>
  <section id="cAgenda" class="c"></section>
  <section id="cRecu" class="c"></section>
@@ -50,4 +50,4 @@
 <button id="jarB" data-a="jarvis" aria-label="Hablar con Jarvis" aria-expanded="false"><i></i><i></i><b></b></button>
 <div id="aviso" role="status" aria-live="polite"></div>
 <dialog id="dl" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div><div class="fila" id="df"></div></dialog>
-<script src="nucleo.js"></script><script src="conexiones.js"></script><script src="paisajes.js"></script><script src="dialogo.js"></script><script src="jarvis.js"></script><script src="app.js"></script></body></html>
+<script src="nucleo.js"></script><script src="clima.js"></script><script src="conexiones.js"></script><script src="paisajes.js"></script><script src="dialogo.js"></script><script src="jarvis.js"></script><script src="app.js"></script></body></html>

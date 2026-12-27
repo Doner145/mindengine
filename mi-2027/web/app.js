@@ -11,6 +11,7 @@ const ICO = {
   semana: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>', anio: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
   mapas: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="m9 11 7-4M9 13l7 4"/>', notas: '<path d="M6 4h9l4 4v12H6zM9 12h7M9 16h5"/>',
   yo: '<circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>', rayo: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>',
+  nube: '<path d="M7 18h10a4 4 0 0 0 .6-7.9A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/>', lluvia: '<path d="M7 14h10a4 4 0 0 0 .6-7.9A6 6 0 0 0 6 7a3.5 3.5 0 0 0 1 7zM8 17l-1 3M13 17l-1 3M18 17l-1 3"/>',
   oja: '<path d="M3 12c3-5 6-7 9-7s6 2 9 7c-3 5-6 7-9 7s-6-2-9-7z"/><circle cx="12" cy="12" r="3"/>', vuelve: '<path d="M4 12a8 8 0 1 0 3-6M4 4v5h5"/>',
   tres: '<path d="m5 12 4 4 10-10"/>', luna: '<path d="M19 14A8 8 0 1 1 10 5a7 7 0 0 0 9 9z"/>', foco: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
   candado: '<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', abierto: '<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',
@@ -37,7 +38,7 @@ function chispas(x, y, c = '#fff') { // al cumplir algo
     s.animate([{ translate: '-50% -50%', scale: 1 }, { translate: `calc(-50% + ${Math.cos(a) * d}px) calc(-50% + ${Math.sin(a) * d}px)`, scale: 0 }], { duration: 650, easing: 'cubic-bezier(.1,.8,.3,1)' }).finished.finally(() => s.remove());
   }
 }
-document.addEventListener('pointerdown', e => {
+const toque = e => {
   ultimo.x = e.clientX; ultimo.y = e.clientY;
   const b = e.target.closest?.(TOCA); if (!b || b.closest('#mundo')) return;
   icono(b);
@@ -48,7 +49,18 @@ document.addEventListener('pointerdown', e => {
   (b.closest('dialog') || document.body).append(caja);
   o.animate([{ scale: 0, opacity: .5 }, { scale: 1, opacity: 0 }], { duration: 520, easing: 'ease-out' }).finished.finally(() => caja.remove());
   mueve(b, late('1', '.94', '1.02', '1'), 320);
-});
+};
+// Con el dedo responde al soltar: al desplazarse por la página nada debe moverse solo.
+document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') toque(e); });
+document.addEventListener('click', e => { if (e.pointerType && e.pointerType !== 'mouse') toque(e); }, true);
+// Arrastrar algo dentro de la página. Con el dedo, hacia arriba o abajo sigue siendo desplazarse: solo cuenta un toque o un gesto hacia los lados.
+function arrastra(caja, dentro, { va, fin, no }) {
+  let g = null;
+  caja.addEventListener('pointerdown', e => { const q = e.target.closest(dentro); if (!q || !e.isPrimary || e.button) return; g = { q, x: e.clientX, y: e.clientY, va: e.pointerType === 'mouse' }; if (g.va) { q.setPointerCapture(e.pointerId); va(e); } });
+  caja.addEventListener('pointermove', e => { if (!g) return; if (!g.va && Math.abs(e.clientX - g.x) > 12 && Math.abs(e.clientX - g.x) > Math.abs(e.clientY - g.y)) { g.va = true; g.q.setPointerCapture(e.pointerId); } if (g.va) va(e); });
+  caja.addEventListener('pointerup', e => { if (!g) return; const o = g; g = null; if (!o.va && Math.hypot(e.clientX - o.x, e.clientY - o.y) > 12) return no?.(); if (!o.va) va(e); fin?.(); });
+  caja.addEventListener('pointercancel', () => { if (!g) return; g = null; no?.(); });
+}
 document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest?.(TOCA); if (b && !b.contains(e.relatedTarget)) icono(b); });
 // Entrada de los bloques: en cascada al abrir la semana, y de lado al cambiar de semana o de día.
 const cascada = () => document.querySelectorAll('#wk .bk').forEach((b, i) => { const c = b.parentNode, n = [...c.parentNode.children].indexOf(c); mueve(b, [{ opacity: 0, translate: '0 -14px', scale: .9 }, { opacity: 1, translate: '0 0', scale: 1 }], 380, { delay: n * 35 + parseFloat(b.style.top) / 10, fill: 'backwards' }); });
@@ -64,7 +76,7 @@ const COL = Object.keys(S), srv = { base: {} }, ok = {}, pend = {}, colas = {};
 COL.filter(c => c !== 'habits').forEach(c => srv[c] = {});
 let ventana = null; // la app de escritorio, si está instalada y abierta
 let jar = null; // { q: tema, L: frases, n: la que dice ahora, habla }
-let db = null, base = {}, cur = today(), view = 'hoy', nota = null, mapa = null, cam = null, arr = null, foco = null, tAviso = 0, out = null, pc = null, filtro = null, conOut = !window.puente && !!window.claude?.use; // conOut: se espera la semana de Outlook antes de preguntar
+let db = null, base = {}, cur = today(), view = 'hoy', nota = null, mapa = null, cam = null, arr = null, foco = null, tAviso = 0, pc = null, filtro = null;
 
 function deriva() {
   const R = {};
@@ -99,6 +111,7 @@ function guardar(w, txt) {
 }
 const dia = (f, k = cur) => { const b = structuredClone(S.days[k] || {}); f(b); set('days/' + k, b); draw(); };
 const cfg = () => S.yo.main || {};
+const conJarvis = () => cfg().sinJarvis === false; // "Mostrar Jarvis": empieza en no
 const conf = f => { const b = structuredClone(cfg()); f(b); set('yo/main', b); draw(); };
 
 // ---------- Pintar sin perder el foco ni lo que se está escribiendo ----------
@@ -160,6 +173,7 @@ function ordenar(txt, listo) {
   if (S1 && S1.s === null && !S1.wd && (area(Ls[0]) === 'salida' || PRIV.salida && sig(Ls[0]).includes(sig(PRIV.salida))) && S1.k > today()) { planSalida(S1.k, !/\bsin (entren|gym)/.test(sig(Ls[0]))); return listo?.(); }
   const T1 = Ls.length === 1 && ordenTipo(Ls[0]);
   if (T1) { cambiarTipo(T1.k, T1); return listo?.(); }
+  if (Ls.length === 1 && ordenCambio(Ls[0])) return listo?.();
   agendar(Ls.map(l => { const n = leer(l, view === 'hoy' && cur > today() ? cur : today()); return { t: n.t, k: n.k, s: n.s, dur: n.s === null ? n.d || (area(n.t) === 'salida' ? 90 : lugar(n.t)?.[1] || area(n.t) === 'familia' && lugar(n.t) ? 60 : 30) : n.e - n.s, wd: n.wd, f: n.f, a: area(n.t, 'familia'), ...(parecenota(l, n) ? { nota: true, orig: l } : {}) }; }), listo);
 }
 // "Hoy no voy al gym", "el jueves voy a oficina": cambian el tipo de día, no agregan un bloque.
@@ -171,6 +185,60 @@ function ordenTipo(txt) {
   if (/\b(no|voy a|ire a|ire al|voy al|toca)\b.*\b(entren\w*|gym|gimnasio)\b|^descanso\b|\bdescansar? del? (gym|entren)/.test(z)) o.ent = !no && !/^descanso|descansar/.test(z);
   return 'ofi' in o || 'ent' in o ? { k: r.k, ...o } : null;
 }
+// "Me demoré 30 minutos", "cancela el almuerzo", "pasa Proyecto IA a mañana", "ya terminé la reunión": cambian lo que ya está en la agenda.
+// Si no hay un bloque con ese nombre devuelve false y sigue como actividad nueva ("cancelar Netflix"). Siempre pregunta antes.
+const DIAX = '(?:hoy|pasado manana|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|\\d{1,2} de [a-z]+)';
+function ordenCambio(txt) {
+  const n = nowM(), hoy = today(); let z = ' ' + sig(hablado(txt.normalize('NFC'))).replace(/[¿?¡!.,;]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  z = z.replace(/^ surgio (algo )?/, ' ').replace(/^ (por favor|quiero que|necesito|puedes) /, ' ');
+  const min = (z.match(/ (\d+(?:\.\d+)?) ?(h|hrs?|horas?|min|minutos) /) || []).slice(1), d = min.length ? Math.round(+min[0] * (min[1][0] === 'h' ? 60 : 1)) : 0;
+  const PAL = t => t.split(' ').filter(w => w.length > 2 && !/^\d/.test(w) && !/^(min|minutos|horas?|para|por|del|las?|los|una?|mis?|con|que|dia|esta|este|hoy|manana|pasado|noche|tarde|lunes|martes|miercoles|jueves|viernes|sabado|domingo|voy|ire|podre|hacer|tener|tengo|hay|favor|bloque|actividad|evento|cita)$/.test(w)).map(w => /^(entren|gym|gimnas)/.test(w) ? 'entren' : w);
+  // El bloque del que se habla: hoy lo que aún no termina; si no, el próximo de la semana. Con día dicho, solo ese día.
+  const busca = (t, k0, desde = n) => { const W = PAL(t); if (!W.length) return null; for (let i = 0; i < (k0 ? 1 : 8); i++) { const k = k0 || add(hoy, i), L = plan(k).filter(x => !x.f && (k !== hoy || x.e > desde) && W.every(w => tiene(x.t, w))), x = L.find(x => x.a !== 'ruta') || L[0]; if (x) return { k, x }; } return null; };
+  const ajeno = x => x.o && !conectado() ? sinOut() : '';
+  const no = (x, m) => { dlg(x.t.trim(), `<p>${E(m)}</p>`); return true; }, dia = k => F(k, { weekday: 'long', day: 'numeric' }), diaDicho = t => { const m = t.match(new RegExp(' (?:de |del |el |los |de el )?(' + DIAX + ') ')); return m ? [leer('x ' + m[1]).k, t.replace(m[0], ' ')] : [null, t]; };
+  const lleva = (k, x, m) => { if (m.k === k && m.s === x.s && m.e === x.e) avisar(x.t.trim() + ' ya está a esa hora.'); else if (x.o) cambiarFecha(k, x, m); else { const r = mover(k, x.id, x.s, m.k, m.s, m.e - m.s), T1 = r.ev[0]; dlg(x.t.trim(), `<p class="pr">Antes: ${E(dia(k))}, ${T(x.s)} a ${T(x.e)}<br><b>Ahora: ${E(dia(m.k))}, ${T(T1.s)} a ${T(T1.e)}</b></p>${r.warn.length ? `<p class="ojo">Se cruza con ${E([...new Set(r.warn)].join(' y '))}, que no se mueve solo.</p>` : ''}${r.ch.length ? '<p class="mut">Para que alcance:</p>' + r.ch.map(c => `<p>${E(c)}</p>`).join('') : ''}`, [['Cancelar'], ['Cambiar', () => guardar(r.w, x.t.trim() + ': ' + dia(m.k) + ', ' + T(T1.s) + '.'), 1]]); } return true; };
+  let m;
+  // Terminé
+  if (m = z.match(/^ (?:ya )?(?:termine|complete|cumpli|acabe)(?: con| de)? (.+)$/)) {
+    const W = PAL(m[1]), x = W.length && plan(hoy).filter(x => x.s <= n && W.every(w => tiene(x.t, w))).sort((a, b) => (a.a === 'ruta') - (b.a === 'ruta') || b.s - a.s)[0]; if (!x) return false;
+    dlg(x.t.trim(), `<p class="pr">¿Marco como cumplido <b>${E(x.t.trim())}</b>, de ${T(x.s)} a ${T(x.e)}?</p>`, [['Cancelar'], ['Sí, cumplido', () => pon1(hoy, [x.id + x.s], 1), 1]]); return true;
+  }
+  // Me demoré / se alargó
+  const largo = z.match(/^ (?:(?:el |la |mi )?(.+?) )?se (?:alargo|extendio|alarga|va a alargar|demoro|atraso|retraso) (.*)$/) || z.match(/^ se (?:alargo|extendio|alarga) (?:el |la |mi )?(.+?) (\d.*)$/);
+  if (largo || /^ (?:hoy )?(?:me|nos) (?:demore|demoro|demoramos|atrase|atraso|retrase|retraso|tarde|voy a (?:demorar|retrasar|tardar))\b|^ (?:voy|estoy|ando) (?:\w+ )?(?:tarde|atrasad|retrasad)|^ (?:tarde|tardare|demorare) /.test(z)) {
+    if (!d) { avisar('Dime cuánto, por ejemplo: "me demoré 30 minutos".', null, 9000); return true; }
+    const q = largo && PAL(largo[1] || '').length ? busca(largo[1], hoy, n - 90) : null; if (largo && PAL(largo[1] || '').length && !q) return false;
+    const L = plan(hoy).filter(x => !x.f), x = q?.x || L.filter(x => x.s <= n && n < x.e).pop() || L.filter(x => x.e <= n && n - x.e <= 60).pop(); if (!x) { avisar('Ahora no tienes una actividad en curso. Dime cuál se alargó.', null, 9000); return true; }
+    if (!x.o) return lleva(hoy, x, { k: hoy, s: x.s, e: Math.min(x.e + d, 1439) });
+    // En la agenda propia: esta termina después y las siguientes se corren solo lo necesario, hasta que un espacio libre absorbe la demora.
+    const pide = ajeno(x), V = pide ? [] : [{ x, s: x.s, e: Math.min(x.e + d, 1439) }], choca = []; let c = x.e + d;
+    for (const y of L.filter(y => y !== x && y.s >= x.e).sort((a, b) => a.s - b.s)) { if (y.s >= c) break; if (!y.o || y.w || y.g || ['trabajo', 'familia', 'salida'].includes(y.a)) { choca.push(y.t.trim()); break; } const s = c, e = c + y.e - y.s; if (e > 1439) { choca.push(y.t.trim()); break; } V.push({ x: y, s, e }); c = e; }
+    if (!V.length) return no(x, pide);
+    proponerDias('Demora de ' + H(d), [{ k: hoy, c: { Q: [], A: [], V, choca } }], 'Horario corrido ' + H(d) + '.', (pide ? `<p class="ojo">${E(x.t.trim())}: ${E(pide)} Muevo solo lo que sigue.</p>` : '') + (c > 1320 ? '<p class="ojo">Así terminarías después de las 22:00.</p>' : '')); return true;
+  }
+  // Cancelar
+  if (m = z.match(/^ (?:cancela|cancelar|cancelame|quita|quitar|elimina|eliminar|borra|borrar|suspende|suspender|se cancelo|se cancela|se suspendio) (.+)$/) || z.match(new RegExp('^ (?:' + DIAX + ' )?(?:ya )?no (?:voy (?:a )?(?:ir )?|ire |podre ir |puedo ir |hay |habra |tengo |tendre |hare |voy a hacer )(?:al? |a la |el |la )?(.+)$'))) {
+    const [k0] = diaDicho(z), q = busca(m[1], k0); if (!q) return false; const { k, x } = q, a = ajeno(x); if (a) return no(x, a);
+    if (x.o) proponerDias('Quitar ' + x.t.trim(), [{ k, c: { Q: [x], A: [], V: [] } }], x.t.trim() + ' salió del ' + dia(k) + '.', '<p class="mut">Se quita solo esa fecha.</p>');
+    else dlg('Quitar ' + x.t.trim(), `<p class="pr"><b>${E(dia(k).replace(/^./, c => c.toUpperCase()))}</b>, ${T(x.s)} a ${T(x.e)}</p><p class="mut">Se quita solo esa fecha.</p>`, [['Cancelar'], ['Quitar', () => A.hoyNo({ k, id: x.id, s: x.s }), 1]]);
+    return true;
+  }
+  // Adelantar o atrasar un rato
+  if (d && (m = z.match(/^ (adelanta|adelantar|atrasa|atrasar|retrasa|retrasar|corre|correr|posterga|pospon|posponer) (.+)$/))) {
+    const [k0, t] = diaDicho(' ' + m[2]), q = busca(t, k0); if (!q) return false; const a = ajeno(q.x), g = m[1].startsWith('adelanta') ? -d : d, s = num(q.x.s + g, 0, 1439 - (q.x.e - q.x.s)); return a ? no(q.x, a) : lleva(q.k, q.x, { k: q.k, s, e: s + q.x.e - q.x.s });
+  }
+  // Mover a otro día u hora
+  if (m = z.match(/^ (?:pasa|pasar|pasame|mueve|mover|mueveme|cambia|cambiar|reprograma|reprogramar|traslada|trasladar|posterga|postergar|pospon|posponer|adelanta|adelantar|atrasa|atrasar) (.+)$/)) {
+    let t = ' ' + m[1], k0 = null; const de = t.match(new RegExp(' (?:de|del) (' + DIAX + ')(?= (?:a|al|para) )')); if (de) { k0 = leer('x ' + de[1]).k; t = t.replace(de[0], ' '); }
+    const i = t.search(new RegExp(' (?:a|al|para)(?: el| la| las| los)? (?:' + DIAX + '|\\d)')), que = i < 0 ? t : t.slice(0, i), q = busca(que, k0); if (!q) return false;
+    const { k, x } = q, a = ajeno(x); if (a) return no(x, a);
+    if (i < 0) { editor(k, x.id, x.s); return true; } // no dijo a cuándo: lo elige ahí
+    const r = leer('x' + t.slice(i)), dur = x.e - x.s; let s = r.s ?? x.s; if (r.s !== null && r.s < 720 && x.s >= 720 && r.s + 720 + dur <= 1380 && !/ am | de la manana /.test(t)) s += 720; // "a las 7", si era de tarde, es de la noche
+    return lleva(k, x, { k: r.f ? r.k : k, s, e: Math.min(s + dur, 1439) });
+  }
+  return false;
+}
 // "Hasta el 1 de enero no voy a la oficina": devuelve la fecha final.
 function ordenRango(txt) {
   const z = sig(txt), MS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -180,24 +248,38 @@ function ordenRango(txt) {
   return /(fin de|termin\w* (el )?)\s*ano|fin de ano/.test(z) ? y + '-12-31' : null;
 }
 const hoja = (x, s, e, l) => `<p><b>${E(x)}</b> <span class="mut">${T(s)} a ${T(e)}${l ? ', en ' + E(l) : ''}</span></p>`, bloqueC = c => [['Se quita', c.Q.map(x => hoja(x.t, x.s, x.e))], ['Cambia', c.V.map(v => hoja(v.x.t, v.s, v.e, v.l))], ['Se agrega', c.A.map(x => hoja(x.t, x.s, x.e))]].map(([n, L]) => L.length ? `<small>${n}</small>${L.join('')}` : '').join('');
-const conectado = () => ['listo', 'leyendo', 'error'].includes(out?.fase);
-// Muestra juntos los cambios de varios días y los hace en Outlook solo si se confirma.
+const sinOut = () => trae ? 'Espera un momento: estoy trayendo tus eventos.' : 'Aún no tengo tus eventos de esa semana.';
+const conectado = () => !trae;
+// ---------- Tu agenda es propia ----------
+// Los eventos viven en `cal`, una semana por documento. Se cambian aquí mismo: ya no hay nada que sincronizar con Outlook.
+let trae = null; // mientras se copian los eventos de Outlook: { n, de }
+const out = {
+  halla: id => { for (const k in S.cal) { const d = previo('cal/' + k), ev = d?.ev.find(z => z.i === id); if (ev) return { k, d, ev }; } },
+  pon(ev) { const k = lunes(ev.k), d = previo('cal/' + k) || { n: 3, v: Date.now(), ev: [] }; if (!set('cal/' + k, { ...d, ev: d.ev.concat(ev) })) throw new Error('Tus datos aún no cargan.'); },
+  quitar(id) { const h = out.halla(id); if (!h) throw new Error('Ese bloque ya no está.'); if (!set('cal/' + h.k, { ...h.d, ev: h.d.ev.filter(z => z !== h.ev) })) throw new Error('Tus datos aún no cargan.'); return h.ev; },
+  cambiar(id, x) { const ev = out.quitar(id); out.pon({ ...ev, k: x.k, s: x.s, e: x.e, ...(x.t ? { t: x.t } : {}), ...(x.l !== undefined ? { l: x.l } : {}) }); },
+  crear(x) { const i = x.o || 'mio' + nid(); out.pon({ i, t: x.t.trim(), c: x.cat || '', k: x.k, s: x.s, e: x.e, ...(x.f ? { f: true } : {}), ...(x.l ? { l: x.l } : {}) }); return i; },
+  causa: e => e?.message || ''
+};
+// Los mismos bloques en las semanas que siguen: igual nombre, día y hora.
+const serie = (k, x) => { const L = []; for (const w in S.cal) if (add(w, 6) > k) for (const z of S.cal[w].ev || []) if (!z.all && z.k > k && z.s === x.s && z.e === x.e && wd(z.k) === wd(k) && corto(z.i) !== x.id && sig(z.t) === sig(out.halla(x.o)?.ev.t || x.t)) L.push(z); return L; };
+const masSerie = (k, x) => { const n = serie(k, x).length; return n ? `<label class="fila"><input type="checkbox" id="fT2"><span>También los ${n} ${NOM[wd(k)] + (/s$/.test(NOM[wd(k)]) ? '' : 's')} que siguen a esa hora</span></label>` : ''; };
+// Muestra juntos los cambios de varios días y los hace solo si se confirma.
 function proponerDias(tit1, P, txt, nota = '', mas = []) {
-  dlg(tit1, nota + P.map(p => `<div class="pr"><b>${E(F(p.k).replace(/^./, c => c.toUpperCase()))}${p.n ? ': ' + E(p.n.toLowerCase()) : ''}</b>${bloqueC(p.c)}${p.c.choca?.length ? `<p class="ojo">Se cruza con ${E(p.c.choca.join(' y '))}. Eso no se toca.</p>` : ''}</div>`).join('') + (conectado() ? '' : '<p class="ojo">Conecta tu Outlook en la vista Yo para poder guardarlo.</p>'), [['Cancelar'], ...mas, ['Cambiar en Outlook', () => { if (!conectado()) return false; aplicarCambios(P, txt); }, 1]]);
+  dlg(tit1, nota + P.map(p => `<div class="pr"><b>${E(F(p.k).replace(/^./, c => c.toUpperCase()))}${p.n ? ': ' + E(p.n.toLowerCase()) : ''}</b>${bloqueC(p.c)}${p.c.choca?.length ? `<p class="ojo">Se cruza con ${E(p.c.choca.join(' y '))}. Eso no se toca.</p>` : ''}</div>`).join('') + (conectado() ? '' : `<p class="ojo">${sinOut()}</p>`), [['Cancelar'], ...mas, ['Cambiar', () => { if (!conectado()) return false; aplicarCambios(P, txt); }, 1]]);
 }
 function sinOficina(a) {
   const D = []; for (let k = today(); k <= a; k = add(k, 1)) if (tipoDia(k)?.ofi && deOutlook(k) && !(k === today() && nowM() >= tipoDia(k).ini)) D.push(k);
   if (!D.length) return avisar('Ya estás en casa todos los días hasta el ' + F(a, { day: 'numeric', month: 'long' }) + '. No hay nada que cambiar.');
   const P = D.map(k => ({ k, n: nomTipo({ ofi: false, ent: tipoDia(k).ent }), c: cambioTipo(k, false, tipoDia(k).ent) })), F1 = P.filter(p => !p.c || p.c.falta), B = P.filter(p => p.c && !p.c.falta);
-  if (!B.length) return avisar('Aún no tengo un día en casa para copiar sus horas. Arma uno en tu Outlook y lo usaré de modelo.');
+  if (!B.length) return avisar('Aún no tengo un día en casa para copiar sus horas. Arma uno en tu agenda y lo usaré de modelo.');
   proponerDias('Sin oficina hasta el ' + F(a, { day: 'numeric', month: 'long' }), B, 'Listo: trabajas desde casa hasta el ' + F(a, { day: 'numeric', month: 'long' }) + '.', F1.length ? `<p class="ojo">No pude preparar ${F1.length === 1 ? 'un día' : F1.length + ' días'}: falta un día parecido de modelo.</p>` : '');
 }
-// "Salida el sábado", sin hora: propone la mañana completa, como la última vez. Busca hasta 12 semanas atrás en Outlook.
-async function planSalida(k, ent = true) {
-  if (!deOutlook(k) || !conectado()) return avisar('Primero conecta tu Outlook en la vista Yo.');
+// "Salida el sábado", sin hora: propone la mañana completa, como la última vez.
+function planSalida(k, ent = true) {
+  if (!deOutlook(k) || !conectado()) return avisar(sinOut(), null, 9000);
   if (conSalida(k)) return avisar('Ese día ya tiene ' + nom('salida') + '.');
-  let m = modeloSalida();
-  if (!m) { avisar('Busco en Outlook la última vez…', null, 0); try { for (let i = 1; i < 13 && !m; i++) { const l = add(lunes(today()), -7 * i); if (!deOutlook(l)) await out.semana(l); m = modeloSalida(); } } catch (e) { return avisar(out.causa(e)); } avisar('', null, 1); }
+  const m = modeloSalida();
   if (!m) return avisar('No encontré una salida anterior para copiar. Escríbela con hora, por ejemplo: ' + nom('salida') + ' sábado 9am.');
   const c = diaSalida(k, m, ent), n = tramo(k, d => d === k ? ent : vaEnt(d));
   proponerDias(nom('salida') + ': ' + F(k), [{ k, c }], nom('salida') + ' quedó en tu ' + F(k, { weekday: 'long', day: 'numeric' }) + '.', `<p class="mut">Horas copiadas de tu ${E(F(m))}.</p>` + (ent && n > 2 ? `<p class="ojo">Serían ${n} días seguidos de entreno. Conviene descansar el día anterior.</p>` : ''), [[ent ? 'Sin entrenar' : 'Con entreno', () => { planSalida(k, !ent); return false; }]]);
@@ -208,9 +290,9 @@ function arreglaGym() {
 }
 function cambiarTipo(k, q = {}) {
   const t = tipoDia(k); if (!t) return;
-  if (!deOutlook(k)) return avisar('Primero conecta tu Outlook en la vista Yo.');
+  if (!deOutlook(k)) return avisar(sinOut(), null, 9000);
   let ofi = q.ofi ?? t.ofi, ent = q.ent ?? t.ent, c = null;
-  const listo = ['listo', 'leyendo', 'error'].includes(out?.fase), ya = k < today() || k === today() && nowM() >= t.ini;
+  const listo = conectado(), ya = k < today() || k === today() && nowM() >= t.ini;
   const h = (x, s, e) => `<p><b>${E(x)}</b> <span class="mut">${T(s)} a ${T(e)}</span></p>`, G = (n, L) => L.length ? `<div class="pr"><small>${n}</small>${L.join('')}</div>` : '';
   dlg(F(k, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()), `<div class="tipos"><div class="seg" role="group" aria-label="Dónde trabajas"><button type="button" data-o="0">${icT('casa')}En casa</button><button type="button" data-o="1">${icT('ruta')}Oficina</button></div><div class="seg" role="group" aria-label="Entrenamiento"><button type="button" data-n="1">${icT('salud')}Entreno</button><button type="button" data-n="0"><svg class="i ic"><use href="#i-luna"/></svg>Descanso</button></div></div><div id="tC"></div>`, [['Cancelar'], ['Cambiar en Outlook', () => {
     if (!c || c.falta || !(c.Q.length + c.V.length + c.A.length) || !listo || ya) return false;
@@ -221,9 +303,9 @@ function cambiarTipo(k, q = {}) {
     $('dc').querySelectorAll('[data-o]').forEach(b => b.setAttribute('aria-pressed', !!+b.dataset.o === ofi)); $('dc').querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', !!+b.dataset.n === ent));
     const l = lunes(k), N = [...Array(7)].map((_, i) => add(l, i)).filter(d => d === k ? ent : vaEnt(d)).length, tr = ent ? tramo(k, d => d === k || vaEnt(d)) : 0, meta = cfg().entMeta || 4;
     const dato = `<p class="${N < meta || tr > 3 ? 'ojo' : 'mut'}">Quedas con ${N} ${N === 1 ? 'entreno' : 'entrenos'} esa semana${N < meta ? ', menos que tu meta de ' + meta + '. Después te propongo otro día' : ''}.${tr > 2 ? ` Serían ${tr} días seguidos.` : ''}</p>` + (ofi && !t.ofi && wd(k) === 5 ? '<p class="ojo">Tus viernes son virtuales. Úsalo solo si es una excepción.</p>' : '');
-    $('tC').innerHTML = igual ? `<p class="mut">Hoy está así: ${E(nomTipo(t).toLowerCase())}. Elige qué cambia.</p>`.replace('Hoy está', 'Está') : ya ? '<p class="ojo">Ese día ya empezó: no se puede cambiar.</p>' : !c || c.falta ? '<p class="ojo">Aún no tengo un día así para copiar sus horas. Arma uno en tu Outlook y lo usaré de modelo.</p>'
+    $('tC').innerHTML = igual ? `<p class="mut">Hoy está así: ${E(nomTipo(t).toLowerCase())}. Elige qué cambia.</p>`.replace('Hoy está', 'Está') : ya ? '<p class="ojo">Ese día ya empezó: no se puede cambiar.</p>' : !c || c.falta ? '<p class="ojo">Aún no tengo un día así para copiar sus horas. Arma uno en tu agenda y lo usaré de modelo.</p>'
       : dato + G('Se quita', c.Q.map(x => h(x.t, x.s, x.e))) + G('Cambia', c.V.map(v => hoja(v.x.t, v.s, v.e, v.l))) + G('Se agrega', c.A.map(x => h(x.t, x.s, x.e)))
-        + (c.choca.length ? `<p class="ojo">Se cruza con ${E(c.choca.join(' y '))}. Eso no se toca.</p>` : '') + (c.m ? `<p class="mut">Horas copiadas de tu ${E(F(c.m.k, { weekday: 'long', day: 'numeric', month: 'long' }))}.</p>` : '') + (listo ? '' : '<p class="ojo">Conecta tu Outlook en la vista Yo para poder guardarlo.</p>');
+        + (c.choca.length ? `<p class="ojo">Se cruza con ${E(c.choca.join(' y '))}. Eso no se toca.</p>` : '') + (c.m ? `<p class="mut">Horas copiadas de tu ${E(F(c.m.k, { weekday: 'long', day: 'numeric', month: 'long' }))}.</p>` : '') + (listo ? '' : `<p class="ojo">${sinOut()}</p>`);
     $('df').querySelector('.go').disabled = igual || ya || !listo || !c || !!c.falta;
   };
   $('dc').onclick = e => { const b = e.target.closest('[data-o],[data-n]'); if (!b) return; if (b.dataset.o) ofi = !!+b.dataset.o; else ent = !!+b.dataset.n; ver(); };
@@ -231,16 +313,14 @@ function cambiarTipo(k, q = {}) {
 }
 // Primero agrega y mueve, y al final quita: si algo falla a mitad, no se pierde ningún bloque.
 const aplicarTipo = (k, c, nom1) => aplicarCambios([{ k, c }], F(k, { weekday: 'long', day: 'numeric' }).replace(/^./, c => c.toUpperCase()) + ': ' + nom1.toLowerCase() + '.');
-async function aplicarCambios(P, txt) {
-  const lug = v => v.l === undefined ? {} : { l: v.l }, pasos = ['A', 'V', 'Q'].flatMap(q => P.flatMap(({ k, c }) => c[q].map(x => q === 'A' ? { hace: async h => { h.id = (await out.crear({ ...x, k }))?.id; }, vuelve: h => h.id ? out.quitar(h.id) : null }
+function aplicarCambios(P, txt) {
+  const lug = v => v.l === undefined ? {} : { l: v.l }, pasos = ['A', 'V', 'Q'].flatMap(q => P.flatMap(({ k, c }) => c[q].map(x => q === 'A' ? { hace: h => { h.id = out.crear({ ...x, k, o: null }); }, vuelve: h => h.id ? out.quitar(h.id) : null }
     : q === 'V' ? { hace: () => out.cambiar(x.x.o, { k, s: x.s, e: x.e, ...lug(x) }), vuelve: () => out.cambiar(x.x.o, { k, s: x.x.s, e: x.x.e, ...(x.l === undefined ? {} : { l: x.x.l || '' }) }) }
     : { hace: () => out.quitar(x.o), vuelve: () => out.crear({ ...x, k }) }))), H1 = [];
-  const relee = async () => { for (const l of new Set(P.map(p => lunes(p.k)))) await out.semana(l).catch(() => {}); };
-  const deshacer = async () => { try { while (H1.length) { avisar('Volviendo atrás en Outlook…', null, 0); const p = H1.at(-1); await p.vuelve(p); H1.pop(); } await relee(); avisar('Outlook volvió como estaba.'); } catch (e) { await relee(); avisar('No pude deshacer todo: faltan ' + H1.length + ' cambios. ' + out.causa(e), deshacer, 15000); } };
-  try {
-    for (const p of pasos) { avisar('Cambiando en Outlook: ' + (H1.length + 1) + ' de ' + pasos.length + '…', null, 0); await p.hace(p); H1.push(p); }
-    await relee(); avisar(txt, deshacer, 15000);
-  } catch (e) { await relee(); avisar((H1.length ? 'Quedó a medias: ' + H1.length + ' de ' + pasos.length + ' cambios. ' : 'No se cambió nada. ') + out.causa(e), H1.length ? deshacer : null, 20000); }
+  const deshacer = () => { try { while (H1.length) { const p = H1.at(-1); p.vuelve(p); H1.pop(); } avisar('Todo volvió como estaba.'); } catch (e) { avisar('No pude deshacer todo: faltan ' + H1.length + ' cambios. ' + out.causa(e), null, 15000); } draw(); };
+  try { for (const p of pasos) { p.hace(p); H1.push(p); } avisar(txt, deshacer, 15000); }
+  catch (e) { avisar((H1.length ? 'Quedó a medias: ' + H1.length + ' de ' + pasos.length + ' cambios. ' : 'No se cambió nada. ') + out.causa(e), H1.length ? deshacer : null, 20000); }
+  draw();
 }
 // Pregunta día y hora de cada cosa. Lo que choca con algo fijo o no tiene hora se queda en pendientes: nunca se pone encima.
 function agendar(R, listo) {
@@ -280,13 +360,11 @@ function agendar(R, listo) {
   dlg(R.length === 1 ? '¿Cuándo?' : '¿Cuándo hago cada cosa?', R.map((r, i) => `<div class="pr" data-i="${i}"><input class="tt" data-x="t" maxlength="90" aria-label="Qué" value="${E(r.t)}">
     ${r.wd ? `<p class="mut">${E(cuando({ ...r, s: null }))}</p>` : ''}<div class="tres">${r.wd ? '' : `<label class="cp">Día<input type="date" data-x="k" value="${r.k}"></label>`}<label class="cp">Hora<input type="time" data-x="s" value="${r.s === null ? '' : T(r.s)}"></label><label class="cp">Minutos<input type="number" data-x="dur" min="5" max="900" step="5" value="${r.dur}"></label></div>
     <p data-e></p><div class="seg" data-g></div></div>`).join('') + '<div id="ach"></div>'
-    + (out?.fase === 'listo' || out?.fase === 'leyendo' ? `<label class="fila"><input type="checkbox" id="aO" ${cfg().aOut ? 'checked' : ''}><span>Guardar también en mi Outlook</span></label>` : ''),
+    ,
   [['Cancelar'], ['Guardar', () => {
     if (R.some(r => !r.t.trim())) return false;
-    const r = calc(), a = r.ev.filter(x => !x.pend), nn = r.ev.filter(x => x.nota).length, p = r.ev.length - a.length - nn, enOut = $('aO')?.checked;
-    if ($('aO') && enOut !== !!cfg().aOut) r.w['yo/main'] = { ...cfg(), aOut: enOut };
+    const r = calc(), a = r.ev.filter(x => !x.pend), nn = r.ev.filter(x => x.nota).length, p = r.ev.length - a.length - nn;
     guardar(r.w, (a.length ? a.length === 1 && a[0].s !== null && !a[0].wd ? a[0].t + ': ' + F(a[0].k, { weekday: 'long', day: 'numeric' }) + ', ' + T(a[0].s) + '.' : a.length + (a.length > 1 ? ' cosas agendadas.' : ' cosa agendada.') : '') + (p ? (a.length ? ' ' : '') + p + ' en Sin fecha.' : '') + (nn ? (a.length || p ? ' ' : '') + (nn === 1 ? 'Guardado como nota.' : nn + ' notas guardadas.') : ''));
-    if (enOut) aOutlook(a.filter(x => x.s !== null && !x.wd));
     listo?.();
   }, 1]]);
   const pinta1 = () => {
@@ -314,29 +392,25 @@ function agendar(R, listo) {
   pinta1();
 }
 
-// ---------- Outlook: es el horario que manda. Cambiarlo siempre pide confirmar. ----------
-async function aOutlook(L) {
-  let n = 0;
-  for (const x of L) try { await out.crear({ t: x.t, k: x.k, s: x.s, e: x.s + x.dur }); n++; await out.semana(lunes(x.k)); set('items/' + x.id, null); draw(); } catch (e) { return avisar('Quedó en tu agenda, pero ' + (n ? 'no todo pasó a Outlook. ' : 'no pasó a Outlook. ') + out.causa(e), null, 12000); }
-  if (n) avisar('Guardado también en tu Outlook.');
+// Cambia un bloque de día, hora o nombre, y si se marca, también los iguales de las semanas que siguen. Siempre pide confirmar.
+function cambiarFecha(k, x, n, listo) {
+  if (!conectado()) return dlg(x.t, `<p>${sinOut()}</p>`);
+  const c = choques(n.k, n.s, n.e, x.id), salto = desvio(n.k) - desvio(k), f = k => E(F(k, { weekday: 'long', day: 'numeric' }));
+  dlg('Cambiar', `<p class="pr"><b>${E(n.t || x.t)}</b><br><span class="mut">Antes: ${f(k)}, ${T(x.s)} a ${T(x.e)}<br>Ahora: ${f(n.k)}, ${T(n.s)} a ${T(n.e)}</span></p>${c.length ? `<p class="ojo">Se cruza con ${E([...new Set(c)].join(' y '))}.</p>` : ''}${masSerie(k, x)}`,
+    [['Cancelar'], ['Cambiar', () => {
+      const Z = [{ i: x.o, k, s: x.s, e: x.e, t: out.halla(x.o)?.ev.t }, ...$('fT2')?.checked ? serie(k, x) : []], H1 = [];
+      const atras = () => { for (const z of H1.splice(0).reverse()) out.cambiar(z.i, z); draw(); avisar('Todo volvió como estaba.'); };
+      try { for (const z of Z) { out.cambiar(z.i, { k: add(z.k, salto), s: n.s, e: n.e, t: n.t }); H1.push(z); } avisar(Z.length > 1 ? Z.length + ' bloques cambiados.' : 'Cambiado.', atras, 12000); } catch (e) { avisar('No se cambió. ' + out.causa(e), H1.length ? atras : null, 12000); }
+      draw();
+    }, 1]]);
 }
-const parche = (x, n) => { // refleja en la copia local lo que ya se cambió en Outlook
-  const de = lunes(x.k), a = lunes(n.k), sem = k => previo('cal/' + k), ev = sem(de)?.ev.find(z => z.i === x.o); if (!ev) return;
-  const nu = { ...ev, k: n.k, s: n.s, e: n.e, t: n.t || ev.t };
-  set('cal/' + de, { ...sem(de), ev: sem(de).ev.filter(z => z !== ev && z.i !== x.o).concat(a === de ? nu : []) });
-  if (a !== de && sem(a)) set('cal/' + a, { ...sem(a), ev: sem(a).ev.concat(nu) });
-  draw();
-};
-function cambiarOutlook(k, x, n) {
-  if (!out || !['listo', 'leyendo', 'error'].includes(out.fase)) return dlg(x.t, '<p>Este bloque viene de tu Outlook. Conéctalo en la vista Yo para poder cambiarlo desde aquí.</p>');
-  if (x.w) return dlg(x.t, '<p>Es de tu calendario del trabajo. Desde aquí solo se puede ver: cámbialo en ese correo.</p>');
-  const c = choques(n.k, n.s, n.e, x.id), ir = async (de, a, txt, des) => {
-    avisar('Cambiando en Outlook…', null, 0);
-    try { await out.cambiar(x.o, a); parche({ ...x, k: de.k }, a); avisar(txt, des); } catch (e) { avisar('No se cambió. ' + out.causa(e), null, 12000); }
-  };
-  const antes = { k, s: x.s, e: x.e, t: x.t };
-  dlg('Cambiar en tu Outlook', `<p class="pr"><b>${E(n.t || x.t)}</b><br><span class="mut">Antes: ${E(F(k, { weekday: 'long', day: 'numeric' }))}, ${T(x.s)} a ${T(x.e)}<br>Ahora: ${E(F(n.k, { weekday: 'long', day: 'numeric' }))}, ${T(n.s)} a ${T(n.e)}</span></p>${c.length ? `<p class="ojo">Se cruza con ${E([...new Set(c)].join(' y '))}.</p>` : ''}<p class="mut">Cambia solo esta fecha, también en tu Outlook.</p>`,
-    [['Cancelar'], ['Cambiar en Outlook', () => { ir(antes, n, 'Cambiado en tu Outlook.', () => ir(n, antes, 'Outlook volvió como estaba.')); }, 1]]);
+function quitarFecha(k, x) {
+  if (!conectado()) return dlg(x.t, `<p>${sinOut()}</p>`);
+  dlg('Quitar ' + x.t.trim(), `<p class="pr"><b>${E(F(k).replace(/^./, c => c.toUpperCase()))}</b>, ${T(x.s)} a ${T(x.e)}</p>${masSerie(k, x)}`, [['Cancelar'], ['Quitar', () => {
+    const H1 = [], L = [x.o, ...$('fT2')?.checked ? serie(k, x).map(z => z.i) : []], atras = () => { for (const ev of H1.splice(0)) out.pon(ev); draw(); avisar('Todo volvió como estaba.'); };
+    try { for (const i of L) H1.push(out.quitar(i)); avisar(L.length > 1 ? L.length + ' bloques quitados.' : x.t.trim() + ' salió de ese día.', atras, 12000); } catch (e) { avisar(out.causa(e), H1.length ? atras : null, 12000); }
+    draw();
+  }, 1]]);
 }
 
 // ---------- Editor de un bloque ----------
@@ -346,9 +420,9 @@ function editor(k, id, s) {
   const it = id && S.items[id], x = id ? plan(k).find(z => z.id === id && z.s === s) : { t: '', a: 'familia', s, e: Math.min(s + 60, 1439) };
   if (!x) return;
   const at = `data-k="${k}" data-id="${E(id)}" data-s="${s}"`, v = id && estado(k, x), cumpli = id ? `<div class="seg">${[[1, 'Cumplí'], [0, 'No cumplí']].map(([n, t]) => `<button data-a="cumple" data-v="${n}" ${at} aria-pressed="${v.v === n}">${t}</button>`).join('')}${v.por === 'auto' ? '<small class="fin">Detectado automáticamente</small>' : ''}</div>${paso(k, x) || v.v === 1 ? `<label class="cp">Si fue a otra hora, ¿a qué hora empezaste?<input type="time" data-real="${E(id + s)}" data-k="${k}" data-dur="${x.e - x.s}" value="${T((realidad(k, x) || x).s)}"></label>` : ''}` : '';
-  if (x.o) return dlg(x.t, `${cumpli}<div class="dos"><label class="cp">Día<input type="date" id="fD" value="${k}"></label><label class="cp">Empieza<input type="time" id="fS" value="${T(x.s)}"></label><label class="cp">Dura (minutos)<input type="number" id="fL" min="5" max="1200" step="5" value="${x.e - x.s}"></label></div>${x.l ? `<p>${E(x.l)}</p>` : ''}<p class="mut">Viene de tu Outlook. Si cambias la hora, te pediré confirmar.</p>`, [['Cerrar'], ['Cambiar hora', () => {
-    const n = { k: $('fD').value || k, s: M($('fS').value || T(x.s)) }; n.e = Math.min(n.s + Math.max(5, +$('fL').value || 60), 1439);
-    if (n.k !== k || n.s !== x.s || n.e !== x.e) setTimeout(() => cambiarOutlook(k, x, n));
+  if (x.o) return dlg(x.t, `${cumpli}<label class="cp">Qué<input id="fT" maxlength="90" value="${E(x.t)}"></label><div class="tres"><label class="cp">Día<input type="date" id="fD" value="${k}"></label><label class="cp">Empieza<input type="time" id="fS" value="${T(x.s)}"></label><label class="cp">Minutos<input type="number" id="fL" min="5" max="1200" step="5" value="${x.e - x.s}"></label></div>${x.l ? `<p>${E(x.l)}</p>` : ''}`, [['Cerrar'], ['Quitar', () => { setTimeout(() => quitarFecha(k, x)); }], ['Guardar', () => {
+    const t = $('fT').value.trim(), n = { k: $('fD').value || k, s: M($('fS').value || T(x.s)) }; n.e = Math.min(n.s + Math.max(5, +$('fL').value || 60), 1439); if (t && t !== x.t) n.t = t;
+    if (n.t || n.k !== k || n.s !== x.s || n.e !== x.e) setTimeout(() => cambiarFecha(k, x, n));
   }, 1]]);
   const campos = () => ({ t: $('fT').value.trim(), a: $('fA').value, k: $('fD').value || k, s: M($('fS').value || T(x.s)), dur: Math.max(5, +$('fL').value || 60), wd: diasSel() });
   dlg(id ? x.t : 'Nuevo', `<label class="cp">Qué<input id="fT" maxlength="90" value="${E(x.t)}" placeholder="Dentista"></label>
@@ -420,7 +494,7 @@ const A = {
   suenoSi: d => { const z = noche(d.k); if (z?.a !== undefined) { dia(b => { b.sh = { a: z.a, b: z.b }; b.sueno = Math.round(z.h * 100) / 100; }, d.k); avisar('Sueño confirmado: ' + H(z.b - z.a) + '.'); } },
   hice: d => {
     const k = cur, n = k === today() ? nowM() : 720, x = plan(k).find(x => x.s <= n && x.e > n), s = d.s ? +d.s : x ? x.s : Math.max(0, n - 60), e = d.e ? +d.e : Math.max(n, s + 15);
-    dlg('Lo que hiciste de verdad', `<label class="cp">Actividad<select id="hA">${Object.keys(TIPOS).filter(a => a !== 'otro').map(a => `<option value="${a}" ${a === 'proyectos' ? 'selected' : ''}>${E(nom(a))}</option>`).join('')}</select></label><div class="dos"><label class="cp">Desde<input type="time" id="hS" value="${T(s)}"></label><label class="cp">Hasta<input type="time" id="hE" value="${T(e)}"></label></div><label class="fila"><input type="checkbox" id="hY">También cumplí lo que decía mi horario</label><p class="mut">Se anota aquí. Tu Outlook no cambia.</p>`, [['Cancelar'], ['Anotar', () => {
+    dlg('Lo que hiciste de verdad', `<label class="cp">Actividad<select id="hA">${Object.keys(TIPOS).filter(a => a !== 'otro').map(a => `<option value="${a}" ${a === 'proyectos' ? 'selected' : ''}>${E(nom(a))}</option>`).join('')}</select></label><div class="dos"><label class="cp">Desde<input type="time" id="hS" value="${T(s)}"></label><label class="cp">Hasta<input type="time" id="hE" value="${T(e)}"></label></div><label class="fila"><input type="checkbox" id="hY">También cumplí lo que decía mi horario</label><p class="mut">Se anota aquí. Tu horario no cambia.</p>`, [['Cancelar'], ['Anotar', () => {
       const a = $('hA').value, s = M($('hS').value || '00:00'), e = M($('hE').value || '00:00'), y = $('hY').checked; if (e <= s) { avisar('La hora final debe ser después de la inicial.'); return false; }
       const antes = structuredClone(S.days[k] || {});
       dia(b => { b.hice = [...(b.hice || []), { a, s, e }].sort((p, q) => p.s - q.s); for (const x of plan(k)) if (x.a !== a && Math.min(x.e, e) - Math.max(x.s, s) >= (x.e - x.s) / 2) (b.est ||= {})[x.id + x.s] = y ? 1 : 0; }, k);
@@ -467,7 +541,7 @@ const A = {
   si: (d, e) => { const v = e.getAttribute('aria-pressed') === 'true'; e.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e && !v)); const h = e.closest('.preg').querySelector('input'); if (h) h.hidden = e.dataset.v !== '2' || v; },
   gym: () => arreglaGym(),
   sale: () => planSalida(cur),
-  jarvis: d => { if (!d.q && jar) return A.jarX(); jarvis(d.q); }, jarX: () => { callar(); jar = null; dJarvis(); }, jarCalla: () => { callar(); if (jar) jar.habla = false; dJarvis(); }, jarIc: () => conf(b => b.sinJarvis = !b.sinJarvis),
+  jarvis: d => { if (!d.q && jar) return A.jarX(); jarvis(d.q); }, jarX: () => { callar(); jar = null; dJarvis(); }, jarCalla: () => { callar(); if (jar) jar.habla = false; dJarvis(); }, jarIc: () => { const si = !conJarvis(); conf(b => b.sinJarvis = !si); if (si) return oidos(); A.jarX(); oido.va?.(); nombrado.va?.(); dJarvis(); },
   mudo: () => conf(b => b.mudo = !b.mudo),
   tramo: d => { ran = cur === today() && +d.n === tramoDe(nowM()) ? null : { k: cur, s: +d.n }; draw(); },
   como: () => { ran = null; $('cAnimo').scrollIntoView({ block: 'center', behavior: quieto.matches ? 'auto' : 'smooth' }); },
@@ -481,7 +555,7 @@ const A = {
     }, 1000);
   },
   // Conexiones
-  oSinc: () => out?.pasada(lunes(cur), true),
+  oSinc: () => dlg('Traer otra vez de Outlook', '<p>Copio de nuevo todos los eventos desde Outlook. <b>Los cambios que hiciste aquí en esos bloques se pierden.</b></p>', [['Cancelar'], ['Traer', () => { traer(true); }, 1]]),
   pcSi: () => { if (pc.fase === 'instalar' || pc.fase === 'abrir') pc.instalar().catch(e => avisar(e.message)); else if (pc.fase === 'negado') pc.permisos().catch(e => avisar(e.message)); else pc.empezar().catch(e => avisar('No se pudo activar. ' + (e?.message || ''))); },
   app1: d => conf(b => { const L = new Set(b.apps?.[d.c] || []); L.has(d.n) ? L.delete(d.n) : L.add(d.n); b.apps = { ...b.apps, [d.c]: [...L] }; }),
   valor: d => conf(b => { b.rueda = { ...b.rueda, [d.c]: +d.n }; b.ruedaF = { ...b.ruedaF, [d.c]: today() }; }),
@@ -524,7 +598,7 @@ const A = {
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && b.type !== 'checkbox') A[b.dataset.a](b.dataset, b); });
 document.addEventListener('change', e => {
   const x = e.target, d = x.dataset;
-  if (x.type === 'checkbox' && x.checked && x.id !== 'aO' && x.id !== 'fU') chispas(...(q => [q.x + 13, q.y + 13])(x.getBoundingClientRect()), '#1fe0ff');
+  if (x.type === 'checkbox' && x.checked && x.id !== 'fU') chispas(...(q => [q.x + 13, q.y + 13])(x.getBoundingClientRect()), '#1fe0ff');
   if (x.type === 'checkbox' && d.a) A[d.a](d, x);
   else if (d.top) dia(b => { b.top = [0, 1, 2].map(i => ({ t: '', d: false, ...b.top?.[i] })); if (x.type === 'checkbox') b.top[d.top].d = x.checked; else b.top[d.top].t = x.value.trim(); }, d.k);
   else if (d.ls) { const v = S.lista[d.ls]; if (v) set('lista/' + d.ls, { ...v, d: x.checked }); draw(); }
@@ -536,7 +610,6 @@ document.addEventListener('change', e => {
   else if (x.id === 'jarP') palmas(x.checked);
   else if (x.id === 'jarN') porNombre(x.checked);
   else if (x.id === 'jarV') { memoria.pon('voz', x.value === 'jarvis' ? '' : x.value); jarvis('hola'); }
-  else if (x.id === 'cals') { conf(b => b.cals = x.value.split(',').map(t => t.trim()).filter(Boolean)); out?.pasada(lunes(cur), true); }
 });
 const nuevo = { mtN: t => conf(b => b.metas = [...b.metas || [], { id: nid(), t, d: false }]) };
 document.addEventListener('keydown', e => {
@@ -596,9 +669,13 @@ function dCielo(k, ahora) {
   ponCielo(k, m); h.value = m; h.setAttribute('aria-valuetext', T(m) + ', ' + (x ? x.t : 'libre'));
   o.hidden = mira === null; o.innerHTML = `<b>${T(m)}</b> ${E(x ? x.t : 'Libre')}`; o.style.left = Math.max(0, Math.min(100, (m - 240) / 12)) + '%'; o.style.translate = `-${Math.max(0, Math.min(100, (m - 240) / 12))}% 0`;
 }
+const dClima = k => { const c = climaDe(k); return `<p class="pal clima">${ic(c.ll >= 50 ? 'lluvia' : c.uv >= 8 ? 'sol' : 'nube')}<span><b>${Math.round(c.max)}° / ${Math.round(c.min)}°</b> ${E(consejoClima(k))}${c.real ? '' : ' <small>(lo normal en Lima)</small>'}</span></p>`; };
 const horaBase = () => cur === today() ? nowM() : 600;
 $('hora').addEventListener('input', e => { mira = +e.target.value; clearTimeout(tMira); dCielo(cur, horaBase()); });
-$('hora').addEventListener('change', () => { clearTimeout(tMira); tMira = setTimeout(() => { mira = null; dCielo(cur, horaBase()); }, 5000); });
+const vuelveSol = () => { clearTimeout(tMira); tMira = setTimeout(() => { mira = null; dCielo(cur, horaBase()); }, 5000); };
+$('hora').addEventListener('change', vuelveSol);
+// Con el dedo, el sol no se mueve al desplazarse: hay que tocarlo o llevarlo hacia los lados.
+arrastra($('orb').parentNode, '#orb', { va: e => { if (e.pointerType === 'mouse') return; const q = $('orb').getBoundingClientRect(); mira = num(Math.round((240 + (e.clientX - q.x) / q.width * 1200) / 5) * 5, 240, 1435); clearTimeout(tMira); dCielo(cur, horaBase()); }, fin: vuelveSol });
 
 // ---------- Cómo estás: una carita que se arrastra. A los lados el ánimo, arriba y abajo la energía ----------
 const ANIMO = ['Mal', 'Bajo', 'Bien', 'Muy bien', 'Genial'], ENERGIA = ['sin energía', 'con poca energía', 'con energía normal', 'con energía alta', 'a toda energía'];
@@ -610,7 +687,7 @@ function cara(a, e, w = 64) {
 }
 let llevo = null, ran = null; // ran: el tramo elegido; null es el de ahora
 const tramoS = () => ran?.k === cur ? ran.s : cur === today() ? tramoDe(nowM()) : Math.max(...Object.keys(S.days[cur]?.cs || {}).map(Number).filter(Boolean), 6), horasT = s => s * 2 + ' a ' + (s * 2 + 2) + ' h';
-const frase = (a, e) => a || e ? [a && ANIMO[Math.round(a) - 1], e && ENERGIA[Math.round(e) - 1]].filter(Boolean).join(', ') : 'Arrastra la carita';
+const frase = (a, e) => a || e ? [a && ANIMO[Math.round(a) - 1], e && ENERGIA[Math.round(e) - 1]].filter(Boolean).join(', ') : 'Toca o arrastra la carita';
 const pondCara = (a, e) => { const b = $('mCara'); b.style.left = 10 + ((a || 3) - 1) * 20 + '%'; b.style.top = 84 - ((e || 3) - 1) * 17 + '%'; b.innerHTML = cara(a, e); $('mTxt').textContent = frase(a, e); $('mPad').style.setProperty('--p', PIEL[Math.round(a || 3) - 1]); };
 function dAnimo(day) {
   if (llevo) return;
@@ -627,11 +704,8 @@ function dAnimo(day) {
 }
 {
   const caja = $('cAnimo'), donde = e => { const q = $('mPad').getBoundingClientRect(), f = v => num(Math.round(v), 1, 5); return [f(1 + ((e.clientX - q.x) / q.width - .1) / .2), f(1 + (.84 - (e.clientY - q.y) / q.height) / .17)]; };
-  const sigue = e => { const [a, b] = donde(e); if (a !== llevo[0] || b !== llevo[1]) { llevo = [a, b]; $('mPad').classList.remove('vacio'); pondCara(a, b); } };
-  caja.addEventListener('pointerdown', e => { const p = e.target.closest('#mPad'); if (!p) return; p.setPointerCapture(e.pointerId); llevo = []; sigue(e); });
-  caja.addEventListener('pointermove', e => { if (llevo) sigue(e); });
-  caja.addEventListener('pointerup', () => { if (!llevo) return; const [a, b] = llevo; llevo = null; dia(d => marca(d, tramoS(), { a, e: b }), cur); mueve($('mCara').firstElementChild, late('1', '1.25', '.92', '1'), 420); });
-  caja.addEventListener('pointercancel', () => { llevo = null; draw(); });
+  const sigue = e => { const [a, b] = donde(e); llevo ||= []; if (a !== llevo[0] || b !== llevo[1]) { llevo = [a, b]; $('mPad').classList.remove('vacio'); pondCara(a, b); } };
+  arrastra(caja, '#mPad', { va: sigue, no: () => { llevo = null; draw(); }, fin: () => { if (!llevo) return; const [a, b] = llevo; llevo = null; dia(d => marca(d, tramoS(), { a, e: b }), cur); mueve($('mCara').firstElementChild, late('1', '1.25', '.92', '1'), 420); } });
   caja.addEventListener('change', e => { const c = { mAn: 'a', mEn: 'e' }[e.target.id]; if (c) dia(d => marca(d, tramoS(), { [c]: +e.target.value }), cur); });
 }
 
@@ -645,7 +719,7 @@ function dHoy() {
   const td = tipoDia(cur), pal = palabra(cur);
   pinta('hero', `<div class="alto"><h1>${d.getDate()} ${E(d.toLocaleDateString('es-PE', { month: 'short' }).replace('.', '').slice(0, 3))}</h1>
    <svg id="ring" viewBox="0 0 120 120" role="img" aria-label="${va === null ? 'Sin datos de cumplimiento' : va + '% cumplido'}"><circle cx="60" cy="60" r="50" fill="none" stroke="#ffffff33" stroke-width="11"/>${va ? `<circle cx="60" cy="60" r="50" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${va * 3.1416} 400" transform="rotate(-90 60 60)"/>` : ''}<text class="n" x="60" y="66" text-anchor="middle" font-size="34" fill="#fff">${va === null ? '–' : va}${va === null ? '' : '<tspan font-size="18">%</tspan>'}</text><text x="60" y="83" text-anchor="middle" font-size="12" fill="#e6f0ff">${va === null ? 'por medir' : 'cumplido'}</text></svg></div>
-   <p class="diaL">${E(F(cur, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}${an ? ', ' + (an === 1 ? 'mañana' : an === -1 ? 'ayer' : an > 0 ? 'en ' + an + ' días' : 'hace ' + -an + ' días') : ''}${cum ? '. <b>' + E(cum) + '</b>' : ''}</p>${pal ? `<p class="pal">${ic(pal.si ? 'abierto' : 'candado')}<span>${pal.si ? 'Palabra del día' : 'Tu palabra se abre a las'}</span> <b class="n">${pal.si ? E(pal.t) : T(pal.h)}</b></p>` : ''}<div class="fila cielo">${td ? `<button class="chip tipo" data-a="tipo" data-k="${cur}" aria-label="${nomTipo(td)}. Cambiar">${icT(td.ofi ? 'ruta' : 'casa')}${nomTipo(td)}</button>` : ''}${hoy && n >= 240 && !day.cs?.[tramoDe(n)] ? '<button class="chip tipo" data-a="como">¿Cómo estás?</button>' : ''}${!td && cur > today() && [0, 6].includes(wd(cur)) && deOutlook(cur) && !conSalida(cur) ? `<button class="chip tipo" data-a="sale">${icT('salida')}Planear ${E(nom('salida'))}</button>` : ''}</div>
+   <p class="diaL">${E(F(cur, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}${an ? ', ' + (an === 1 ? 'mañana' : an === -1 ? 'ayer' : an > 0 ? 'en ' + an + ' días' : 'hace ' + -an + ' días') : ''}${cum ? '. <b>' + E(cum) + '</b>' : ''}</p>${pal ? `<p class="pal">${ic(pal.si ? 'abierto' : 'candado')}<span>${pal.si ? 'Palabra del día' : 'Tu palabra se abre a las'}</span> <b class="n">${pal.si ? E(pal.t) : T(pal.h)}</b></p>` : ''}${cur >= today() ? dClima(cur) : ''}<div class="fila cielo">${td ? `<button class="chip tipo" data-a="tipo" data-k="${cur}" aria-label="${nomTipo(td)}. Cambiar">${icT(td.ofi ? 'ruta' : 'casa')}${nomTipo(td)}</button>` : ''}${hoy && n >= 240 && !day.cs?.[tramoDe(n)] ? '<button class="chip tipo" data-a="como">¿Cómo estás?</button>' : ''}${!td && cur > today() && [0, 6].includes(wd(cur)) && deOutlook(cur) && !conSalida(cur) ? `<button class="chip tipo" data-a="sale">${icT('salida')}Planear ${E(nom('salida'))}</button>` : ''}</div>
    <div class="ahorita">${hoy ? `<div style="--c:${act ? cx(act) : '#fff'}"><small>Ahora</small><b>${E(act ? act.t : 'Libre')}</b><span>${act ? 'hasta las ' + T(act.e) + ', quedan ' + H(act.e - n) : sig1 ? 'por ' + H(sig1.s - n) : 'hasta mañana'}</span></div>` : ''}
    <div style="--c:${sig1 ? cx(sig1) : '#fff'}"><small>${hoy ? 'Después' : 'Empieza con'}</small><b>${E(sig1 ? sig1.t : hoy ? 'Nada más hoy' : 'Día libre')}</b><span>${sig1 ? 'a las ' + T(sig1.s) : ''}</span></div>
    <div style="--c:#fff"><small>Tu mejor espacio</small><b>${lib ? H(lib[1] - lib[0]) : 'Ninguno'}</b><span>${lib ? T(lib[0]) + ' a ' + T(lib[1]) : 'el día está completo'}</span></div></div>`);
@@ -698,18 +772,12 @@ function carriles(L) { // bloques que se cruzan van lado a lado
   cierra(); return o;
 }
 const dSemana7 = () => [...Array(7)].map((_, i) => add(lunes(cur), i));
-function eOut() { // en qué va Outlook, para la semana que se mira
-  const v = S.cal[lunes(cur)]?.v, f = out?.fase;
-  if (!out) return v ? '<small>Copia de Outlook</small>' : '';
-  const m = v ? Math.round((Date.now() - v) / 6e4) : 0;
-  return `<small class="eo ${f}">${f === 'leyendo' ? `Leyendo Outlook: ${out.n} de ${out.de} semanas` : f === 'error' ? E(out.msg) : v ? 'Outlook al día, ' + (m < 1 ? 'ahora' : m < 60 ? 'hace ' + m + ' min' : m < 2880 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días') : 'Outlook: esta semana aún no se lee'}</small>${f === 'leyendo' ? '' : `<button data-a="oSinc">${f === 'error' ? 'Reintentar' : 'Actualizar'}</button>`}`;
-}
 // En el celular entran 3 días completos, sin cortarse. Los otros se eligen en la franja o deslizando.
 const movil = matchMedia('(max-width:759px)');
 const aLaVista = D => { if (!movil.matches) return D; const i = num(D.indexOf(cur) - 1, 0, 4); return D.slice(i, i + 3); };
 function dSemana() {
   const D = dSemana7(), Vi = aLaVista(D), ar = {}, hoy = today(), n = nowM(), f = k => E(F(k, { day: 'numeric', month: 'short' }).replace('.', ''));
-  pinta('cSem', `<h1 style="font-size:36px">${f(D[0])} al ${f(D[6])}</h1>${eOut()}<span class="fila fin"><button class="red" data-a="paso" data-u="sem" data-n="-1" aria-label="Semana anterior">←</button><button data-a="hoy">Esta semana</button><button class="red" data-a="paso" data-u="sem" data-n="1" aria-label="Semana siguiente">→</button></span>`);
+  pinta('cSem', `<h1 class="tsem">${f(D[0])} al ${f(D[6])}</h1>${trae ? `<small class="eo leyendo">Trayendo tus eventos${trae.de ? ': ' + trae.n + ' de ' + trae.de + ' semanas' : ''}</small>` : ''}<span class="fila fin"><button class="red" data-a="paso" data-u="sem" data-n="-1" aria-label="Semana anterior">←</button><button data-a="hoy">Esta semana</button><button class="red" data-a="paso" data-u="sem" data-n="1" aria-label="Semana siguiente">→</button></span>`);
   pinta('wkD', movil.matches ? D.map(k => { const t = tipoDia(k); return `<button data-a="verDia" data-k="${k}" class="${Vi.includes(k) ? 'v' : ''} ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" aria-pressed="${k === cur}" aria-label="${E(F(k, { weekday: 'long', day: 'numeric' }))}${t ? ', ' + nomTipo(t).toLowerCase() : ''}">${L7[wd(k)]}<b class="n">${P(k).getDate()}</b><span>${t?.ofi ? icT('ruta') : ''}${vaEnt(k) ? icT('salud') : ''}</span></button>`; }).join('') : '');
   $('wk').style.setProperty('--n', Vi.length);
   pinta('wk', '<span></span>' + Vi.map(k => `<button class="hd ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-a="dia" data-k="${k}">${F(k, { weekday: 'short' })}<b class="n">${P(k).getDate()}</b>${fechas(k).map(f => `<em>${E(f.t.replace(/^Cumple(años)? (de |del )?/, 'Cumple: ').replace('Feriado: ', ''))}</em>`).join('')}</button>`).join('')
@@ -781,7 +849,7 @@ const alDia = () => { const c = $('wk').querySelector('.col.t'); if (view === 's
     solto = true;
     const x = a.o && plan(a.k).find(z => z.id === a.id && z.s === a.s);
     if (a.k2 === a.k && a.s2 === a.s) return draw();
-    if (x) cambiarOutlook(a.k, x, { k: a.k2, s: a.s2, e: a.s2 + a.dur });
+    if (x) cambiarFecha(a.k, x, { k: a.k2, s: a.s2, e: a.s2 + a.dur });
     else aplicar(mover(a.k, a.id, a.s, a.k2, a.s2), 'Movido a ' + F(a.k2, { weekday: 'long' }) + ', ' + T(a.s2) + '.');
     draw();
   });
@@ -957,8 +1025,9 @@ function dYo() {
     + fila('Temporizador de foco', 'Activo en todos tus equipos. Si lo usas durante un bloque, cuenta como trabajado.')
     + fila('Celular y ubicación', 'Todavía no. Una página web no puede ver tu ubicación ni qué usas en el celular: eso lo hará la app de Android. Mientras tanto te pregunto al final del día, y para tu sueño uso la última y la primera vez que tocas esta página o tu computadora.') + '</div>'
     + (vis.length ? ['proyectos', 'influ'].map(c => `<p class="mut">Programas que cuentan para ${nom(c)}${g.apps?.[c]?.length ? '' : ' (ahora, cualquiera)'}</p><div class="seg">${vis.map(n => `<button class="chip" data-a="app1" data-c="${c}" data-n="${E(n)}" aria-pressed="${!!g.apps?.[c]?.includes(n)}">${E(n)}</button>`).join('')}</div>`).join('') : ''));
-  pinta('cAjustes', tit('semana', 'Tu calendario') + (out || Object.keys(S.cal).length ? `<div class="fila">${eOut()}</div><label class="cp">Otros calendarios de Outlook, separados por comas<input id="cals" value="${E((g.cals || []).join(', '))}" placeholder="Trabajo"></label>${out?.falta ? `<p class="ojo">No encuentro el calendario "${E(out.falta)}" en tu Outlook. Revisa que el nombre sea igual.</p>` : ''}${nada(Object.keys(S.cal).length + ' semanas guardadas. Tu Outlook manda: nada se pone encima de lo que hay ahí.')}` : nada(window.puente ? 'La app aún no lee Outlook: usa tu rutina guardada.' : 'Outlook no está disponible aquí: uso tu rutina guardada.'))
-    + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div><div class="fila"><button data-a="jarIc" aria-pressed="${!g.sinJarvis}">Icono de Jarvis: ${g.sinJarvis ? 'no' : 'sí'}</button></div>`
+  const Wc = Object.keys(S.cal).sort(), cl = S.yo.clima?.v;
+  pinta('cAjustes', tit('semana', 'Tu agenda') + (trae ? nada(`Trayendo tus eventos de Outlook${trae.de ? ': ' + trae.n + ' de ' + trae.de + ' semanas' : ''}. No cierres la página.`) : (Wc.length ? nada(`${Wc.length} semanas guardadas, hasta el ${F(add(Wc.at(-1), 6), { day: 'numeric', month: 'long', year: 'numeric' })}. Es tuya: ya no depende de Outlook. Todo se cambia aquí.`) : nada('Usa tu rutina guardada.')) + (window.puente || !lector ? '' : `<div class="fila"><button data-a="oSinc">${Wc.length ? 'Traer otra vez de Outlook' : 'Traer de Outlook'}</button></div>`)) + nada(cl ? `Clima de Lima: pronóstico de hace ${H(Math.max(1, Math.round((Date.now() - cl) / 6e4)))}. Datos de Open-Meteo.` : 'Clima: uso lo normal de Lima en cada mes, no un pronóstico.')
+    + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div><div class="fila"><button data-a="jarIc" aria-pressed="${conJarvis()}">Mostrar Jarvis: ${conJarvis() ? 'sí' : 'no'}</button></div>`
     + `<datalist id="gimn">${[...new Set(Object.values(S.cal).flatMap(w => w.ev || []).filter(x => x.l && area(x.t) === 'salud').map(x => x.l))].map(l => `<option value="${E(l)}">`).join('')}</datalist><div class="dos"><label class="cp">Gimnasio los días de oficina<input id="gO" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.o)}"></label><label class="cp">Gimnasio desde casa<input id="gC" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.c)}"></label></div>`
     + `<label class="cp">Páginas al día si no hay libro elegido<input id="lM" type="number" min="1" max="500" data-cfg="leoMeta" value="${g.leoMeta || 20}"></label><div class="dos"><label class="cp">Entrenamientos por semana<input id="eM" type="number" min="1" max="7" data-cfg="entMeta" value="${g.entMeta || 4}"></label><label class="cp">Un libro cada (meses)<input id="bM" type="number" min="1" max="6" data-cfg="libMeses" value="${g.libMeses || 2}"></label></div>` + (window.puente ? `<h2>Tus datos</h2>${nada('Están solo en este celular. Exporta una copia de vez en cuando y guárdala en otro lugar: si desinstalas la app, se borran.')}<div class="fila"><button class="go" data-a="exportar">Exportar copia</button><button data-a="importar">Importar copia</button></div>` : nada('Todo se guarda en tu cuenta y se actualiza al momento en los equipos donde abras esta página.')));
 }
@@ -967,16 +1036,16 @@ function dYo() {
 function corregir(c) {
   const x = correcciones().find(z => z.c === c); if (!x) return;
   const O = x.F.filter(z => z.x.o), L = x.F.filter(z => !z.x.o);
-  if (O.length && !['listo', 'leyendo', 'error'].includes(out?.fase)) return avisar('Conecta tu Outlook para corregir este bloque.');
-  const varios = async (Z, a, txt, des) => { // a: a dónde va cada fecha
+  if (O.length && !conectado()) return avisar(sinOut(), null, 9000);
+  const varios = (Z, a, txt, des) => { // a: a dónde va cada fecha
     let n = 0; const H1 = [];
-    try { for (const z of Z) { avisar('Corrigiendo en Outlook: ' + (n + 1) + ' de ' + Z.length + '…', null, 0); const h = a(z); await out.cambiar(z.x.o, h); parche({ ...z.x, k: z.k }, h); H1.push(z); n++; } avisar(txt(n), des && (() => des(H1))); }
+    try { for (const z of Z) { out.cambiar(z.x.o, a(z)); H1.push(z); n++; } avisar(txt(n), des && (() => des(H1))); }
     catch (e) { avisar((n ? 'Se cambiaron ' + n + ' de ' + Z.length + ' y el resto quedó igual. ' : 'No se cambió nada. ') + out.causa(e), n && des ? () => des(H1) : null, 15000); }
   };
-  dlg('Corregir ' + x.t, `<p>${E(x.por)}</p><p class="pr"><span class="mut">Antes: ${T(x.s0)} a ${T(x.s0 + x.d0)}</span><br><b>Ahora: ${T(x.s)} a ${T(x.s + x.d)}</b></p><p>${E(x.F.map(z => F(z.k, { weekday: 'short', day: 'numeric', month: 'short' })).join('; '))}.</p><p class="mut">${O.length ? 'Se cambia también en tu Outlook. ' : ''}Seguiré midiendo: si tampoco calza, te propondré otra cosa.</p>`,
+  dlg('Corregir ' + x.t, `<p>${E(x.por)}</p><p class="pr"><span class="mut">Antes: ${T(x.s0)} a ${T(x.s0 + x.d0)}</span><br><b>Ahora: ${T(x.s)} a ${T(x.s + x.d)}</b></p><p>${E(x.F.map(z => F(z.k, { weekday: 'short', day: 'numeric', month: 'short' })).join('; '))}.</p><p class="mut">Seguiré midiendo: si tampoco calza, te propondré otra cosa.</p>`,
     [['Cancelar'], ['Corregir ' + x.F.length, () => {
       if (L.length) guardar(ensayar(pon => { for (const z of L) pon('days/' + z.k, { ...S.days[z.k], mv: { ...S.days[z.k]?.mv, [z.x.id]: plan(z.k).filter(y => y.id === z.x.id).map(y => y.s === z.x.s ? { s: x.s, e: x.s + x.d } : { s: y.s, e: y.e }) } }); return {}; }).w, x.t + ': ' + L.length + (L.length === 1 ? ' fecha corregida.' : ' fechas corregidas.'));
-      if (O.length) varios(O, z => ({ k: z.k, s: x.s, e: x.s + x.d }), n => x.t + ': ' + n + (n === 1 ? ' fecha corregida' : ' fechas corregidas') + ' en Outlook.', H1 => varios(H1, z => ({ k: z.k, s: z.x.s, e: z.x.e }), () => 'Outlook volvió como estaba.'));
+      if (O.length) varios(O, z => ({ k: z.k, s: x.s, e: x.s + x.d }), n => x.t + ': ' + n + (n === 1 ? ' fecha corregida' : ' fechas corregidas') + '.', H1 => varios(H1, z => ({ k: z.k, s: z.x.s, e: z.x.e }), () => 'Volvió como estaba.'));
     }, 1]]);
 }
 
@@ -995,7 +1064,7 @@ function cierre(k) {
 // A partir de las 21:00 (o al día siguiente) pregunta una sola vez, sin interrumpir si estás escribiendo.
 function tocaCierre() {
   if (!lista() || $('dl').open || document.hidden || document.activeElement?.matches('input:not([type=checkbox]),textarea')) return;
-  for (const k of [add(today(), -1), ...nowM() >= 1260 ? [today()] : []]) if ((!conOut || S.cal[lunes(k)]) && k >= '2026-12-26' && !S.days[k]?.rev && dudas(k).length) { dia(b => b.rev = 1, k); return cierre(k); }
+  for (const k of [add(today(), -1), ...nowM() >= 1260 ? [today()] : []]) if (!trae && k >= '2026-12-26' && !S.days[k]?.rev && dudas(k).length) { dia(b => b.rev = 1, k); return cierre(k); }
 }
 
 // ---------- Dibujar ----------
@@ -1012,14 +1081,36 @@ addEventListener('resize', () => { if (view === 'mapas') draw(); });
 
 // ---------- Dictado (solo en navegadores que lo permiten) ----------
 let dic = null, oye = false;
-function dictar() {
-  if (oye) return dic.stop();
-  dic.start().catch(e => { if (e?.code === 'not_granted' || /not_granted/.test(e)) document.querySelector('.mic').hidden = true; avisar('No se pudo usar el micrófono.'); });
+const tactil = matchMedia('(pointer:coarse)').matches;
+const conMic = () => { document.querySelector('.mic').hidden = false; $('q').placeholder = 'Toca Hablar y di, por ejemplo:\ndentista el martes a las 4\nme demoré 30 minutos\nhoy no voy al gimnasio\npasa Proyecto IA a mañana'; };
+// Lo dictado queda escrito en "Surgió algo" y abre la misma propuesta. Nada se guarda sin confirmar.
+const dictado = t => { t = t.trim(); if (!t) return; if (view !== 'hoy') A.ver({ v: 'hoy' }); const q = $('q'); q.value = (q.value.trim() ? q.value.trimEnd() + '\n' : '') + t; A.ordenar({ q: 'q' }); };
+// Con el reconocimiento del navegador: una frase por toque.
+let una = null;
+function oyeUna() {
+  if (una) return una.stop();
+  const r = una = new (reco())(), b = document.querySelector('.mic'), et = b.querySelector('span'), antes = $('q').value.trimEnd(); let fijo = '', mal = '';
+  if (nombrado.va) { nombrado.pausa = true; nombrado.corta(); }
+  Object.assign(r, { lang: 'es-PE', interimResults: true }); oye = true; b.classList.add('oye'); et.textContent = 'Te escucho…';
+  r.onresult = e => { fijo = [...e.results].map(x => x[0].transcript).join(' ').trim(); $('q').value = (antes ? antes + '\n' : '') + fijo; };
+  r.onerror = e => { mal = e.error; };
+  r.onend = () => {
+    una = null; oye = false; b.classList.remove('oye'); et.textContent = 'Hablar'; if (nombrado.va) { nombrado.pausa = false; nombrado.sigue(); }
+    if (fijo) A.ordenar({ q: 'q' }); else if (mal !== 'aborted') avisar(/not-allowed|service/.test(mal) ? 'Falta el permiso del micrófono. Actívalo en el candado de la dirección, o usa el micrófono de tu teclado.' : mal === 'network' ? 'Se cortó el reconocimiento de voz. Revisa tu internet.' : 'No escuché nada. Toca Hablar e inténtalo de nuevo.', null, 12000);
+  };
+  try { r.start(); } catch { r.onend(); }
 }
+function dictar() {
+  if (!dic) { if (window.puente?.dictar) return window.puente.dictar(); if (reco()) return oyeUna(); $('q').focus(); return avisar(tactil ? 'Toca el micrófono de tu teclado, habla y luego pulsa Buscar espacio.' : 'Aquí no puedo escucharte. Abre la página en Chrome, o pulsa Windows + H para dictar.', null, 12000); }
+  if (oye) return dic.stop();
+  if (nombrado.va) { nombrado.pausa = true; nombrado.corta(); } // un solo oído a la vez
+  dic.start().catch(e => { nombrado.pausa = false; nombrado.va && nombrado.sigue(); if (e?.code === 'not_granted' || /not_granted/.test(e)) document.querySelector('.mic').hidden = true; avisar('No se pudo usar el micrófono.'); });
+}
+window.dictado = dictado; if (window.puente?.dictar || !window.claude?.use) conMic(); // en la app, escucha el reconocimiento de voz del celular
 window.claude?.use?.('dictation').then(d => {
-  if (!d) return;
-  dic = d; const b = document.querySelector('.mic'); b.hidden = false; let previo = '', nueva = false;
-  d.onState(({ state }) => { oye = state === 'listening'; b.classList.toggle('oye', oye); b.setAttribute('aria-label', oye ? 'Dejar de dictar' : 'Dictar'); if (nombrado.va) { nombrado.pausa = oye; if (oye) nombrado.corta(); else nombrado.sigue(); } if (jar) { if (oye) { callar(); jar.habla = false; } dJarvis(); } if (oye) { previo = $('q').value.trim(); nueva = false; } else if (nueva) { nueva = false; A.ordenar({ q: 'q' }); } });
+  if (!d) return conMic();
+  dic = d; conMic(); const b = document.querySelector('.mic'), et = b.querySelector('span'); let previo = '', nueva = false;
+  d.onState(({ state }) => { oye = state === 'listening'; b.classList.toggle('oye', oye); et.textContent = oye ? 'Te escucho…' : 'Hablar'; if (nombrado.va) { nombrado.pausa = oye; if (oye) nombrado.corta(); else nombrado.sigue(); } if (jar) { if (oye) { callar(); jar.habla = false; } dJarvis(); } if (oye) { previo = $('q').value.trim(); nueva = false; } else if (nueva) { nueva = false; A.ordenar({ q: 'q' }); } });
   const une = t => (previo ? previo + (previo.endsWith('\n') ? '' : '\n') : '') + t;
   d.onPartial(({ text }) => { $('q').value = une(text); });
   d.onFinal(({ text }) => { previo = une(text.trim()); $('q').value = previo; nueva = true; });
@@ -1048,7 +1139,7 @@ avisar('Cargando…', null, 0);
     srv[c] = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache && !ok[c]) {
       ok[c] = 1;
-      if (lista()) { clearTimeout(lento); $('aviso').innerHTML = ''; if (!Object.keys(base.items || srv.base.main?.items || {}).length) avisar(window.puente ? 'Tu agenda está vacía. Importa tu archivo en la vista Yo.' : 'Tu agenda está vacía. Escribe lo primero que tengas.', null, 0); window.revisarImportacion(); conectar(); tocaCierre(); }
+      if (lista()) { clearTimeout(lento); $('aviso').innerHTML = ''; if (!Object.keys(base.items || srv.base.main?.items || {}).length) avisar(window.puente ? 'Tu agenda está vacía. Importa tu archivo en la vista Yo.' : 'Tu agenda está vacía. Escribe lo primero que tengas.', null, 0); window.revisarImportacion(); conectar(); oidos(); tocaCierre(); }
     }
     deriva(); draw();
   }, e => { clearTimeout(lento); avisar('No pude leer tus datos. Vuelve a abrir la página. ' + (e?.message || ''), null, 0); });
@@ -1059,45 +1150,60 @@ const iconoApp = () => {
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '800 124px "Big Shoulders", sans-serif'; x.fillText('27', 128, 172);
   return c.toDataURL('image/png');
 };
-// Outlook y la computadora se conectan cuando los datos ya cargaron, para no leer de más.
+// Lo de afuera se conecta cuando los datos ya cargaron, para no leer de más.
 function conectar() {
-  if (window.puente || !window.claude?.use) return;
   const re = () => { if (!document.activeElement?.matches('dialog *')) draw(); };
-  window.claude.use('mcp').then(mcp => {
-    if (!mcp) return conOut = false;
-    out = Outlook({ mcp, extras: () => cfg().cals || [], leida: k => S.cal[k]?.n === 3 ? S.cal[k].v : 0, guardar: (k, d) => set('cal/' + k, d), cambio: re });
-    const va = () => { if (!document.hidden) out.pasada(lunes(cur)); };
-    va(); setInterval(va, 6e5);
-  }).catch(() => { conOut = false; });
+  if (window.puente?.pedirClima) { const va = () => { if (!document.hidden && Date.now() - (S.yo.clima?.v || 0) > 108e5) puente.pedirClima(); }; window.llegaClima = t => { const d = leeClima(t); if (d) set('yo/clima', d); }; va(); setInterval(va, 18e5); addEventListener('visibilitychange', va); }
+  if (window.puente || !window.claude?.use) return;
+  if (!cfg().propio) { trae = { n: 0, de: 0 }; re(); }
+  window.claude.use('mcp').then(mcp => { lector = mcp && Outlook({ mcp }); if (!cfg().propio) traer(); else re(); }).catch(() => { if (!cfg().propio) traer(); });
   window.claude.use('desktop').then(d => { if (d?.fs) ventana = d.window; if (d) { pc = Computadora({ desktop: d, leer: i => previo('senal/' + i), guardar: (i, x) => { set('senal/' + i, x); re(); }, cambio: re }); addEventListener('pagehide', () => pc.subir()); if (d.fs) d.app.dock.setIcon(iconoApp()).catch(() => {}); } }).catch(() => {});
+}
+// Copia de Outlook, una sola vez. Desde ahí la agenda es propia. Si no se puede leer, sirve la copia que ya había.
+let lector = null;
+async function traer(manual) {
+  const W = [], fin = add(today(), 56) > '2027-12-31' ? add(today(), 56) : '2027-12-31'; for (let k = add(lunes(today()), -7); k <= fin; k = add(k, 7)) W.push(k);
+  const re = () => { if (!document.activeElement?.matches('dialog *')) draw(); };
+  let error = lector ? null : 'Aquí no puedo leer Outlook.', nuevo = null;
+  trae = { n: 0, de: W.length }; re();
+  if (lector) try {
+    nuevo = await lector.todo(W, n => { trae.n = n; re(); });
+    if (!modeloSalida()) for (let i = 2; i < 13; i++) { const k = add(lunes(today()), -7 * i); nuevo[k] = await lector.semana(k); if (nuevo[k].ev.some(x => area(x.t) === 'salida')) break; } // el modelo de una salida puede ser más antiguo
+  } catch (e) { error = lector.causa(e); nuevo = null; }
+  trae = null;
+  if (nuevo) for (const k in nuevo) set('cal/' + k, nuevo[k]);
+  const hay = nuevo || W.filter(k => S.cal[k]).length > W.length * .9;
+  if (hay && !cfg().propio) conf(b => b.propio = today());
+  avisar(nuevo ? `Listo: ${Object.values(nuevo).reduce((n, w) => n + w.ev.length, 0)} eventos copiados. Tu agenda ya no depende de Outlook.` : manual || !hay ? error : 'Tu agenda ya no depende de Outlook. Uso la copia que ya tenía de tus eventos.', null, 15000);
+  draw();
 }
 // Puede quedar abierta varios días: al pasar la medianoche, "hoy" avanza solo.
 let hoyEra = today();
 const tic = () => { if (document.activeElement?.matches('input:not([type=checkbox]),textarea')) return; if (hoyEra !== today()) { if (cur === hoyEra) cur = today(); hoyEra = today(); } draw(); tocaCierre(); guardaPalabra(); };
 // La palabra se guarda al abrirse, para que ese día ya no cambie.
-function guardaPalabra() { const w = lista() && (!conOut || S.cal[lunes(today())]) && !S.days[today()]?.pal && palabra(today()); if (w?.si) dia(b => b.pal = { t: w.t, por: w.por, h: w.h }, today()); }
+function guardaPalabra() { const w = lista() && !trae && !S.days[today()]?.pal && palabra(today()); if (w?.si) dia(b => b.pal = { t: w.t, por: w.por, h: w.h }, today()); }
 setInterval(tic, 30000);
 // Avisa lo que toca con la página abierta: al empezar cada bloque, y 10 minutos antes de citas y traslados.
 const yaAviso = new Set();
 // ---------- Jarvis ----------
 const TEMAJ = { bien: '¿Qué hago bien?', toca: '¿Qué me toca?', semana: 'Mi semana', manana: 'Mañana', analisis: 'Análisis' };
 function dJarvis() {
-  const b = $('jarB'); b.hidden = cfg().sinJarvis === true; b.classList.toggle('habla', !!jar?.habla); b.classList.toggle('atento', !!(oido.va || nombrado.va)); b.setAttribute('aria-expanded', !!jar); $('jar').hidden = !jar; if (!jar) return;
+  const b = $('jarB'); b.hidden = !conJarvis(); b.classList.toggle('habla', !!jar?.habla); b.classList.toggle('atento', !!(oido.va || nombrado.va)); b.setAttribute('aria-expanded', !!jar); $('jar').hidden = !jar; if (!jar) return;
   const V = voces(), el = hayPropia() ? 'jarvis' : memoria.lee('voz') === 'equipo' || !memoria.lee('voz') ? V[0]?.voiceURI : memoria.lee('voz'), propiaVa = !!window.Worker && !!window.WebAssembly && location.protocol !== 'file:';
   pinta('jar', `<div class="fila"><h2>Jarvis 2027</h2><button class="red fin" data-a="jarX" aria-label="Cerrar Jarvis">×</button></div><div id="jarT" aria-live="polite">${jar.L.map((t, i) => `<p class="${jar.habla && i === jar.n ? 'dice' : ''}">${E(t)}</p>`).join('')}</div>${jar.prep >= 0 && jar.prep < 100 ? `<p class="mut">Preparando mi voz: ${jar.prep} %. Solo la primera vez en este equipo.</p>` : ''}${jar.muda ? `<p class="mut">${jar.muda === 'carga' ? 'No pude cargar mi voz en este equipo. Revisa tu internet y pulsa Repetir, o elige abajo una voz del equipo.' : 'Este equipo no me dejó usar la voz. Toca la página una vez y pulsa Repetir. Si sigue igual, ábrela en Chrome o Edge y revisa el volumen.'}</p>` : ''}${jar.ofrece ? `<div class="fila"><button class="go" data-a="jarvis" data-q="${jar.ofrece}">Sí, dígame</button><small class="mut">${nombrado.va ? 'o contéstame "sí"' : ''}</small></div>` : ''}
    <div class="fila">${Object.entries(TEMAJ).map(([q, t]) => `<button class="chip" data-a="jarvis" data-q="${q}" aria-pressed="${jar.q === q}">${t}</button>`).join('')}</div>
-   <div class="fila">${jar.habla ? '<button class="go" data-a="jarCalla">Silencio</button>' : `<button class="go" data-a="jarvis" data-q="repite">Repetir</button>`}${dic ? `<button data-a="mic">${oye ? 'Te escucho…' : 'Preguntar con la voz'}</button>` : ''}</div>
-   <label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarA" ${memoria.lee('avisa') === '1' ? 'checked' : ''}>Decirme en voz alta lo que me toca, en este equipo</label>${navigator.mediaDevices?.getUserMedia ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarP" ${oido.va ? 'checked' : ''}><span>Abrir el planificador con 2 aplausos<small style="display:block">${ventana ? 'Deja la app abierta o minimizada: saldrá al frente. ' : 'Aquí la pestaña debe estar abierta. Con la app de escritorio, sale al frente aunque esté minimizada. '}Solo mide el volumen: no graba.</small></span></label>` : ''}${reco() && !ventana ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarN" ${nombrado.va ? 'checked' : ''}><span>Responder cuando digo «Jarvis»<small style="display:block">${nombrado.va && nombrado.local ? 'Te entiende en tu propio equipo, sin enviar audio.' : 'Mientras esté encendido, Chrome puede enviar a Google lo que oye para pasarlo a texto.'}</small></span></label>` : ''}${V.length + propiaVa > 1 ? `<label class="cp">Voz<select id="jarV">${propiaVa ? `<option value="jarvis" ${el === 'jarvis' ? 'selected' : ''}>Jarvis (recomendada)</option>` : ''}${V.map(v => `<option value="${E(v.voiceURI)}" ${v.voiceURI === el ? 'selected' : ''}>Del equipo: ${E(v.name)}</option>`).join('')}</select></label>` : ''}`);
+   <div class="fila">${!CON_VOZ ? '' : jar.habla ? '<button class="go" data-a="jarCalla">Silencio</button>' : `<button class="go" data-a="jarvis" data-q="repite">Repetir</button>`}${dic ? `<button data-a="mic">${oye ? 'Te escucho…' : 'Preguntar con la voz'}</button>` : ''}</div>
+   ${CON_VOZ ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarA" ${memoria.lee('avisa') === '1' ? 'checked' : ''}>Decirme en voz alta lo que me toca, en este equipo</label>` : ''}${navigator.mediaDevices?.getUserMedia && !window.puente ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarP" ${oido.va ? 'checked' : ''}><span>Abrir el planificador con 2 aplausos<small style="display:block">${ventana ? 'Deja la app abierta o minimizada: saldrá al frente. ' : 'Aquí la pestaña debe estar abierta. Con la app de escritorio, sale al frente aunque esté minimizada. '}Solo mide el volumen: no graba.</small></span></label>` : ''}${reco() && !ventana && !tactil ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarN" ${nombrado.va ? 'checked' : ''}><span>Responder cuando digo «Jarvis»<small style="display:block">${nombrado.va && nombrado.local ? 'Te entiende en tu propio equipo, sin enviar audio.' : 'Mientras esté encendido, Chrome puede enviar a Google lo que oye para pasarlo a texto.'}</small></span></label>` : ''}${CON_VOZ && V.length + propiaVa > 1 ? `<label class="cp">Voz<select id="jarV">${propiaVa ? `<option value="jarvis" ${el === 'jarvis' ? 'selected' : ''}>Jarvis (recomendada)</option>` : ''}${V.map(v => `<option value="${E(v.voiceURI)}" ${v.voiceURI === el ? 'selected' : ''}>Del equipo: ${E(v.name)}</option>`).join('')}</select></label>` : ''}`);
 }
 const VE = { hoy: 'hoy', planificador: 'hoy', agenda: 'hoy', semana: 'semana', 2027: 'anio', metas: 'anio', mapa: 'mapas', mapas: 'mapas', yo: 'yo', perfil: 'yo' };
 function jarvis(q = 'bien') {
   if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
   if (q === 'calla') return A.jarX(); if (q === 'si') q = jar?.ofrece || ofrece || 'hola'; let L;
   if (q === 'repite' && jar) { q = jar.q; L = jar.L; } else if (q.startsWith('ve:')) { cur = today(); A.ver({ v: VE[q.slice(3)] || 'hoy' }); L = pule([di('ve', 'Aquí lo tiene, señor.', 'En pantalla, señor.', 'Listo, señor.', 'Como ordene, señor.')]); ofrece = null; } else L = informe(q === 'repite' ? 'bien' : q);
-  const yo = jar = { q, L, n: 0, habla: true, ofrece }, pon = x => { if (jar === yo) { Object.assign(yo, x); dJarvis(); } };
+  const yo = jar = { q, L, n: 0, habla: CON_VOZ, ofrece }, pon = x => { if (jar === yo) { Object.assign(yo, x); dJarvis(); } };
   dJarvis(); hablar(yo.L, { va: n => pon({ n }), prep: prep => pon({ prep }), fin: () => {
     calloA = Date.now(); if (yo.ofrece || q === 'hola') espera = calloA + 10000; pon({ habla: false });
-    if (/^(gracias|bueno|adios|ve:)/.test(q)) setTimeout(() => { if (jar === yo && !yo.habla) A.jarX(); }, 1500);
+    if (/^(gracias|bueno|adios|ve:)/.test(q)) setTimeout(() => { if (jar === yo && !yo.habla) A.jarX(); }, CON_VOZ ? 1500 : 4000);
   }, mudo: m => pon({ habla: false, muda: m || 'toque' }) });
 }
 VOZ?.addEventListener?.('voiceschanged', () => jar && dJarvis());
@@ -1129,12 +1235,12 @@ async function porNombre(si, solo) {
   const falla = e => { dJarvis(); setTimeout(() => { memoria.pon('nombre', '0'); avisar(e === 'network' ? 'Se cortó el reconocimiento de voz. Revisa tu internet y vuelve a activarlo.' : e === 'audio-capture' ? 'No encontré un micrófono en este equipo.' : 'Aquí no puedo escucharte. Abre la página en Chrome y permite el micrófono.', null, 12000); }, 2500); };
   try { await oirNombre({ texto: oyoTexto, falla, nota: () => mueve($('jarB'), late('1', '1.25', '1'), 300) }); dJarvis(); if (!solo) avisar('Te escucho. Di: "Jarvis, ¿qué me toca mañana?"'); } catch (e) { falla(e?.error); }
 }
-for (const [c, f, hay] of [['palmas', palmas, navigator.mediaDevices?.getUserMedia], ['nombre', porNombre, reco()]]) {
+function oidos() { for (const [c, f, hay] of [['palmas', palmas, navigator.mediaDevices?.getUserMedia], ['nombre', porNombre, reco()]]) {
   // "Jarvis" escucha solo, a pedido del usuario, salvo que apague la casilla. El navegador pide el permiso la primera vez, tras un toque.
-  const si = () => c === 'nombre' ? memoria.lee(c) !== '0' && !ventana : memoria.lee(c) === '1'; if (!hay || !si()) continue;
+  const si = () => conJarvis() && !(c === 'nombre' ? nombrado : oido).va && (c === 'nombre' ? memoria.lee(c) !== '0' && !ventana && !tactil : memoria.lee(c) === '1'); if (!hay || !si()) continue;
   const va = () => { if (si()) f(true, true); };
   Promise.resolve(navigator.permissions?.query({ name: 'microphone' })).then(s => { if (s?.state === 'granted') va(); else throw 0; }).catch(() => addEventListener('click', va, { once: true }));
-}
+} }
 // Avisa por escrito y, si el usuario lo activó en ese equipo, también con la voz.
 function avisaJ(t, voz) { avisar(t, null, 20000); if (memoria.lee('avisa') !== '1' || hablando) return false; return hablar(['Señor, ' + voz]); }
 function avisaToca() {

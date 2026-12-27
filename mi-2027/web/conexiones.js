@@ -1,27 +1,24 @@
-// Lo que la página lee de afuera: el calendario de Outlook y el uso de la computadora. Ninguno existe en la app de Android.
+// Lo que la página lee de afuera: el uso de la computadora y, una sola vez, los eventos que había en Outlook. Nada de esto existe en la app de Android.
 
-// ---------- Outlook ----------
-const ZONA = 'SA Pacific Standard Time'; // Lima
-function Outlook({ mcp, extras, leida, guardar, cambio }) {
-  const MS = 'Microsoft 365', o = { fase: 'espera', n: 0, de: 0, msg: '', activo: false };
-  const llamar = (t, x, c) => mcp.callTool(MS, t, x, c);
-  const espera = ms => new Promise(r => setTimeout(r, ms));
-  const pon = x => { Object.assign(o, x); cambio(); };
+// ---------- Traer los eventos de Outlook ----------
+// La agenda ya no depende de Outlook: esto copia sus eventos y nunca escribe en él.
+function Outlook({ mcp }) {
+  const espera = ms => new Promise(r => setTimeout(r, ms)), o = {};
   // Cada evento llega en su propio bloque de texto; el último dice cuántos hay en total.
   const partes = r => (r.content || []).filter(b => b.type === 'text').flatMap(b => { try { return [JSON.parse(b.text)].flat(); } catch { return []; } });
-  async function pagina(k, cal, offset, repetir = true) {
+  async function pagina(k, offset, intentos = 3) {
     try {
-      const L = partes(await llamar('outlook_calendar_search', { query: '*', afterDateTime: k + 'T00:00:00', beforeDateTime: add(k, 7) + 'T00:00:00', limit: 25, offset, order: 'oldest', ...(cal ? { calendarName: cal } : {}) }, { cache: false }));
+      const L = partes(await mcp.callTool('Microsoft 365', 'outlook_calendar_search', { query: '*', afterDateTime: k + 'T00:00:00', beforeDateTime: add(k, 7) + 'T00:00:00', limit: 25, offset, order: 'oldest' }, { cache: false }));
       return { ev: L.filter(x => x.start && x.id), fin: L.find(x => 'totalResultCount' in x || 'nextOffset' in x) || {} };
     } catch (e) {
-      if (!e?.retryable || !repetir) throw e;
+      if (!e?.retryable || intentos < 2) throw e;
       await espera((e.retryAfterMs || 4000) + Math.random() * 1000);
-      return pagina(k, cal, offset, false);
+      return pagina(k, offset, intentos - 1);
     }
   }
   const hora = x => /^UTC$/i.test(x.timeZone) ? new Date(x.dateTime.slice(0, 19) + 'Z') : new Date(x.dateTime.slice(0, 19));
   function convertir(x, k) {
-    const c = x.categories?.[0], b = { i: x.id, t: (x.subject || 'Sin título').trim(), ...(x.otro ? { w: true } : { c: c ? sig(c).replace(/^categoria /, '') : '' }) }, fin = add(k, 6);
+    const c = x.categories?.[0], b = { i: x.id, t: (x.subject || 'Sin título').trim(), c: c ? sig(c).replace(/^categoria /, '') : '' }, fin = add(k, 6);
     if (x.isAllDay) {
       const o = [], ult = add(x.end.dateTime.slice(0, 10), -1);
       for (let d = x.start.dateTime.slice(0, 10); d <= ult && d <= fin; d = add(d, 1)) if (d >= k) o.push({ ...b, k: d, all: true });
@@ -32,48 +29,22 @@ function Outlook({ mcp, extras, leida, guardar, cambio }) {
     return [{ ...b, k: d, s: m, e: Math.max(m + 5, Math.min(1439, m + Math.round((e - s) / 6e4))), ...(x.showAs === 'free' ? { f: true } : {}), ...(x.attendees?.length ? { g: true } : {}), ...(x.location ? { l: String(x.location).slice(0, 120) } : {}) }];
   }
   // Lee una semana completa. Si falta una parte, falla: nunca se guarda una semana a medias.
-  async function semana(k) {
-    const todo = new Map();
-    for (const cal of ['', ...extras()]) {
-      let a;
-      try { a = await pagina(k, cal, 0); } catch (e) { // un segundo calendario que falla no detiene al principal
-        if (!cal || e?.code !== 'tool_error') throw e;
-        o.falta = cal; continue;
-      }
-      if (cal === o.falta) o.falta = '';
-      const total = a.fin.totalResultCount ?? null, P = [a];
-      if (total !== null) P.push(...await Promise.all([...Array(Math.max(0, Math.ceil(total / 25) - 1))].map((_, i) => pagina(k, cal, 25 * (i + 1)))));
-      else for (let s = a.fin.nextOffset; s; ) { const b = await pagina(k, cal, s); P.push(b); s = b.fin.nextOffset; }
-      const ev = P.flatMap(p => p.ev);
-      if (total !== null && new Set(ev.map(x => x.id)).size < total) throw { code: 'incompleta', message: 'Outlook no entregó todos los eventos.' };
-      ev.forEach(x => x.isCancelled || todo.has(x.id) || todo.set(x.id, cal ? { ...x, otro: true } : x));
-    }
-    guardar(k, { n: 3, v: Date.now(), ev: [...todo.values()].flatMap(x => convertir(x, k)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.s || 0) - (b.s || 0)) });
-  }
+  o.semana = async k => {
+    const a = await pagina(k, 0), total = a.fin.totalResultCount ?? null, P = [a], todo = new Map();
+    if (total !== null) P.push(...await Promise.all([...Array(Math.max(0, Math.ceil(total / 25) - 1))].map((_, i) => pagina(k, 25 * (i + 1)))));
+    else for (let s = a.fin.nextOffset; s; ) { const b = await pagina(k, s); P.push(b); s = b.fin.nextOffset; }
+    const ev = P.flatMap(p => p.ev);
+    if (total !== null && new Set(ev.map(x => x.id)).size < total) throw { code: 'incompleta', message: 'Outlook no entregó todos los eventos.' };
+    ev.forEach(x => x.isCancelled || todo.set(x.id, x));
+    return { n: 3, v: Date.now(), ev: [...todo.values()].flatMap(x => convertir(x, k)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.s || 0) - (b.s || 0)) };
+  };
+  // Todo o nada: junta las semanas y las entrega solo si llegaron completas.
+  o.todo = async (W, avance) => { const r = {}; let n = 0; for (const k of W) { r[k] = await o.semana(k); avance(++n); await espera(250); } return r; };
   const CAUSA = {
-    needs_reauth: 'Tu conexión con Outlook venció. Vuelve a conectarla en Claude, Ajustes, Conectores.', server_not_connected: 'Microsoft 365 no está conectado en Claude. Conéctalo en Ajustes, Conectores.',
-    not_in_manifest: 'La página no tiene permiso para leer Outlook.', approval_required: 'Falta tu permiso para leer Outlook.', consent_required: 'Falta tu permiso para leer Outlook.', rate_limited: 'Outlook pidió una pausa. Sigo en unos minutos.'
+    needs_reauth: 'La conexión con Outlook venció. Vuelve a conectarla en Claude, Ajustes, Conectores.', server_not_connected: 'Microsoft 365 no está conectado en Claude. Conéctalo en Ajustes, Conectores.',
+    not_in_manifest: 'La página no tiene permiso para leer Outlook.', approval_required: 'Falta tu permiso para leer Outlook.', consent_required: 'Falta tu permiso para leer Outlook.', rate_limited: 'Outlook pidió una pausa. Inténtalo en unos minutos.'
   };
-  const causa = e => CAUSA[e?.code] || 'No pude leer Outlook. ' + (e?.message || '');
-  // Las semanas cercanas se releen seguido; las lejanas, cada tres días.
-  const vence = (k, hoy) => { const n = Math.abs(P(k) - P(hoy)) / 6048e5; return n < 1.5 ? 6e5 : n < 6 ? 216e5 : 2592e5; };
-  o.pasada = async (primera, forzar) => {
-    if (o.activo) return;
-    const hoy = lunes(today()), hasta = today() < '2027-12-31' ? '2027-12-31' : add(hoy, 56), W = [primera, hoy];
-    for (let k = add(hoy, -7); k <= hasta; k = add(k, 7)) W.push(k);
-    const F = [...new Set(W)].filter(k => forzar && Math.abs(P(k) - P(hoy)) < 9e8 || Date.now() - (leida(k) || 0) > vence(k, hoy));
-    if (!F.length) return pon({ fase: 'listo' });
-    pon({ activo: true, fase: 'leyendo', n: 0, de: F.length, msg: '' });
-    try { for (const k of F) { await semana(k); pon({ n: o.n + 1 }); await espera(400); } pon({ fase: 'listo' }); }
-    catch (e) { pon({ fase: 'error', msg: causa(e) }); }
-    finally { pon({ activo: false }); }
-  };
-  o.semana = semana;
-  const cuando = (k, m) => ({ dateTime: k + 'T' + T(m) + ':00', timeZone: ZONA });
-  o.cambiar = (id, x) => llamar('outlook_update_event', { eventId: id, start: cuando(x.k, x.s), end: cuando(x.k, x.e), ...(x.t ? { subject: x.t } : {}), ...(x.l !== undefined ? { location: x.l } : {}) });
-  o.crear = async x => partes(await llamar('outlook_create_event', { subject: x.t.trim(), start: cuando(x.k, x.s), end: cuando(x.k, x.e), ...(x.f ? { showAs: 'free' } : {}), ...(x.l ? { location: x.l } : {}) })).find(r => r.id || r.eventId || r.event?.id);
-  o.quitar = id => llamar('outlook_delete_event', { eventId: id });
-  o.causa = causa;
+  o.causa = e => CAUSA[e?.code] || 'No pude leer Outlook. ' + (e?.message || '');
   return o;
 }
 
