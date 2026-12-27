@@ -61,7 +61,7 @@ function fechasDe(a) {
   return O;
 }
 const HO = '(\\d{1,2})(?::(\\d\\d))? ?(am|pm|de la manana|de la tarde|de la noche)?';
-const aMin = (h, m, p, ref) => { const b = (+h % 24) * 60 + +(m || 0); if (p) return /pm|tarde|noche/.test(p) ? +h < 12 ? b + 720 : b : +h === 12 ? b - 720 : b; if (+h > 12) return b; if (ref !== null && ref !== undefined) return Math.abs(b - ref) <= Math.abs(b + 720 - ref) || b + 720 > 1439 ? b : b + 720; return +h < 6 ? b + 720 : b; };
+const aMin = (h, m, p, ref) => { const b = (+h % 24) * 60 + +(m || 0); if (!p && /^0\d$/.test(h)) return b; if (p) return /pm|tarde|noche/.test(p) ? +h < 12 ? b + 720 : b : +h === 12 ? b - 720 : b; if (+h > 12) return b; if (ref !== null && ref !== undefined) return Math.abs(b - ref) <= Math.abs(b + 720 - ref) || b + 720 > 1439 ? b : b + 720; return +h < 6 ? b + 720 : b; };
 // Hora, duración y a qué se pega: { s, e, dur, anc: 'ini' | 'fin' | ['luego'|'antes', raíces, nombre] }
 function cuando2(f, ref = null) {
   const q = { s: null, e: null, dur: 0, anc: null }; let m;

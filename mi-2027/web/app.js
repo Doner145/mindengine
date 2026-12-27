@@ -282,13 +282,13 @@ function dCharla(baja = true) {
   pinta('charla', antesH + h); if (CH.L.length) crece(); if (baja) { const c = $('charla'); c.scrollTop = c.scrollHeight; }
   pinta('rapidas', rapidas().map(t => `<button class="chip" data-a="di">${E(t)}</button>`).join('') + (n >= 0 ? '<button class="chip" data-a="chX">Nueva conversación</button>' : ''));
 }
-const NO1 = () => { CH.pide = null; dice(di('no1', 'Muy bien, señor. No cambié nada.', 'Entendido, señor. Lo dejo como estaba.', 'De acuerdo, señor. Todo sigue igual.')); };
+const NO1 = () => { const o = noEraY(); CH.pide = null; dice(di('no1', 'Muy bien, señor. No cambié nada.', 'Entendido, señor. Lo dejo como estaba.', 'De acuerdo, señor. Todo sigue igual.'), o ? [['No era lo que pedí', () => ayudaY(o.o, CH.L.length, o)]] : []); };
 const SI = /^(?:si|claro|dale|ok|okay|ya|perfecto|hazlo|agendalo|agendala|agregalo|agregala|ponlo|confirmo|confirmado|de acuerdo|adelante|esta bien|correcto|exacto|va|obvio|guardalo|aplica|acepto|me parece|bueno|afirmativo|por supuesto|asi es|asi)(?:\s+(?:si|claro|dale|por favor|senor|jarvis|hazlo|agendalo|esta bien|bien|perfecto|asi|gracias|adelante|ponlo))*$/, NOPE = /^(?:no|nada|cancelalo|cancela|olvidalo|dejalo(?: asi)?|mejor no|asi no|no gracias|no lo hagas|no no|ninguno|ninguna)(?: gracias| jarvis| senor)?$/;
 function conversa(txt) {
   { const F1 = frasesV(txt); if (F1.length > 1) return F1.forEach(conversa); } // varias preguntas juntas: una respuesta a cada una
   if (view !== 'hablar') A.ver({ v: 'hablar' });
   CH.L.push({ yo: txt, v: Date.now() }); const n = CH.L.length; if (!SI.test(limpia(txt)) && !NOPE.test(limpia(txt))) REG.frase = txt.trim().slice(0, 200);
-  abreH(txt); enCharla(() => responde(txt)); cierraH(); if (ayudaY(txt, n)) dCharla(); if (CH.L.length === n) dCharla(); const mu = CH.L.at(-1); if (mu.L && !mu.espera && !mu.sal && CH.L.length > n) { const x = sazon(sig(txt), mu); if (x) { mu.sal = x; dCharla(); } } guardaCharla();
+  abreH(txt); enCharla(() => responde(txt)); cierraH(); notaH(); if (ayudaY(txt, n)) dCharla(); if (CH.L.length === n) dCharla(); const mu = CH.L.at(-1); if (mu.L && !mu.espera && !mu.sal && CH.L.length > n) { const x = sazon(sig(txt), mu); if (x) { mu.sal = x; dCharla(); } } guardaCharla();
   if (CON_VOZ && !CV.on && !CH.L.at(-1).yo) hablar(CH.L.at(-1).L);
 }
 const quiere = l => intencionJ(l) || intencionG(l) || intencionX(l) || intencionR(l) || intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
@@ -1914,6 +1914,6 @@ const anotaToque = () => { const m = nowM(), q = today() + (m / 15 | 0), p = 'se
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, anotaToque, { passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tic(); else fNota(); });
 // Lo que ordenes.js y consejos.js usan de aquí adentro.
-Object.assign(HACE, HACEX); Object.assign(window, { conf, pideCorrer, calDe, comoNota, enCharla, E, $, memoria: window.memoria || memoria, lista, cfg, dice, CH, NO1, cuandoD, cuandoV, callado, entreDias, lee1, HACE, sinOut, conectado, A, quiere, trayendo: () => !!trae });
+Object.assign(HACE, HACEX); Object.assign(window, { SI, NOPE, conf, pideCorrer, calDe, comoNota, enCharla, E, $, memoria: window.memoria || memoria, lista, cfg, dice, CH, NO1, cuandoD, cuandoV, callado, entreDias, lee1, HACE, sinOut, conectado, A, quiere, trayendo: () => !!trae });
 Object.defineProperty(window, 'base', { get: () => base, configurable: true });
 }

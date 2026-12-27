@@ -90,7 +90,7 @@ function ordenaC(t) {
 const tituloC = t => { const r = t.replace(/^(?:a )?las? (?:\d+ )?(?=(?:una?|unos|unas|tengo|hay)\s)/i, '').replace(/^(?:tengo|hay) (?=una?\s)/i, '').replace(/^(?:una?|unos|unas|el|la|los|las) (?=[a-záéíóúñ]{3})/i, ''); return r === t ? t : r[0].toUpperCase() + r.slice(1); };
 // La frase como la diría alguien que va al grano
 function aclara(txt) {
-  txt = dictadoC(txt); const e = txt.match(/^([^¿?]{1,70}?)[\s,:.]*¿([^¿?]+)\?\W*$/); let t = txt; if (e) { const [r] = sinRodeoC(e[1] + ' .'); if (/^\W*$/.test(r)) t = `¿${e[2]}?`; }
+  txt = horasH(dictadoC(txt)); const e = txt.match(/^([^¿?]{1,70}?)[\s,:.]*¿([^¿?]+)\?\W*$/); let t = txt; if (e) { const [r] = sinRodeoC(e[1] + ' .'); if (/^\W*$/.test(r)) t = `¿${e[2]}?`; }
   { const [o1, z1] = mismoC(t), g = z1.match(/^[¿¡\s]*(?:(?:hola|buen[oa]s? (?:dias|tardes|noches)|jarvis|senor|como (?:estas?|te va|vas|andas)|que tal|todo bien)[\s,.?!¿]+){1,5}(?=\S)/), y = g && o1.slice(g[0].length); if (y && /^[¿¡]?(?:que|cual|a que|cuando|cuant\w+|donde|dime|como (?:va|esta|estara|voy)|agenda|programa|agrega|ponme|recuerdame|quiero|necesito)\b\s+\S/.test(mismoC(y)[1])) t = (/\?/.test(y) && !/¿/.test(y) ? '¿' : '') + y; }
   const p = /[¿?]/.test(t), [s, quitó] = sinRodeoC(t.replace(/^[¿\s]+/, '')), q = s.replace(/[¿?]+/g, ' ').replace(/[\s,.]*\bjarvis\b[\s,.]*/i, ' ').trim(), z = mismoC(q)[1].replace(/[.,;:!¡]+/g, ' ').replace(/\s+/g, ' ').trim();
   const preg = p || PREGC.test(z) && !/^(?:que (?:sea|dure|se|el|la|mi|no)|como (?:te|le) (?:digo|dije))\b/.test(z); if (preg || quitó) { const c = temaC(z); if (c) return c; }

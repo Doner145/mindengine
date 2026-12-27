@@ -434,7 +434,7 @@ function hablado(o) {
     .replace(new RegExp('\\b' + n + ' horas y media\\b', 'gi'), (_, a) => v(a) + '.5 h')
     .replace(new RegExp('\\b' + n + ' (horas?|minutos|min)\\b', 'gi'), (_, a, u) => v(a) + ' ' + u)
     .replace(new RegExp('\\b(a las?) ' + n + '(:\\d\\d)?(?: y (media|cuarto|diez|veinte|cinco))?( de la (?:mañana|tarde|noche))?(?![\\wáéíóú])', 'gi'),
-      (_, a, h, m, y, p) => a + ' ' + v(h) + (m || (y ? ':' + String({ media: 30, cuarto: 15 }[y.toLowerCase()] || v(y)).padStart(2, '0') : '')) + (p ? /mañana/i.test(p) ? ' am' : ' pm' : ''));
+      (_, a, h, m, y, p) => a + ' ' + (/^0\d$/.test(h) ? h : v(h)) + (m || (y ? ':' + String({ media: 30, cuarto: 15 }[y.toLowerCase()] || v(y)).padStart(2, '0') : '')) + (p ? /mañana/i.test(p) ? ' am' : ' pm' : ''));
 }
 
 // Texto a evento. k: día, s y e: minutos (null si no dijo hora), t: título, wd: días si se repite, f: si nombró una fecha.
@@ -442,9 +442,9 @@ function leer(txt, base = today()) {
   let o = hablado(txt.normalize('NFC').replace(/^\s*surgi[oó] (?:algo|que|una?)?[\s:,]*/i, '')), z = o.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   if (z.length !== o.length) o = z;
   const cut = re => { const m = z.match(re); if (m) { o = o.slice(0, m.index) + ' ' + o.slice(m.index + m[0].length); z = z.slice(0, m.index) + ' ' + z.slice(m.index + m[0].length); } return m; };
-  const hr = (h, mi, ap) => { h = +h; if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; if (!ap && h < 7) h += 12; return h * 60 + +(mi || 0); };
+  const hr = (h, mi, ap) => { if (!ap && /^0\d$/.test(h)) return +h * 60 + +(mi || 0); h = +h; if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; if (!ap && h < 7) h += 12; return h * 60 + +(mi || 0); };
   const D = '(?:lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ados?)?|dom(?:ingos?)?)';
-  let k = base, s = null, d = null, rep = null, f = false, m;
+  let k = base, s = null, d = null, rep = null, f = false, dia1 = false, m;
   if (cut(/\b(?:todos los dias|cada dia|a diario)\b/)) rep = [0, 1, 2, 3, 4, 5, 6];
   else if (m = cut(new RegExp('\\b(?:cada|todos los) (' + D + '(?:(?:\\s*,\\s*|\\s+y\\s+|\\s+)' + D + ')*)\\b'))) rep = m[1].match(new RegExp(D, 'g')).map(x => DIAS.findIndex(y => y.startsWith(x.slice(0, 3))));
   if (rep) { rep = [...new Set(rep)].sort(); k = today(); while (!rep.includes(wd(k))) k = add(k, 1); }
@@ -456,7 +456,7 @@ function leer(txt, base = today()) {
   else if (cut(/\bpasado manana\b/)) { k = add(today(), 2); f = true; }
   else if (cut(/(?<!(?:de|por|en) la )\bmanana\b/)) { k = add(today(), 1); f = true; }
   else if (cut(/\bhoy\b/)) { k = today(); f = true; }
-  else if (m = cut(/\b(?:el |los )?(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?\b/)) { k = add(today(), (DIAS.indexOf(m[1]) - wd(today()) + 7) % 7); f = true; }
+  else if (m = cut(/\b(?:el |los )?(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?\b/)) { k = add(today(), (DIAS.indexOf(m[1]) - wd(today()) + 7) % 7); f = dia1 = true; }
   if (m = cut(/\b(?:de )?(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:a|-)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?\b/)) {
     s = hr(m[1], m[2], m[3] || m[6]);
     const e = hr(m[4], m[5], m[6]);
@@ -467,6 +467,7 @@ function leer(txt, base = today()) {
     if (m = cut(/\ba las? (\d{1,2})(?::(\d\d))?\s*(am|pm)?\b/) || cut(/\b(\d{1,2})(?::(\d\d))?\s*(am|pm)\b/) || cut(/\b(\d{1,2}):(\d\d)\b/)) s = hr(m[1], m[2], m[3]);
   }
   if (s !== null && s > 1424) s = null;
+  if (dia1 && k === today() && s !== null && s + (d || 60) <= nowM()) k = add(k, 7); // "el domingo a las 9", dicho el domingo en la noche, es el próximo
   if (s === null && !rep && (d || cut(/\bahora\b/)) && k === today()) s = Math.min(Math.ceil(nowM() / 5) * 5, 1420);
   const t = o.replace(/\s+/g, ' ').trim().replace(/[\s,]+(el|a|de|por|y)$/i, '').replace(/[,.]$/, '') || 'Imprevisto';
   return { k, s, e: s === null ? null : Math.min(s + (d || 60), 1439), t: t[0].toUpperCase() + t.slice(1), wd: rep, f, d };
