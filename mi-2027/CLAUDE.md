@@ -3,8 +3,11 @@
 Zona horaria: America/Lima. Interfaz y mensajes en español simple.
 Objetivo: cuando surge un imprevisto, la agenda se reacomoda y las alarmas del celular también. Aspecto futurista y azul.
 
-## Regla principal: gastar cero tokens de Claude
-- La app no consulta a Claude para nada: detección, reacomodo, correcciones y lectura de texto son código propio. No usar la capacidad `sample` ni tareas programadas con Claude.
+## Regla principal: gastar lo mínimo de Claude
+- Jarvis contesta con código propio, sin gastar. Desde el 27/12/2026 el usuario autorizó una excepción: `ayuda.js` le pregunta a Claude (`sample`, con el plan del usuario, solo en la página) únicamente cuando Jarvis no entiende. Tope de 25 consultas al día y se apaga en Yo ("Ayuda de Claude"). No usar Claude para nada más ni tareas programadas.
+- Claude traduce la frase a una de `SABEY` y Jarvis contesta con sus datos; si ninguna sirve, contesta Claude con la agenda de 28 días. Un pedido que cambia la agenda siempre se confirma. Los nombres del tratamiento van como "Cuidado personal".
+- Lo aprendido vive en `apren`: `{o: lo que dijo, f: frase de Jarvis, h: el día es un hueco (@), k: llaves}`. `sabidoY` lo busca solo si Jarvis falló. "No me entendiste" lo olvida y consulta de nuevo. Los casos sin frase (`r` en vez de `f`) son los que hay que arreglar en el código: leerlos al trabajar en Jarvis.
+- `NOSEY` y `dudaY` deciden si no entendió. Una respuesta nueva de "no sé" va en `NOSEY`; una frase nueva que Jarvis aprenda a contestar, en `SABEY`.
 - Al trabajar en el proyecto: leer solo los archivos necesarios, agrupar cambios y responder corto.
 
 ## Punto de partida

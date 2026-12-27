@@ -51,7 +51,7 @@ async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, 
   await p.clock.install({ time: ahora }); if (priv) await p.addInitScript(x => { window.PRIVADO = x; }, priv);
   await p.addInitScript(j => { for (const c in j) if (localStorage.getItem('jarvis_' + c) === null) localStorage.setItem('jarvis_' + c, j[c]); }, jarvis);
   await p.addInitScript(([rutina, extra, conJ]) => {
-    const d = { items: {}, base: rutina ? { main: rutina } : {}, days: {}, lista: {}, notas: {}, mapas: {}, yo: {}, cal: {}, senal: {}, charla: {}, cambios: {}, ...extra };
+    const d = { items: {}, base: rutina ? { main: rutina } : {}, days: {}, lista: {}, notas: {}, mapas: {}, yo: {}, cal: {}, senal: {}, charla: {}, cambios: {}, apren: {}, ...extra };
     if (conJ) (d.yo.main ||= {}).sinJarvis = false;
     let pendiente = null, mostrar = null;
     window.falla = '';
@@ -629,7 +629,7 @@ async function abrirWeb(ctx, base, outlook) {
       doc: x => ({ set: d => escribir_(x, d), delete: () => escribir_(x, null) })
     };
     const mcp = { callTool: async (s, t, x) => { const r = await outlook_(s, t, x); if (r.error) throw r.error; return { content: r.map(o => ({ type: 'text', text: JSON.stringify(o) })) }; } };
-    window.claude = { use: async n => n === 'db' ? db : n === 'mcp' && con ? mcp : n === 'dictation' && window.dicF || null };
+    window.claude = { use: async n => n === 'db' ? db : n === 'mcp' && con ? mcp : n === 'dictation' && window.dicF || n === 'sample' && window.samF || null };
   }, !!outlook);
   await p.goto(base);
   await p.waitForFunction(() => !document.getElementById('aviso').textContent && document.querySelector('#cAgenda .ev'));
@@ -1261,4 +1261,20 @@ test('horario sugerido con días y duraciones, lo importante de un periodo y "me
   assert.match(await digo(p, '¿Hay algún evento importante como algún cumpleaños o algo en esas cuatro semanas?'), /En las próximas 4 semanas.*22 de enero: Cumpleaños de Zoe/s); assert.match(await digo(p, 'Me refiero a los di- siguientes cuatro viernes.'), /En los próximos 4 viernes.*22 de enero: Cumpleaños de Zoe/s); assert.equal(await p.evaluate(() => !!CH.pide), false);
   assert.match(await digo(p, '¿hay algún cumpleaños en febrero?'), /no tiene/); assert.match(await digo(p, 'me refiero a enero'), /Cumpleaños de Zoe/); await digo(p, 'me refiero a otra cosa del trabajo'); assert.equal(await p.evaluate(() => !!CH.pide), false);
   assert.match(await digo(p, 'agenda fútbol los próximos tres viernes a las 9 pm'), /Fútbol: los viernes, a las 21:00.*Serían 3 días/s); await toco(p, 'No'); assert.equal(await n(), n0, 'nada se agendó'); assert.deepEqual(p.errores, []);
+});
+test('ayuda de Claude: solo cuando Jarvis no entiende, y lo aprendido se contesta sin volver a preguntar', async () => {
+  const datos = { base: { main: RUTINA }, yo: { main: { sinJarvis: false, propio: 1 } }, items: { cu: { t: 'Cumpleaños de Zoe', all: true, md: '01-22' } } }, ctx = await navegador.newContext({ timezoneId: 'America/Lima', locale: 'es-PE', viewport: { width: 1280, height: 900 } }); await ctx.clock.setFixedTime(new Date('2027-01-04T10:30:00-05:00'));
+  await ctx.exposeFunction('leer_', async c => datos[c] || {}); await ctx.exposeFunction('escribir_', async (x, d) => { const [c, i] = x.split('/'); datos[c] ||= {}; if (d) datos[c][i] = d; else delete datos[c][i]; await Promise.all(ctx.pages().map(p => p.evaluate(([c, v]) => window.llega(c, v), [c, datos[c]]))); });
+  const pedidos = []; let resp = {}; await ctx.exposeFunction('claude_', async t => { pedidos.push(t); return resp; });
+  await ctx.addInitScript(() => { window.samF = Object.assign(async () => ({}), { json: async (t, o) => { const r = await claude_(t); if (r.falla) throw { code: r.falla }; return r; } }); const f = new Date().toLocaleDateString('sv-SE'); for (const x of 'mtn') localStorage.setItem('jarvis_sal' + x, f); });
+  const p = await abrirWeb(ctx, url), ult = () => p.evaluate(() => { const m = CH.L.at(-1); return [m.L.join(' '), m.sal || '', !!CH.pide]; }), di = async t => { await p.evaluate(t => conversa(t), t); await p.waitForFunction(() => !CH.L.some(m => m.espera)); await p.waitForTimeout(50); return ult(); };
+  await di('¿qué tengo mañana?'); await di('agenda dentista el jueves a las 5'); await di('no'); assert.equal(pedidos.length, 0, 'lo que entiende no gasta');
+  resp = { frase: '¿Cuánto tiempo libre me queda mañana?', respuesta: 'x', variantes: ['¿mañana voy a estar holgado de cosas?', '¿qué tan holgada pinta mi jornada mañana?'], aprender: true };
+  let r = await di('¿mañana ando holgado de asuntos?'); assert.equal(pedidos.length, 1); assert.match(r[0], /libre/); assert.match(r[1], /ya lo aprendí/); assert.match(pedidos[0], /Agenda de los próximos 28 días:\n2027-01-04 lunes: /); assert.match(pedidos[0], /Mensaje que no entendió:\n¿mañana ando holgado de asuntos\?/);
+  r = await di('¿el viernes ando holgado de asuntos?'); assert.equal(pedidos.length, 1, 'con otro día ya no pregunta'); assert.match(r[0], /viernes/); r = await di('¿qué tan holgada pinta mi jornada el jueves?'); assert.equal(pedidos.length, 1, 'ni con otra forma'); assert.match(r[0], /jueves/);
+  resp = { frase: null, respuesta: '**Zoe** cumple el 22 de enero, señor.', variantes: [], aprender: true }; r = await di('¿a quién le toca soplar velitas?'); assert.deepEqual(r.slice(0, 2), ['Zoe cumple el 22 de enero, señor.', 'Respuesta de Claude, con los datos de su agenda.']);
+  resp = { frase: 'cancela Almuerzo de mañana', respuesta: 'x', aprender: true }; const n0 = JSON.stringify(datos.items) + JSON.stringify(datos.days); r = await di('¿y si mañana me salto lo de la olla?'); assert.match(r[0], /Creo que esto es lo que quiere.*cancela Almuerzo de mañana.*¿Es correcto\?/); assert.equal(JSON.stringify(datos.items) + JSON.stringify(datos.days), n0, 'un pedido nunca se hace sin confirmar'); await di('no');
+  resp = { falla: 'rate_limited' }; r = await di('¿me conviene zambullirme en la vorágine?'); assert.match(r[1], /llegó a su límite/); assert.equal(r[2], false);
+  await p.evaluate(() => A.ver({ v: 'yo' })); await p.click('[data-a=aprend]'); assert.match(await p.textContent('#dl'), /holgado de asuntos/); await p.click('#dl [data-a=olvida]'); await p.waitForFunction(() => !aprenL().length); await p.click('#df button'); const n = pedidos.length;
+  await p.click('[data-a=ayuda]'); await di('¿mañana ando holgado de asuntos?'); assert.equal(pedidos.length, n, 'apagada no pregunta'); assert.deepEqual(p.errores, []); await ctx.close();
 });

@@ -1,6 +1,6 @@
 // Lógica de la agenda, sin pantalla. S es el estado que se ve: lo guardado más lo que está por guardarse.
 // S.rut: ids de la rutina inicial, que deja de usarse en las semanas que ya vienen de Outlook.
-let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {}, cal: {}, senal: {}, charla: {}, cambios: {} };
+let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {}, cal: {}, senal: {}, charla: {}, cambios: {}, apren: {} };
 
 // Nombres propios del usuario: viven en datos/privado.js, fuera del repositorio. Sin ese archivo se usan nombres generales.
 const PRIV = typeof PRIVADO === 'undefined' ? {} : PRIVADO;

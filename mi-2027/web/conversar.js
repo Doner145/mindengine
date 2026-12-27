@@ -8,7 +8,7 @@ const PARAV = /^(?:jarvis )?(?:para|parate|silencio|basta|callate|calla|espera|u
 const opcionV = z => !!CH.L.at(-1)?.b?.some(b => limpia(b[0]).replace(/ \d.*$/, '') === z);
 // Lo que el micrófono oye de los parlantes no es el usuario
 function ecoV(z, min = .7) { const D = new Set(textoV.split(/[^a-z0-9]+/)), W = z.split(/[^a-z0-9]+/).filter(Boolean); return W.length > 0 && W.filter(w => D.has(w)).length / W.length >= min; }
-const relojV = () => { clearTimeout(CV.tS); if (CV.on && CV.est === 'oye') CV.tS = setTimeout(() => apagaV(), SILENCIOV); };
+const relojV = () => { clearTimeout(CV.tS); if (CV.on && CV.est === 'oye' && !AY.va) CV.tS = setTimeout(() => apagaV(), SILENCIOV); };
 const estV = e => { CV.est = e; CV.o?.pinta(); relojV(); };
 function prendeV(o) { Object.assign(CV, { on: true, buf: '', parte: '', finV: 0, sinVoz: false, o }); estV('abre'); }
 function apagaV(por = '') { if (!CV.on) return; CV.on = false; clearTimeout(CV.tP); clearTimeout(CV.tS); callar(); CV.est = ''; const o = CV.o; o.escribe(''); o.cierra(); o.pinta(); o.fin?.(por); }
