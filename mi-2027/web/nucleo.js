@@ -1,6 +1,6 @@
 // Lógica de la agenda, sin pantalla. S es el estado que se ve: lo guardado más lo que está por guardarse.
 // S.rut: ids de la rutina inicial, que deja de usarse en las semanas que ya vienen de Outlook.
-let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {}, cal: {}, senal: {} };
+let S = { items: {}, habits: {}, days: {}, notas: {}, mapas: {}, lista: {}, yo: {}, cal: {}, senal: {}, charla: {}, cambios: {} };
 
 // Nombres propios del usuario: viven en datos/privado.js, fuera del repositorio. Sin ese archivo se usan nombres generales.
 const PRIV = typeof PRIVADO === 'undefined' ? {} : PRIVADO;
@@ -355,7 +355,7 @@ function correcciones(hoy = today()) {
 
 // ---------- Rueda de vida: los últimos 14 días. Lo que no se puede medir usa la última respuesta. ----------
 const RUEDA = ['Cuerpo', 'Mente', 'Trabajo', 'Dinero', 'Pareja', 'Familia', 'Diversión', 'Crecimiento'];
-const conPareja = x => !x.f && (x.a === 'salida' || !!PRIV.salida && sig(x.t).split(/[^a-z0-9]+/).includes(sig(PRIV.salida)));
+const conPareja = x => !x.f && (x.a === 'salida' || x.cat === 'rosa' || !!PRIV.salida && sig(x.t).split(/[^a-z0-9]+/).includes(sig(PRIV.salida)));
 function rueda(k = today()) {
   const D = [...Array(14)].map((_, i) => add(k, -i)), n = {}, si = {}, yo = S.yo.main || {};
   for (const d of D) for (const x of plan(d)) { const v = estado(d, x).v; if (v !== null) { n[x.a] = (n[x.a] || 0) + 1; si[x.a] = (si[x.a] || 0) + v; } }

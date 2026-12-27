@@ -11,10 +11,7 @@
 <main>
 <div id="hoy" class="vista">
  <section id="cHero" class="c hero"><div id="cielo" aria-hidden="true"></div><div id="hero"></div><div id="orb"><svg viewBox="0 0 100 58" preserveAspectRatio="none" aria-hidden="true"><path d="M7.5 41Q40 -27 72.5 41"/></svg><i id="astro"></i><output id="oH" hidden></output><div id="tira"></div><input type="range" id="hora" min="240" max="1435" step="5" aria-label="Recorre las horas de tu día"></div><div id="heroP" class="fila"></div></section>
- <section id="cCaptura" class="c"><h2><svg class="i"><use href="#i-rayo"/></svg>Surgió algo<small>háblame como a una persona</small></h2>
-  <div id="charla" class="charla" role="log" aria-live="polite" aria-label="Conversación"></div><div id="rapidas" class="rapidas"></div>
-  <textarea id="q" rows="2" aria-label="Escribe lo que surgió o lo que estás haciendo" placeholder="Bañarme luego del entrenamiento&#10;Ya estoy empezando a entrenar"></textarea>
-  <div class="fila acc"><button class="mic" data-a="mic" hidden><svg class="i"><use href="#i-mic"/></svg><span>Hablar</span></button><button class="go" data-a="ordenar" data-q="q">Enviar</button></div><div id="cLista"></div></section>
+ <section id="cPend" class="c"><div id="cJar"></div><div id="cLista"></div><div id="cReco"></div></section>
  <section id="cProd" class="c"></section>
  <section id="cTop" class="c"></section>
  <section id="cAgenda" class="c"></section>
@@ -29,6 +26,15 @@
  <section id="cLinea" class="c"></section>
  <section id="cPalabra" class="c brilla"></section>
  <section id="cFechas" class="c"></section>
+</div>
+<div id="hablar" class="vista" hidden>
+ <section id="cCaptura" class="c"><h2><svg class="i"><use href="#i-rayo"/></svg>Surgió algo<small>háblame como a una persona</small></h2>
+  <div id="habT" class="seg" role="group" aria-label="Qué ver"></div>
+  <div id="charla" class="charla" role="log" aria-live="polite" aria-label="Conversación"></div>
+  <div id="habE"><div id="rapidas" class="rapidas"></div>
+  <textarea id="q" rows="2" aria-label="Escribe lo que surgió o lo que estás haciendo" placeholder="Bañarme luego del entrenamiento&#10;Mis sábados serán como el 2 de enero"></textarea>
+  <div class="fila acc"><button class="mic" data-a="mic" hidden><svg class="i"><use href="#i-mic"/></svg><span>Hablar</span></button><button class="go" data-a="ordenar" data-q="q">Enviar</button></div></div></section>
+ <section id="cCambios" class="c"></section>
 </div>
 <div id="semana" class="vista" hidden>
  <section class="c ancho"><div class="fila" id="cSem"></div>
@@ -45,10 +51,10 @@
  <div id="lz" tabindex="0" aria-label="Mapa mental. Flechas para moverte, más y menos para acercar"><div id="mundo"></div></div>
  <div class="fila"><div class="fila" id="mAyuda"></div><span class="fila fin"><button class="red" data-a="zoom" data-n="0.8" aria-label="Alejar">−</button><button data-a="ajustar">Ver todo</button><button class="red" data-a="zoom" data-n="1.25" aria-label="Acercar">+</button></span></div></section></div>
 <div id="notas" class="vista" hidden><section id="cNotas" class="c"></section><section id="cNota" class="c"></section></div>
-<div id="yo" class="vista" hidden><section id="cRueda" class="c"></section><section id="cAreas" class="c"></section><section id="cNoches" class="c ancho"></section><section id="cDet" class="c"></section><section id="cAjustes" class="c"></section><section id="cEdHab" class="c ancho"></section></div>
+<div id="yo" class="vista" hidden><section id="cRueda" class="c"></section><section id="cAreas" class="c"></section><section id="cMio" class="c ancho"></section><section id="cNoches" class="c ancho"></section><section id="cDet" class="c"></section><section id="cAjustes" class="c"></section><section id="cEdHab" class="c ancho"></section></div>
 </main>
 <section id="jar" aria-label="Jarvis" hidden></section>
 <button id="jarB" data-a="jarvis" aria-label="Hablar con Jarvis" aria-expanded="false"><i></i><i></i><b></b></button>
 <div id="aviso" role="status" aria-live="polite"></div>
 <dialog id="dl" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div><div class="fila" id="df"></div></dialog>
-<script src="nucleo.js"></script><script src="clima.js"></script><script src="conexiones.js"></script><script src="paisajes.js"></script><script src="mente.js"></script><script src="cruces.js"></script><script src="trato.js"></script><script src="entreno.js"></script><script src="platica.js"></script><script src="dialogo.js"></script><script src="jarvis.js"></script><script src="app.js"></script></body></html>
+<script src="nucleo.js"></script><script src="clima.js"></script><script src="conexiones.js"></script><script src="paisajes.js"></script><script src="mente.js"></script><script src="cruces.js"></script><script src="trato.js"></script><script src="entreno.js"></script><script src="platica.js"></script><script src="ordenes.js"></script><script src="consejos.js"></script><script src="extras.js"></script><script src="dialogo.js"></script><script src="jarvis.js"></script><script src="app.js"></script></body></html>

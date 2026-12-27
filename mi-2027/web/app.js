@@ -68,7 +68,7 @@ const cascada = () => document.querySelectorAll('#wk .bk').forEach((b, i) => { c
 const desliza = (L, n) => L.forEach((q, i) => mueve(q, [{ opacity: 0, translate: n * 46 + 'px 0' }, { opacity: 1, translate: '0 0' }], 340, { delay: Math.min(i, 14) * 18, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.3,1)' }));
 $('iconos').innerHTML = Object.entries(ICO).map(([k, v]) => `<symbol id="i-${k}" viewBox="0 0 24 24">${v}</symbol>`).join('');
 const ic = k => `<svg class="i" aria-hidden="true"><use href="#i-${k}"/></svg>`, tit = (i, t, s = '') => `<h2>${ic(i)}${t}<small>${s}</small></h2>`;
-const VISTAS = { hoy: ['sol', 'Hoy'], semana: ['semana', 'Semana'], anio: ['anio', '2027'], mapas: ['mapas', 'Mapas'], notas: ['notas', 'Notas'], yo: ['yo', 'Yo'] };
+const VISTAS = { hoy: ['sol', 'Hoy'], semana: ['semana', 'Semana'], hablar: ['rayo', 'Jarvis'], anio: ['anio', '2027'], mapas: ['mapas', 'Mapas'], notas: ['notas', 'Notas'], yo: ['yo', 'Yo'] };
 // Las notas no tienen pestaña: nacen en "Surgió algo" y ahí se ven.
 $('nav').innerHTML = Object.entries(VISTAS).filter(([v]) => v !== 'notas').map(([v, [i, t]]) => `<button data-a="ver" data-v="${v}">${ic(i)}${t}</button>`).join('');
 
@@ -86,7 +86,7 @@ function deriva() {
   base = R.base.main || {};
   S = { ...R, rut: base.items || {}, habits: base.habits || {}, items: Object.fromEntries(Object.entries({ ...base.items, ...R.items }).filter(([, i]) => !i.del)) };
 }
-const lista = () => Object.keys(srv).every(c => ok[c]);
+const lista = () => Object.keys(srv).every(c => ok[c] || c === 'charla' || c === 'cambios');
 function avisar(t, deshacer, ms = 7000) {
   if (deshacer) CH.vuelta = deshacer;
   if (CH.va) { if (!CH.mudo) dice(t, deshacer ? [['Deshacer', () => HACE.deshacer()]] : []); $('aviso').innerHTML = ''; return; } // en la conversación, el aviso y su Deshacer salen ahí mismo
@@ -98,13 +98,70 @@ function avisar(t, deshacer, ms = 7000) {
 // Cada documento guarda de a uno y en orden. Si falla, se avisa y vuelve a verse lo que sí está guardado.
 function set(p, d) {
   if (!lista()) { avisar('Tus datos aún no cargan: ese cambio no se guardó.'); return false; }
-  const yo = pend[p] = { d }, [c, i] = p.split('/');
+  anota(p, d); const yo = pend[p] = { d }, [c, i] = p.split('/');
   colas[p] = (colas[p] || Promise.resolve()).then(() => d ? db.doc(p).set(d) : db.doc(p).delete())
     .then(() => { if (d) srv[c][i] = d; else delete srv[c][i]; }, e => avisar('No se pudo guardar. Intenta otra vez. ' + (e?.message || ''), null, 12000))
     .then(() => { if (pend[p] === yo) delete pend[p]; deriva(); draw(); });
   deriva();
   return true;
 }
+// ---------- Registro: cada cambio del horario queda anotado, con lo que hacía falta para deshacerlo ----------
+const REG = { frase: '', no: 0, D: [], q: '', anula: null, ver: 0 };
+const pelado = ({ i, ...z }) => z, campos = z => z && [z.k || z.date || '', z.s, z.e, z.t, z.c || '', z.l || '', z.mv || ''].join('|');
+function anota(p, d) {
+  const [c, i] = p.split('/'); if (REG.no || trae || !['cal', 'items', 'days'].includes(c)) return; const a = previo(p), O = [];
+  if (c === 'cal') { const A1 = new Map((a?.ev || []).map(z => [z.i, z])), B1 = new Map((d?.ev || []).map(z => [z.i, z])); for (const [j, z] of A1) { const y = B1.get(j); if (!y) O.push({ i: j, a: pelado(z) }); else if (campos(z) !== campos(y)) O.push({ i: j, a: pelado(z), d: pelado(y) }); } for (const [j, z] of B1) if (!A1.has(j)) O.push({ i: j, d: pelado(z) }); }
+  else if (c === 'items') { const v = a || base.items?.[i], x = d?.del ? null : d; if (!v?.s && !x?.s || JSON.stringify(v) === JSON.stringify(x)) return; O.push({ it: i, ...v && !v.del ? { a: v } : {}, ...x ? { d: x } : {} }); }
+  else { const m = JSON.stringify(a?.mv || null), n = JSON.stringify(d?.mv || null); if (m === n) return; O.push({ dia: i, a: a?.mv || null, d: d?.mv || null }); }
+  if (!O.length) return; if (!REG.D.length) { REG.q = CH.va ? REG.frase : ''; REG.j = CH.va && !REG.q; Promise.resolve().then(apunta); } REG.D.push(...O);
+}
+function apunta() {
+  const M1 = new Map(); for (const x of REG.D) { const c = x.i ? 'i' + x.i : x.it ? 't' + x.it : 'd' + x.dia, y = M1.get(c); if (!y) M1.set(c, { ...x }); else { if (x.d) y.d = x.d; else if ('d' in y && x.a) delete y.d; if (!('a' in y) && x.a && !x.d) M1.delete(c); else if (x.a && !y.a) y.a = x.a; } }
+  REG.D = []; const D = [...M1.values()].filter(x => x.dia || x.it || campos(x.a) !== campos(x.d)); if (!D.length) return; const an = REG.anula; REG.anula = null;
+  const llave1 = (D, inv) => D.map(x => (x.i || x.it || x.dia) + '>' + [x.a, x.d].map(z => x.dia ? JSON.stringify(z) : campos(z) || '')[inv ? 'reverse' : 'slice']().join('>')).sort().join('\n');
+  const id = an || (k1 => Object.entries(S.cambios).sort((a, b) => b[1].v - a[1].v).slice(0, 12).find(([, x]) => x.D && !x.x && x.D.length === D.length && llave1(x.D, true) === k1)?.[0])(llave1(D));
+  if (id) return void set('cambios/' + id, { ...S.cambios[id], x: Date.now() }); // era deshacer uno anterior
+  set('cambios/c' + Date.now().toString(36) + nid().slice(-4), { v: Date.now(), q: REG.q, ...REG.j ? { j: 1 } : {}, r: cuentaCambio(D), n: D.length, ...D.length <= 1500 ? { D } : {} });
+}
+// El cambio en palabras: "Desayuno: antes 07:30 a 08:00, ahora 08:00 a 08:30. 40 días, del 4 de enero al…".
+function cuentaCambio(D) {
+  const G = new Map(), pon = (c, k, f) => { const g = G.get(c) || { K: [], f }; g.K.push(k); G.set(c, g); }, h = z => `${typeof z.s === 'number' ? T(z.s) : z.s} a ${typeof z.e === 'number' ? T(z.e) : z.e}`, kd = z => z.k || z.date || null;
+  for (const x of D) {
+    if (x.dia) { const N = new Set([...Object.keys(x.a || {}), ...Object.keys(x.d || {})]); for (const id of N) if (JSON.stringify(x.a?.[id]) !== JSON.stringify(x.d?.[id])) { const t = S.items[id]?.t?.trim() || 'Un bloque', L = x.d?.[id]; pon('m' + t + JSON.stringify(L), x.dia, `${t}: ${L ? L.length ? 'ahora ' + L.map(h).join(' y ') : 'se quitó' : 'volvió a su hora'}`); } continue; }
+    const { a, d } = x, t = (d || a).t.trim(); if (!d) pon('q' + t + h(a), kd(a), `Se quitó ${t}, ${h(a)}`); else if (!a) pon('p' + t + h(d), kd(d), `Se agregó ${t}, ${h(d)}`);
+    else { const P1 = []; if (a.t.trim() !== t) P1.push(`ahora se llama ${t}`); if (h(a) !== h(d)) P1.push(`antes ${h(a)}, ahora ${h(d)}`); if (kd(a) !== kd(d)) P1.push(`pasó del ${F(kd(a) || kd(d), { weekday: 'long', day: 'numeric' })} al ${F(kd(d) || kd(a), { weekday: 'long', day: 'numeric' })}`); if ((a.c || '') !== (d.c || '')) P1.push('cambió de color'); if (!P1.length) P1.push('cambió de lugar'); pon('c' + a.t.trim() + P1.join(), kd(d), `${a.t.trim()}: ${P1.join('; ')}`); }
+  }
+  const f = k => F(k, { day: 'numeric', month: 'long' }), L = [...G.values()].map(({ K, f: tx }) => { const Q = [...new Set(K.filter(Boolean))].sort(); return tx + (Q.length > 1 ? `. ${Q.length} días, del ${f(Q[0])} al ${f(Q.at(-1))}.` : Q.length ? `. ${F(Q[0], { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}.` : '.'); }); return L.length > 10 ? [...L.slice(0, 9), `Y ${L.length - 9} cambios más.`] : L;
+}
+// Deshace un cambio guardado, aunque sea de otro día. Lo que se volvió a tocar después, no se pisa.
+function deshaceCambio(id) {
+  const x = S.cambios[id]; if (!x?.D || x.x) return dice('Ese cambio ya no se puede deshacer, señor.'); let choca = 0;
+  const w = ensayar(pon => { for (const z of x.D) { if (z.dia) { const b = { ...S.days[z.dia] }; if (z.a) b.mv = z.a; else delete b.mv; pon('days/' + z.dia, b); continue; } if (z.it) { pon('items/' + z.it, z.a || null); continue; } const h = calDe(z.i); if (z.d ? !h || campos(h.ev) !== campos(z.d) : h) { choca++; continue; } if (h) sacaCal(pon, z.i); if (z.a) meteCal(pon, { i: z.i, ...z.a }); } return {}; }).w;
+  if (!Object.keys(w).length) return dice('Esos bloques ya cambiaron después, señor, así que no los toqué.'); REG.anula = id; callado(() => guardar(w, 'Cambio deshecho.')); dice([di('dsc', 'Listo, señor. Volvió como estaba.', 'Deshecho, señor.'), choca ? `${cuantos(choca, 'bloque lo cambió', 'bloques los cambió')} usted después, y esos no los toqué.` : '']);
+}
+const cambiosL = () => Object.entries(S.cambios).sort((a, b) => b[1].v - a[1].v), cuandoV = v => { const d = new Date(v), k = K(d); return (k === today() ? 'Hoy' : k === add(today(), -1) ? 'Ayer' : F(k, { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + T(d.getHours() * 60 + d.getMinutes()); };
+function dCambios() {
+  const L = cambiosL(), n = 20 + REG.ver * 30; pinta('cCambios', tit('vuelve', 'Cambios del horario', L.length ? cuantos(L.length, 'cambio', 'cambios') : '') + `<div class="cbos">${L.slice(0, n).map(([id, x]) => `<article class="cbo${x.x ? ' no' : ''}"><small>${E(cuandoV(x.v))}</small>${x.q ? `<b>"${E(x.q)}"</b>` : `<b>${E(x.m || (x.j ? 'Lo hizo Jarvis' : 'Cambio a mano'))}</b>`}${x.r.map(t => `<p>${E(t)}</p>`).join('')}${x.x ? '<small>Deshecho</small>' : x.D ? `<button class="chip" data-a="regNo" data-id="${E(id)}">Deshacer</button>` : ''}</article>`).join('') || nada('Aquí queda anotado cada cambio de su horario: qué cambió, cuándo y con qué frase. Desde aquí también se deshace.')}</div>` + (L.length > n ? '<button data-a="regMas">Ver más</button>' : ''));
+}
+// Lo que se cambió antes de que existiera este registro.
+function siembraReg() {
+  if (!lista() || !ok.cambios || trae || cfg().reg0) return; const w = { 'yo/main': { ...S.yo.main, reg0: 1 } }, g = cfg(), v = g.semV || Date.now(), f = k => F(k, { day: 'numeric', month: 'long' }), M1 = PRIV.semanal, M2 = PRIV.trato;
+  const ya = Object.keys(S.cambios).length; if (g.sem1 && M1 && !ya) w['cambios/c0sem'] = { v, m: M1.tit, r: [`Desde el ${f(M1.desde)} hasta el ${f(M1.hasta)}:`, ...M1.ev.map(([t, s, e]) => `${t}, ${T(s)} a ${T(e)}`)], n: 0 };
+  if (g.trat && M2 && !ya) w['cambios/c0tra'] = { v: v + 1, m: 'Tratamiento agendado', r: [`${M2.noche}: una noche cada ${M2.cada} días, ${M2.dur} minutos, después de la cena.`, `${M2.manana}: la mañana siguiente, al despertar, ${M2.dur} minutos.`, `Hasta el ${f(finTrat())}.`], n: 0 };
+  if (g.propio) w['cambios/c0out'] = { v: Math.min(+P(g.propio), Date.now()), m: 'Agenda copiada de Outlook', r: [`${Object.keys(S.cal).length} semanas. Desde ese día la agenda es propia y se cambia aquí.`], n: 0 };
+  for (const p in w) set(p, w[p]);
+}
+// ---------- Historial de la conversación: un documento por sesión ----------
+const SES = { id: null, ver: 0 };
+const limpiaH = h => { const d = document.createElement('div'); d.innerHTML = h; return [...d.querySelectorAll('p,li')].map(x => x.textContent.trim()).filter(Boolean); };
+function guardaCharla() {
+  if (!lista() || !CH.L.some(m => m.yo)) return; const v = Date.now(); SES.id ||= today() + '-' + v.toString(36);
+  const L = CH.L.slice(-150).map(m => m.yo ? { y: m.yo.slice(0, 1500), v: m.v } : { j: [...m.L, ...m.html ? limpiaH(m.html) : []].slice(0, 30), v: m.v, ...m.ya >= 0 && m.b[m.ya] ? { e: m.b[m.ya][0] } : {} }); set('charla/' + SES.id, { v: S.charla[SES.id]?.v || v, L });
+}
+function pasadas() { // lo conversado antes, de todas las sesiones
+  const O = []; for (const [id, d] of Object.entries(S.charla).sort((a, b) => a[1].v - b[1].v)) if (id !== SES.id) for (const m of d.L || []) O.push({ ...m, v: m.v || d.v }); return O;
+}
+const barreCharla = () => { const lim = Date.now() - 120 * 864e5; for (const [id, d] of Object.entries(S.charla)) if (d.v < lim) set('charla/' + id, null); }; // guarda 4 meses
 const previo = p => { const [c, i] = p.split('/'); return (pend[p] ? pend[p].d : srv[c][i]) || null; };
 function guardar(w, txt) {
   const antes = Object.keys(w).map(p => [p, previo(p)]);
@@ -188,24 +245,26 @@ const lee1 = (l, prev = null) => { const r = entiende(l, view === 'hoy' && cur >
 // ---------- La conversación de "Surgió algo" ----------
 // CH.L: mensajes. { yo } es lo que dijo el usuario; { L, html, b } es la respuesta, con sus botones [texto, qué hace, principal].
 const CH = { L: [], va: 0, pide: null, hecho: null };
-const dice = (L, b = [], html = '') => { CH.L.push({ L: pule([L].flat()), html, b }); if (CH.L.length > 16) CH.L.splice(0, CH.L.length - 16); dCharla(); };
+const dice = (L, b = [], html = '') => { CH.L.push({ L: pule([L].flat()), html, b, v: Date.now() }); if (view !== 'hablar') { CH.nuevo = true; Promise.resolve().then(draw); } if (CH.L.length > 200) CH.L.splice(0, CH.L.length - 200); dCharla(); };
 const enCharla = f => { CH.va++; try { return f(); } finally { CH.va--; } };
-const rapidas = () => { const { act, sigue } = ahoraY(), v = act && S.days[today()]?.est?.[act.id + act.s] !== undefined, o = []; if (act) o.push(v ? `Ya terminé ${nomb(act)}` : `Estoy empezando ${nomb(act)}`); else if (sigue && sigue.s - nowM() < 40) o.push(`Estoy empezando ${nomb(sigue)}`); return [...o, '¿Qué me recomiendas?', '¿Qué tan productivo voy?', 'Me demoré 20 minutos', 'Estoy cansado', '¿Qué puedes hacer?'].slice(0, CH.L.length ? 3 : 5); };
+const rapidas = () => { const { act, sigue } = ahoraY(), v = act && S.days[today()]?.est?.[act.id + act.s] !== undefined, o = []; if (act) o.push(v ? `Ya terminé ${nomb(act)}` : `Estoy empezando ${nomb(act)}`); else if (sigue && sigue.s - nowM() < 40) o.push(`Estoy empezando ${nomb(sigue)}`); return [...o, '¿Qué me recomiendas?', '¿Qué tan productivo voy?', ...[['¿Qué libro me recomiendas?', 'Dame una frase'], ['¿Qué ejercicios hago hoy?', 'Cuéntame un chiste'], ['¿Cuánto gasté este mes?', 'Dame un consejo de finanzas']][diaN(today()) % 3], '¿Qué puedes hacer?'].slice(0, CH.L.length ? 4 : 6); };
 function dCharla(baja = true) {
-  const n = CH.L.length - 1, h = CH.L.map((m, i) => m.yo ? `<p class="yo1">${E(m.yo)}</p>` : `<div class="el1${i === n ? ' ult' : ''}">${(q => m.L.slice(0, q).map(t => `<p>${E(t)}</p>`).join('') + (m.html || '') + m.L.slice(q).map(t => `<p>${E(t)}</p>`).join(''))(m.html && /\?$/.test(m.L.at(-1)) ? m.L.length - 1 : m.L.length)}${m.b.length ? `<div class="fila">${m.b.map(([t, , g], j) => `<button data-a="ch" data-i="${i}" data-n="${j}" ${m.ya !== undefined || i !== n && m.b.some(b => b[2]) ? 'disabled' : ''} class="${g ? 'go' : 'chip'}" aria-pressed="${m.ya === j}">${E(t)}</button>`).join('')}</div>` : ''}</div>`).join('')
+  const PS = pasadas(), nP = 30 + SES.ver * 60, viejo = PS.slice(-nP); let dU = ''; const sep = v => { const k = K(new Date(v)); if (k === dU) return ''; dU = k; return `<p class="fechaC">${k === today() ? 'Hoy' : k === add(today(), -1) ? 'Ayer' : E(F(k))}</p>`; };
+  const antesH = (PS.length > nP ? '<button class="chip" data-a="chMas">Ver mensajes anteriores</button>' : '') + viejo.map(m => sep(m.v) + (m.y ? `<p class="yo1 vj">${E(m.y)}</p>` : `<div class="el1 vj">${m.j.map(t => `<p>${E(t)}</p>`).join('')}${m.e ? `<small>Eligió: ${E(m.e)}</small>` : ''}</div>`)).join('') + (viejo.length || CH.L.length ? sep(CH.L[0]?.v || Date.now()) : '');
+  const n = CH.L.length - 1, h = CH.L.map((m, i) => m.yo ? `<p class="yo1">${E(m.yo)}</p>` : `<div class="el1${i === n ? ' ult' : ''}">${(q => m.L.slice(0, q).map(t => `<p>${E(t)}</p>`).join('') + (m.html || '') + m.L.slice(q).map(t => `<p>${E(t)}</p>`).join(''))(m.html && /\?$/.test(m.L.at(-1)) ? m.L.length - 1 : m.L.length)}${m.sal ? `<p class="sal">${E(m.sal)}</p>` : ''}${m.b.length ? `<div class="fila">${m.b.map(([t, , g], j) => `<button data-a="ch" data-i="${i}" data-n="${j}" ${m.ya !== undefined || i !== n && m.b.some(b => b[2]) ? 'disabled' : ''} class="${g ? 'go' : 'chip'}" aria-pressed="${m.ya === j}">${E(t)}</button>`).join('')}</div>` : ''}</div>`).join('')
     || `<div class="el1 ult"><p>${franja() === 'dias' ? 'Buenos días' : franja() === 'tardes' ? 'Buenas tardes' : 'Buenas noches'}, señor. Dígame qué surgió, qué está haciendo o qué necesita saber.</p></div>`;
-  pinta('charla', h); if (baja) { const c = $('charla'); c.scrollTop = c.scrollHeight; }
-  pinta('rapidas', rapidas().map(t => `<button class="chip" data-a="di">${E(t)}</button>`).join('') + (n >= 0 ? '<button class="chip" data-a="chX">Limpiar</button>' : ''));
+  pinta('charla', antesH + h); if (baja) { const c = $('charla'); c.scrollTop = c.scrollHeight; }
+  pinta('rapidas', rapidas().map(t => `<button class="chip" data-a="di">${E(t)}</button>`).join('') + (n >= 0 ? '<button class="chip" data-a="chX">Nueva conversación</button>' : ''));
 }
 const NO1 = () => { CH.pide = null; dice(di('no1', 'Muy bien, señor. No cambié nada.', 'Entendido, señor. Lo dejo como estaba.', 'De acuerdo, señor. Todo sigue igual.')); };
 const SI = /^(?:si|claro|dale|ok|okay|ya|perfecto|hazlo|agendalo|agendala|agregalo|agregala|ponlo|confirmo|confirmado|de acuerdo|adelante|esta bien|correcto|exacto|va|obvio|guardalo|aplica|acepto|me parece|bueno|afirmativo|por supuesto|asi es|asi)(?:\s+(?:si|claro|dale|por favor|senor|jarvis|hazlo|agendalo|esta bien|bien|perfecto|asi|gracias|adelante|ponlo))*$/, NOPE = /^(?:no|nada|cancelalo|cancela|olvidalo|dejalo(?: asi)?|mejor no|asi no|no gracias|no lo hagas|no no|ninguno|ninguna)(?: gracias| jarvis| senor)?$/;
 function conversa(txt) {
-  if (view !== 'hoy') A.ver({ v: 'hoy' }); // la charla vive en Hoy
-  CH.L.push({ yo: txt }); const n = CH.L.length;
-  enCharla(() => responde(txt)); if (CH.L.length === n) dCharla();
+  if (view !== 'hablar') A.ver({ v: 'hablar' });
+  CH.L.push({ yo: txt, v: Date.now() }); const n = CH.L.length; if (!SI.test(limpia(txt)) && !NOPE.test(limpia(txt))) REG.frase = txt.trim().slice(0, 200);
+  enCharla(() => responde(txt)); if (CH.L.length === n) dCharla(); const mu = CH.L.at(-1); if (mu.L && CH.L.length > n) { const x = sazon(sig(txt), mu); if (x) { mu.sal = x; dCharla(); } } guardaCharla();
   if (CON_VOZ && !CH.L.at(-1).yo) hablar(CH.L.at(-1).L);
 }
-const quiere = l => intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
+const quiere = l => intencionX(l) || intencionR(l) || intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
 function responde(txt) {
   const l = reescribe(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt), z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
   // Contesta a lo que se le preguntó
@@ -219,9 +278,14 @@ function responde(txt) {
   if (p && /^(?:borralo|borrala|quitalo|quitala|cancelalo|cancelala|eliminalo)$/.test(z)) return NO1();
   CH.pide = null; if (/^(a dormir|me voy a dormir|hasta manana)$/.test(z) || z === 'buenas noches' && (nowM() > 1140 || nowM() < 240)) return cuenta('adios');
   if (ofrece && SI.test(z)) return cuenta(ofrece);
+  // Lo que contó en pasado de un día por nombre no es algo por agendar
+  if (/^(?:el )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: pasado)? (?:termine|sali|llegue|me acoste|dormi|me quede|estuve|trabaje)\b/.test(z)) return dice(['Entendido, señor. Eso ya pasó, así que no lo agendo.', 'Si quiere, lo marco: dígame qué bloque hizo o no hizo ese día.']);
   // Le faltaba saber qué agendar
   if (CH.pregunta) { const f = CH.pregunta; CH.pregunta = null; if (!NOPE.test(z) && !/[¿?]/.test(l)) return f(l); }
   // Dos cosas en una frase: "ya terminé de entrenar y voy a bañarme"
+  // "Hice 20 minutos de cardio": ya lo hizo, no es algo por agendar
+  if (/^(?:hoy |ayer )?(?:hice|corri|camine|nade|estudie|limpie|cocine|jugue|repare|arregle|compre|visite|medite|practique|lave|entregue|envie)\b/.test(z) && !/[¿?]/.test(l) && !bloqueHoy(l) && !intencionX(l)) return HACE.yaHice({ t: l.trim().replace(/^(?:hoy|ayer)\s+/i, '').replace(/[.!]+$/, ''), v: z.replace(/^(?:hoy|ayer) /, '').split(' ')[0] });
+  if (!ordenRango(l) && orden(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, ''))) return;
   const V = varias(l); if (V) { for (const x of V) { CH.pide = null; responde(x); } return; }
   const q = quiere(l); if (q) return cumple(q, l);
   const pide1 = pideAlgo(l) || /^(agenda|busca|encuentra)/.test(z), pq = preguntaA(l) || (aEl || !pide1 && (/[¿?]/.test(l) || z.split(' ').length < 7 || /^(que|cual|como|cuando|cuanto|dime|cuentame|muestra)/.test(z)) ? preguntaA('jarvis ' + l) : null);
@@ -234,6 +298,8 @@ function responde(txt) {
   const T1 = ordenTipo(l), en1 = T1?.ent === false && T1.k === today() && nowM() >= tipoDia(T1.k).ini && plan(T1.k).find(x => x.a === 'salud' && x.e > nowM()); if (en1) return HACE.noHizo({ k: T1.k, x: en1, fut: true }); if (T1) { const t = tipoDia(T1.k), q = { ...t, ...T1 }; if (q.ofi === t.ofi && q.ent === t.ent) return dice(`Ya está así, señor. ${Hoy(T1.k)}: ${nomTipo(t).toLowerCase()}.`); dice('Le muestro cómo quedaría ese día, señor. Revíselo y confírmelo en la ventana.'); return cambiarTipo(T1.k, T1); }
   if (ordenCambio(l)) return;
   if (/^(?:agenda|agendar|agrega|crea|pon|anade|programa|quiero agendar|necesito agendar)(?:me)?(?: (?:algo|un|una|otro|nuevo|nueva|evento|actividad|cita|bloque|recordatorio))*$/.test(z)) { CH.pregunta = t => responde(/^(?:agenda|crea)/.test(t) ? t : 'agenda ' + t); return dice(di('que1', 'Con gusto, señor. ¿Qué agendo, y cuándo?', 'Claro, señor. Dígame qué y para cuándo.')); }
+  // Pide cambiar algo que no se entendió: mejor preguntar que agendar un disparate. También puede enseñarle.
+  if (CAMBIA.test(z) && !((S1.f || S1.s !== null) && /^(?:quiero |necesito |debo |tengo que )?\S+(?:ar|er|ir)\b/.test(z))) { const dic1 = l; return dice(['Entendí que quiere cambiar algo, señor, pero no qué ni cuándo.', 'Dígamelo con el nombre del bloque y la fecha. Por ejemplo:'], [['Enseñarle esta frase', () => { CH.pregunta = t => ordenAjuste(`cuando diga ${dic1.replace(/[,:]/g, ' ')}, haz: ${t}`); dice('¿Qué debo hacer cuando me diga eso, señor? Dígamelo con otras palabras.'); }], ['Ver todo lo que puedo cambiar', () => HACE.ordenes()]], `<ul class="mut">${AYUDA2.slice(0, 5).map(t => `<li>${E(t)}</li>`).join('')}</ul>`); }
   // Cuenta algo, no pide nada: "el jefe está de mal humor", "ya es tarde"
   if (!pide1 && S1.s === null && !S1.f && !S1.wd && !S1.mini && CUENTA.test(z)) return HACE.charla({ h: CHARLA2.at(-1) }, l);
   const R = []; for (const x of parte(l)) R.push(Object.assign(lee1(x.l, x.sigue && R.length && R.at(-1).s !== null && !R.at(-1).mini ? R.at(-1) : null), { sig: x.sigue }));
@@ -248,7 +314,7 @@ function varias(l) {
   while (m = re.exec(l)) { const a = l.slice(0, m.index).trim(), b = l.slice(m.index + m[0].length).trim(); if (a.length < 4 || b.length < 5) continue; const x = intencionT(a) || intencionE(a) || intencionC(a) || intencion(a), y = quiere(b); if (x && x.q !== 'libreA' && (y && y.q !== 'charla' || pideAlgo(b) || esMini(b) || /^(?:pasa|mueve|cancela|cambia|atrasa|adelanta|me demore)\b/.test(limpia(b)) || /^\S+(?:ar|er|ir)(?:me|lo|la)?\b/.test(limpia(b)))) return [a, /\s+(?:y|pero)\s+ya\s+$/i.test(m[0]) ? 'ya ' + b : b]; }
   return null;
 }
-const cuenta = q => { ofrece = null; CH.tipo = q.startsWith('libre') ? 'libre' : /^(dia:|hoy|manana)/.test(q) ? 'dia' : CH.tipo; if (q === 'puedes') return dice(['Hábleme como a una persona, señor. Por ejemplo:'], [], '<ul class="mut"><li>"Bañarme luego del entrenamiento", y acomodo el resto.</li><li>"Ya estoy empezando a entrenar" o "ya almorcé", y lo marco cumplido.</li><li>"No entrené", y le busco cuándo recuperarlo.</li><li>"Me demoré 20 minutos", "pasa la cena a las 9", "cancela el almuerzo".</li><li>"Estoy cansado" o "libérame la tarde".</li><li>"Tengo 30 minutos libres", "¿estoy libre a las 5?", "¿qué me recomiendas?"</li><li>"Ya pagué el recibo", "leí 10 páginas", "pon un foco de 25 minutos".</li><li>"Mejor a las 8", "que dure 20 minutos" o "deshaz eso", si algo no le gustó.</li><li>"Corre todo 30 minutos", "intercambia Proyecto IA con la cena", "mañana es feriado".</li><li>"¿Qué opinas de mi día?", "¿cuánto entrené esta semana?", "¿y mañana?".</li><li>"Recuérdame tomar agua cada 2 horas", "¿cuánto es 15 % de 240?".</li><li>O solo converse: un consejo, un dato curioso o cómo le fue.</li></ul>'); if (q.startsWith('ve:')) { cur = today(); A.ver({ v: VE[q.slice(3)] || 'hoy' }); return dice(di('ve', 'Aquí lo tiene, señor.', 'En pantalla, señor.', 'Como ordene, señor.')); } const L = informe(q); dice(L, ofrece ? (x => [['Sí, dígame', () => cuenta(x), 1]])(ofrece) : []); };
+const cuenta = q => { ofrece = null; CH.tipo = q.startsWith('libre') ? 'libre' : /^(dia:|hoy|manana)/.test(q) ? 'dia' : CH.tipo; if (q === 'puedes') return dice(['Hábleme como a una persona, señor. Por ejemplo:'], [], '<ul class="mut"><li>"Bañarme luego del entrenamiento", y acomodo el resto.</li><li>"Ya estoy empezando a entrenar" o "ya almorcé", y lo marco cumplido.</li><li>"No entrené", y le busco cuándo recuperarlo.</li><li>"Me demoré 20 minutos", "pasa la cena a las 9", "cancela el almuerzo".</li><li>"Estoy cansado" o "libérame la tarde".</li><li>"Tengo 30 minutos libres", "¿estoy libre a las 5?", "¿qué me recomiendas?"</li><li>"Ya pagué el recibo", "leí 10 páginas", "pon un foco de 25 minutos".</li><li>"Mejor a las 8", "que dure 20 minutos" o "deshaz eso", si algo no le gustó.</li><li>"Corre todo 30 minutos", "intercambia Proyecto IA con la cena", "mañana es feriado".</li><li>"¿Qué opinas de mi día?", "¿cuánto entrené esta semana?", "¿y mañana?".</li><li>"Recuérdame tomar agua cada 2 horas", "¿cuánto es 15 % de 240?".</li><li>"Mis sábados serán como el 2 de enero", "cada dos días, crema antes de dormir por 2 meses", "quita todos los ordenar cuarto".</li><li>"¿Qué cambios hiciste en mi horario?" y "deshaz el cambio de la cena".</li><li>"¿Qué libro me recomiendas?", "¿qué ejercicios hago hoy?", "dame un consejo de finanzas".</li><li>"Gasté 20 soles en almuerzo", "mi presupuesto es 1500 soles", "ahorré 200 soles", "¿cuánto gasté este mes?"</li><li>"Hice press de banca con 60 kilos, 8 repeticiones", "mis marcas".</li><li>"Hoy aprendí que…", "¿cómo me fue este mes?", "informe del día".</li><li>"Cuando diga modo viaje, haz: quita el entrenamiento por una semana".</li><li>O solo converse: un consejo, un chiste, una frase o cómo le fue.</li></ul>'); if (q.startsWith('ve:')) { cur = today(); A.ver({ v: VE[q.slice(3)] || 'hoy' }); return dice(di('ve', 'Aquí lo tiene, señor.', 'En pantalla, señor.', 'Como ordene, señor.')); } const L = informe(q); dice(L, ofrece ? (x => [['Sí, dígame', () => cuenta(x), 1]])(ofrece) : []); };
 function ajusta(r, o) {
   Object.assign(r, { por: '', sug: false, atras: false, rep: 0 }, o); if (o.k && o.s === undefined && r.s !== null && r.sug) r.s = null;
   if (o.rato) { r.s = null; buscaHora(r); } if (o.s !== undefined) { r.dicho = true; r.nota = r.pend = false; if (r.k === today() && r.s + r.dur <= nowM()) r.k = add(r.k, 1); }
@@ -381,6 +447,15 @@ const HACE = {
   duelePecho: () => dice(['Si es dolor muscular por entrenar, descanse el pecho un par de días, señor.', 'Pero si siente presión, falta de aire o el dolor va al brazo o la mandíbula, no espere: llame al 106 o vaya a emergencias.'], [['Es muscular, no pecho hoy', () => evitaEnt('brazos')]]),
   dueleEnt: ({ c }) => evitaEnt(c),
   modelo: () => ofreceModelo(),
+  ordenes: () => dice(['Todo esto lo hago yo solo, señor, por voz o escrito:'], [], `<ul class="mut">${AYUDA2.map(t => `<li>${E(t)}</li>`).join('')}</ul>`),
+  libroR: ({ tema, salta = 0, novela }) => { CH.libro = { tema, salta: salta ? (CH.libro?.salta || 0) + 1 : 0 }; const b = proxLibro(tema, CH.libro.salta); CH.libro.b = b; if (!b) return dice('Ya recorrió toda mi lista, señor. Buen problema para tener.'); dice([novela ? 'Me pidió no recomendarle novelas ni cuentos, señor. Esto sí va con lo que busca:' : di('lib', 'Le recomiendo este, señor:', 'Para lo que busca, señor, este:', 'Este le va a servir, señor:'), datoL(b), b.tema ? `Tema: ${TEMAL[b.tema]}.` : ''], [['Empezarlo', () => { callado(() => guardar({ 'yo/main': { ...S.yo.main, libro: b.t, libroPag: 0, libroYa: 0, libroDesde: today() } }, 'Libro elegido.')); CH.pregunta = t => { const n = +(t.match(/\d+/) || [])[0]; if (!n) return dice('Sin problema, señor. Me lo dice después.'); callado(() => conf(c => { c.libroPag = Math.min(5000, n); })); const q = lectura(); dice(`Perfecto, señor: ${cuantos(Math.ceil(q.ritmo), 'página', 'páginas')} por día y lo termina a tiempo.`); }; dice([`Anotado, señor: está leyendo ${b.t}.`, '¿Cuántas páginas tiene su edición?']); }, 1], ['Otro', () => HACE.libroR({ tema, salta: 1 })], ['Ya lo leí', () => HACE.libroNo({ leido: true })], ['A mi lista', () => { callado(() => conf(c => { c.lectura = [...new Set([...c.lectura || [], b.t])]; })); dice('Guardado en su lista de lectura, señor.'); }]]); },
+  libroNo: ({ leido }) => { const b = CH.libro?.b; if (!b) return dice('¿De qué libro hablamos, señor? Pídame uno: "recomiéndame un libro de finanzas".'); callado(() => conf(c => { if (leido) c.libros = [...c.libros || [], { t: b.t, f: '2026-01-01' }]; else c.libNo = [...c.libNo || [], b.t]; c.lectura = (c.lectura || []).filter(t => t !== b.t); })); HACE.libroR({ tema: CH.libro.tema, salta: 0 }); },
+  libroLei: ({ t, o }) => { const b = LIBROS.find(x => sig(x[0]).includes(t) || t.includes(sig(x[0]))), g = cfg(), n = b?.[0] || o.replace(/^.*?(?:le[ií]|leer)\s+/i, '').trim(); callado(() => guardar({ 'yo/main': { ...g, libros: [...g.libros || [], { t: n, f: today() }], ...g.libro && sig(g.libro) === sig(n) ? { libro: '', libroPag: 0, libroYa: 0, libroDesde: null } : {} } }, 'Libro terminado.')); const s = proxLibro(); dice([`Felicitaciones, señor: ${n.replace(/^./, c => c.toUpperCase())}, terminado.`, s ? `Para seguir: ${datoL(s)}` : ''], [['Deshacer', HACE.deshacer]]); },
+  libroMas: ({ o }) => { const n = o.trim().replace(/^./, c => c.toUpperCase()); callado(() => guardar({ 'yo/main': { ...S.yo.main, lectura: [...new Set([...cfg().lectura || [], n])] } }, 'Lista de lectura.')); dice(`${n}, en su lista de lectura, señor.`, [['Deshacer', HACE.deshacer]]); },
+  libroLista: () => { const L = (cfg().lectura || []).filter(t => !leidoL(t)); dice(L.length ? `Por leer, señor: ${lista3(L)}.` : 'Su lista de lectura está vacía, señor. ¿Le recomiendo uno?', L.length ? [] : [['Sí', () => HACE.libroR({}), 1]]); },
+  ejercicios: ({ g, otra = 0 }) => { const k = today(), hay = entDe(k).length, g1 = g || (hay ? tipoEnt(k) : proxEnt(k)?.t) || 'pecho', no = S.days[k]?.evita, { L, floja } = plano(g1, otra); if (no && [].concat(no).includes(g1)) return dice([`Me dijo que hoy le duele, señor, así que ${gru(g1)} mejor otro día.`, 'Una caminata suave y movilidad le vienen bien.']); dice([`${hay || g ? '' : 'Hoy no tiene entreno agendado. Para el próximo, '}${GRUPOS[g1]}, señor${floja ? '. Va con menos series, porque hoy está con poca energía' : ''}:`, g1 === 'cardio' ? 'Termine respirando lento 2 minutos.' : 'Caliente 5 a 8 minutos. Deje 1 o 2 repeticiones de reserva, y cuando complete todas, suba un poco el peso.', 'Si algo le duele de forma rara, pare.'], [['Otra variante', () => HACE.ejercicios({ g: g1, otra: otra + 1 })]], `<ul>${L.map(x => `<li>${E(x)}</li>`).join('')}</ul>`); },
+  consejo: ({ tema, salta = 0 }) => { const t = tema || temaHoy(), x = []; if (t === 'sueno') { const z = noche(today()); if (z?.h) x.push(`Anoche durmió ${H(Math.round(z.h * 60))}, señor.`); } if (t === 'pareja') { for (let i = 0; i < 40; i++) { const k = add(today(), i), y = plan(k).find(y => conPareja(y) && (i || y.s > nowM())); if (y) { x.push(`Lo próximo juntos: ${nomb(y)}, ${cuandoD(k)} a las ${T(y.s)}.`); break; } } } if (t === 'proyectos') { const y = plan(today()).find(y => ['proyectos', 'influ'].includes(y.a) && y.s > nowM()); if (y) x.push(`Hoy tiene ${nomb(y)} a las ${T(y.s)}.`); } const b = TEMAL[t] && proxLibro(t); dice([`${NOMC[t]}, señor. ${consejoDe(t, salta)}`, ...x, b && !salta ? `Si quiere profundizar: ${b.t}, de ${b.au}.` : ''], [['Otro consejo', () => HACE.consejo({ tema: t, salta: salta + 1 })], ...b ? [['Ver el libro', () => HACE.libroR({ tema: t })]] : []]); },
+  frase: ({ t, humor }) => { if (humor !== undefined) { callado(() => conf(c => { c.sinHumor = !humor; })); return dice(humor ? 'Con gusto, señor. Vuelvo a soltarle una frase o un chiste de vez en cuando.' : 'Entendido, señor. Solo lo necesario.'); } const L = FRASES.filter(f => !t || f[2] === t), f = di('fr' + (t || ''), L.map(f => f[0])), x = L.find(y => y[0] === f); dice([fraseTx(x), `De: ${x[3]}.`], [['Otra', () => HACE.frase({ t })]]); },
   cruces: ({ k, tambien }) => { const C = k ? cruces(k) : crucesCerca(), m = k ? cruces(k, 1).length : crucesCerca(7, 1).length; if (C.length) return diceCruce(C[0], C.length); dice([k ? `No veo cruces importantes ${cuandoD(k)}, señor.` : 'No veo cruces importantes en los próximos 7 días, señor.', m ? `Solo ${cuantos(m, 'coincidencia menor', 'coincidencias menores')}, como desayunar en el camino.` : '', ...tambien ? opinion(k || today()).slice(0, 3) : []]); },
   real: ({ k, x, s, e }) => { const c = x.id + x.s, b = structuredClone(S.days[k] || {}), d = x.e - x.s, n = k === today() ? nowM() : 1440, a = s ?? b.real?.[c]?.s ?? Math.min(x.s, e - 5), z = e ?? Math.min(a + d, 1439), ge = x.a === 'salud' && tipoEnt(k); b.est = { ...b.est, [c]: 1 }; if (b.en) delete b.en[c]; if (b.fin) delete b.fin[c]; if (s !== undefined && z > n) b.en = { ...b.en, [c]: s }; if (e !== undefined) b.fin = { ...b.fin, [c]: e }; if (Math.abs(a - x.s) < 5 && Math.abs(z - x.e) < 5) { if (b.real) delete b.real[c]; } else b.real = { ...b.real, [c]: { s: a, e: z } }; if (ge) b.entA = ge; callado(() => guardar({ ['days/' + k]: b }, nomb(x) + ': cumplido.')); const L = [di('rea', `Anotado, señor: ${nomb(x)}, de ${T(a)} a ${T(z)}.`, `Corregido, señor. ${nomb(x)} fue de ${T(a)} a ${T(z)}.`)]; if (k === today() && z > n && z - x.e >= 10) return pideCorrer(k, x, a, z, L, '¿Corro lo que sigue para que no se le junte?'); dice(L, [['Deshacer', HACE.deshacer]]); },
   enRuta: () => { const { act } = ahoraY(); if (act?.a === 'ruta' && estado(today(), act).v !== 1) callado(() => dia(b => { b.est = { ...b.est, [act.id + act.s]: 1 }; }, today())); dice([di('ruta', 'Maneje con cuidado, señor. Hablamos cuando llegue.', 'Buen viaje, señor. La agenda puede esperar.'), act?.a === 'ruta' ? `Marqué ${nomb(act)}. Cuando llegue, dígame "ya llegué".` : proximo()]); },
@@ -645,6 +720,18 @@ function revisaTrat() {
   if (v === 0) return enCharla(() => mueveTrat(u.k)); if (v !== null || u.k === today() || tratoPreg === u.k || $('dl').open || CH.pide || CH.pregunta) return; tratoPreg = u.k;
   enCharla(() => dice(`Señor, ¿${cuandoD(u.k) === 'ayer' || u.k === add(today(), -1) ? 'anoche' : cuandoD(u.k) + ' en la noche'} se echó ${PRIV.trato.corto || 'lo del tratamiento'}?`, [['Sí', () => { callado(() => dia(b => { b.est = { ...b.est, [u.x.id + u.x.s]: 1 }; }, u.k)); dice('Anotado, señor. La serie sigue igual.'); }, 1], ['No', () => mueveTrat(u.k)]]));
 }
+function ordenRegistro(z) {
+  if (/^(?:borra|elimina|limpia)(?: todo)? (?:el |la |mi )?(?:historial|conversacion)(?: de(?: la)? (?:conversacion|charla|chat))?$/.test(z)) { A.histNo(); return true; }
+  let m; const L = cambiosL(); if (/^(?:(?:que|cuales|dime|muestrame|ver|muestra|ensename)(?: me)? (?:los |mis |el )?(?:ultimos )?(?:cambios?|cambiaste|cambie|se cambio|modificaste|registro|historial)\b.*|(?:registro|historial)(?: de cambios)?|cambios del horario)$/.test(z)) {
+    const k = /\bhoy\b/.test(z) ? [today(), today()] : /\bayer\b/.test(z) ? [add(today(), -1), add(today(), -1)] : /semana/.test(z) ? [lunes(today()), today()] : null, Q = L.filter(([, x]) => !k || K(new Date(x.v)) >= k[0] && K(new Date(x.v)) <= k[1]);
+    dice(Q.length ? [`Señor, ${cuantos(Q.length, 'cambio registrado', 'cambios registrados')}. ${Q.length > 3 ? 'Los últimos:' : ''}`] : 'No hay cambios registrados en ese tiempo, señor.', Q.length ? [['Ver el registro', () => A.habP({ n: 'c' })]] : [], Q.slice(0, 3).map(([, x]) => `<div class="reac"><p><b>${E(cuandoV(x.v))}${x.x ? ' (deshecho)' : ''}</b></p>${x.r.slice(0, 4).map(t => `<p>${E(t)}</p>`).join('')}</div>`).join('')); return true;
+  }
+  if (m = z.match(/^(?:deshaz|deshace|deshacer|revierte|anula)(?: el| los| lo| la)?(?: ultimos?)?(?: cambios?)?(?: que hiciste| que hice)?(?: (?:de(?:l)?|con|en) (?:el |la |los |las |lo de )?(.+))?$/)) {
+    const V = L.filter(([, x]) => x.D && !x.x), R = m[1] && !/^(?:hoy|ayer|horario)$/.test(m[1]) ? raices(m[1]) : null; if (!R && CH.vuelta) return false; const q = R ? V.find(([, x]) => nombra(x.r.join(' ') + ' ' + (x.q || ''), R)) : V[0];
+    if (!q) return dice(R ? `No encuentro un cambio de "${m[1]}" por deshacer, señor.` : 'No tengo cambios por deshacer, señor.') || true; dice([`Esto fue ${cuandoV(q[1].v).replace(/^./, c => c.toLowerCase())}, señor:`, ...q[1].r.slice(0, 4), '¿Lo deshago?'], [['Sí, deshacerlo', () => deshaceCambio(q[0]), 1], ['No', NO1]]); return true;
+  }
+  return false;
+}
 // Al abrir, si hay un cruce importante en los próximos 7 días, Jarvis lo dice y propone cómo corregirlo.
 let cruceYa = false;
 function tocaCruce() { if (cruceYa || !lista() || trae || $('q').value.trim()) return; cruceYa = true; if (CH.pide || CH.pregunta) return; const C = crucesCerca(); if (C.length) enCharla(() => diceCruce(C[0], C.length)); }
@@ -819,15 +906,17 @@ const real1 = (b, c, s, d) => { b.est = { ...b.est, [c]: 1 }; b.real = { ...b.re
 const otraHora = (k, c, s, d) => { dia(b => real1(b, c, s, d), k); avisar('Anotado: lo hiciste a las ' + T(s) + '.'); };
 const enMapa = f => { const m = structuredClone(S.mapas[mapa]); m.h ||= []; f(m); set('mapas/' + mapa, m); draw(); };
 const A = {
-  ver: d => { view = d.v; poda(); draw(); scrollTo(0, 0); if (view === 'semana') { alDia(); cascada(); } },
+  ver: d => { view = d.v; poda(); draw(); scrollTo(0, 0); if (view === 'hablar') { if (REG.panel && !d.p) { REG.panel = ''; dHablar(); } const c = $('charla'); c.scrollTop = c.scrollHeight; } if (view === 'semana') { alDia(); cascada(); } },
   verDia: d => { const n = Math.sign(desvio(d.k) - desvio(cur)); cur = d.k; draw(); desliza([...$('wk').querySelectorAll('.col,.hd')], n); },
   dia: d => { cur = d.k; view = 'hoy'; draw(); scrollTo(0, 0); },
   paso: d => { const n = +d.n; if (d.u === 'mes') { const x = P(cur); x.setDate(1); x.setMonth(x.getMonth() + n); cur = K(x); } else cur = add(cur, d.u === 'sem' ? 7 * n : n); draw(); desliza(view === 'semana' ? [...$('wk').querySelectorAll('.col,.hd')] : view === 'hoy' ? [...$('cAgenda').querySelectorAll('.ev')] : [], n); },
   filtra: d => { filtro = filtro === d.c ? null : d.c; draw(); document.querySelectorAll('#wk .bk:not(.apaga)').forEach(b => { if (filtro) { mueve(b, late('1', '1.07', '1'), 420); icono(b); } }); },
   hoy: () => { cur = today(); draw(); alDia(); },
   ordenar: d => { const q = $(d.q); if (!q.value.trim()) return q.focus(); ordenar(q.value, () => { q.value = ''; }); },
-  ch: d => { const m = CH.L[d.i], b = m?.b[d.n]; if (!b || m.ya !== undefined) return; m.ya = +d.n; enCharla(() => { if (b[1]() === false) delete m.ya; }); dCharla(); },
-  chX: () => { CH.L = []; CH.pide = CH.hecho = null; dCharla(); }, di: (d, e) => conversa(e.textContent),
+  ch: d => { const m = CH.L[d.i], b = m?.b[d.n]; if (!b || m.ya !== undefined) return; m.ya = +d.n; enCharla(() => { if (b[1]() === false) delete m.ya; }); dCharla(); guardaCharla(); },
+  chX: () => { guardaCharla(); CH.L = []; CH.pide = CH.hecho = CH.pregunta = null; SES.id = null; SES.ver = 0; dCharla(); }, chMas: () => { SES.ver++; dCharla(false); }, habP: d => { REG.panel = d.n; draw(); }, regMas: () => { REG.ver++; draw(); },
+  regNo: d => { const x = S.cambios[d.id]; dlg('Deshacer este cambio', x.r.map(t => `<p>${E(t)}</p>`).join('') + '<p class="mut">Vuelve como estaba. Lo que usted cambió después no se toca.</p>', [['Cancelar'], ['Deshacer', () => { REG.panel = 'c'; callado(() => enCharla(() => deshaceCambio(d.id))); avisar('Cambio deshecho.', null, 4000); }, 1]]); },
+  histNo: () => dlg('Borrar el historial', '<p>Se borra lo conversado con Jarvis. Su horario y el registro de cambios no se tocan.</p>', [['Cancelar'], ['Borrar', () => { for (const id in S.charla) set('charla/' + id, null); SES.id = null; CH.L = []; dCharla(); }, 1]]), di: (d, e) => conversa(e.textContent),
   ev: d => editor(d.k, d.id, +d.s),
   // Un toque: cumplí, no cumplí, sin marcar.
   est: d => { const x = plan(d.k).find(z => z.id === d.id && z.s === +d.s), v = estado(d.k, x); pon1(d.k, [d.id + d.s], v.v === 1 ? 0 : v.v === 0 && v.por === 'tú' ? null : 1); },
@@ -951,6 +1040,7 @@ const A = {
       [...d.id ? [['Borrar', () => guardar({ 'base/main': gb(x => delete x[id]) }, 'Hábito borrado.')]] : [['Cancelar']], ['Guardar', () => { const t = $('fT').value.trim(), days = diasSel(); if (!t || !days.length) return false; guardar({ 'base/main': gb(x => x[id] = { ...h, t, days, n: h.n || Object.keys(x).length + 1 }) }, 'Hábito guardado.'); }, 1]]);
   },
   exportar: () => window.puente?.exportar(), importar: () => window.puente?.importar(),
+  pregJ: d => conversa(d.t), escribeJ: d => { A.ver({ v: 'hablar' }); const q = $('q'); q.value = d.t; q.focus(); },
   mic: () => dictar()
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && b.type !== 'checkbox') A[b.dataset.a](b.dataset, b); });
@@ -1100,6 +1190,8 @@ function dHoy() {
     + (cur <= hoyD ? `<div class="fila"><button data-a="hice">${cur === hoyD ? 'Estoy en otra cosa' : 'Hice otra cosa'}</button></div>` : ''));
   const Q = Object.entries(S.lista).filter(x => !x[1].mini).sort((a, b) => !!a[1].d - !!b[1].d || a[1].n - b[1].n), hace = x => { const n = Math.floor((Date.now() - x.n) / 864e5); return x.n > 1e12 && n > 0 ? 'hace ' + cuantos(n, 'día', 'días') : ''; };
   const pri = Q.find(x => !x[1].d), cabe = pri && sugerencias(pri[1].t, pri[1].dur || 30, today(), 14).find(g => !g.x);
+  const mj = CH.nuevo && [...CH.L].reverse().find(m => m.L); pinta('cJar', tit('rayo', 'Jarvis', mj ? 'tiene algo que decirle' : 'pídale lo que sea') + (mj ? `<button class="avisoJ" data-a="ver" data-v="hablar">${mj.L.slice(0, 2).map(t => `<span>${E(t)}</span>`).join('')}</button>` : '') + (fr => `<p class="frase">${fr.f ? `"${E(fr.f[0])}"<small>${E(fr.f[1])}</small>` : `${E(fr.chiste)}<small>Humor de Jarvis</small>`}</p>`)(fraseDe()) + '<button class="go" data-a="ver" data-v="hablar">Hablar con Jarvis</button>');
+  { const eh = entDe(cur).length, ge = eh && tipoEnt(cur), b = proxLibro(), g = cfg(), tm = temaHoy(); pinta('cReco', `<div class="fila"><b>Le recomiendo hoy</b></div>` + (cur === today() ? [...ge ? [['salud', `${GRUPOS[ge]}: ${plano(ge).L.slice(0, 2).map(x => x.split(':')[0]).join(', ')} y más`, '¿Qué ejercicios hago hoy?']] : [], ...b && !g.libro ? [['libro', `Leer ${b.t}${b.au ? ', de ' + b.au : ''}`, '¿Qué libro me recomiendas?']] : [], ['ojo', `${NOMC[tm]}: ${consejoDe(tm)}`, 'Dame un consejo de ' + ({ sueno: 'sueño' }[tm] || tm)]].map(([i, t, d]) => `<button class="nt rc" data-a="pregJ" data-t="${E(d)}">${i === 'salud' ? icT('salud') : ic(i === 'ojo' ? 'yo' : i)}<span>${E(t)}</span></button>`).join('') : '')); }
   pinta('cLista', (Q.length ? `<div class="fila"><b>Sin fecha</b><small class="fin">${cuantos(Q.filter(x => !x[1].d).length, 'pendiente', 'pendientes')}</small></div>` : nada('¿No sabes cuándo? Escribe "dentista, no sé cuándo" y queda aquí, sin fecha.')) + Q.map(([id, x]) => `<div class="li"><input type="checkbox" data-ls="${E(id)}" aria-label="${E(x.t)}, hecho" ${x.d ? 'checked' : ''}><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${E(x.t)}${x.d ? '' : `<small style="display:block">${pri[0] === id && cabe ? 'Cabe el ' + E(F(cabe.k, { weekday: 'long', day: 'numeric' })) + ', ' + T(cabe.s) : hace(x)}</small>`}</span>${x.d ? '' : `<button class="chip" data-a="lsVer" data-id="${E(id)}">Buscar espacio</button>${(x.dur || 30) <= 30 && !lugar(x.t)?.[1] ? `<button class="chip" data-a="aMini" data-id="${E(id)}">Hacerlo hoy</button>` : ''}`}<button class="red" data-a="lsDel" data-id="${E(id)}" aria-label="Borrar ${E(x.t)}">×</button></div>`).join('')
     + (Nq => Nq.length ? `<div class="fila"><b>Notas</b><button class="chip fin" data-a="notaVer">Ver ${Nq.length === 1 ? 'la nota' : 'las ' + Nq.length}</button></div>` + Nq.slice(0, 3).map(([id, x]) => `<button class="nt" data-a="notaVer" data-id="${E(id)}">${E(x.t || x.x.slice(0, 60) || 'Sin título')}</button>`).join('') : '')(Object.entries(S.notas).sort((a, b) => b[1].n - a[1].n)));
   const Rp = pendientesDe(2);
@@ -1383,7 +1475,7 @@ function dNoches() { // seguimiento: 14 noches, de las 20:00 a las 10:00
 function dYo() {
   const g = cfg(), r = rueda(), sin = RUEDA.filter(a => !r[a].auto), dn = Math.round(P(today()) / 864e5), preg = sin.filter(a => g.ruedaF?.[a] !== today()), q = preg.length && Object.values(g.ruedaF || {}).filter(k => k === today()).length < 1 ? preg.sort((a, b) => (g.ruedaF?.[a] || '') < (g.ruedaF?.[b] || '') ? -1 : 1)[g.ruedaF ? 0 : dn % preg.length] : null;
   dRueda(r, rueda(add(today(), -1)));
-  pinta('cAreas', tit('pulso', 'Tus áreas') + (q ? `<div class="pr"><b>Pregunta de hoy: del 1 al 10, ¿cómo va ${q}?</b><div class="diez">${[...Array(10)].map((_, i) => `<button data-a="valor" data-c="${q}" data-n="${i + 1}" aria-pressed="${r[q].v === i + 1}">${i + 1}</button>`).join('')}</div></div>` : '')
+  dMio(); pinta('cAreas', tit('pulso', 'Tus áreas') + (q ? `<div class="pr"><b>Pregunta de hoy: del 1 al 10, ¿cómo va ${q}?</b><div class="diez">${[...Array(10)].map((_, i) => `<button data-a="valor" data-c="${q}" data-n="${i + 1}" aria-pressed="${r[q].v === i + 1}">${i + 1}</button>`).join('')}</div></div>` : '')
     + RUEDA.map(a => `<div class="ar"><span>${a}<small>${E(r[a].por)}</small></span><div class="prog"><i style="width:${r[a].v * 10}%"></i></div><output class="n">${r[a].v ? r[a].v.toFixed(1) : '–'}</output></div>`).join(''));
   dNoches();
   pinta('cEdHab', tit('tres', 'Tus hábitos') + '<div>' + Object.entries(S.habits).sort((a, b) => a[1].n - b[1].n).map(([id, h]) => `<div class="li"><span>${E(h.t)}<small style="display:block">${h.days.length === 7 ? 'Todos los días' : ORDEN.filter(d => h.days.includes(d)).map(d => NOM[d].slice(0, 3)).join(', ')}</small></span><button data-a="habEd" data-id="${E(id)}">Cambiar</button></div>`).join('') + '</div><button class="chip" data-a="habEd">Agregar hábito</button>');
@@ -1438,11 +1530,20 @@ function tocaCierre() {
 }
 
 // ---------- Dibujar ----------
-const DIB = { hoy: dHoy, semana: dSemana, anio: dAnio, mapas: dMapa, notas: dNotas, yo: dYo };
+// Dinero del mes y marcas de fuerza, con lo que el usuario le contó a Jarvis
+function dMio() {
+  const h = today(), L = dineroDe(h.slice(0, 8) + '01', h), G = L.filter(x => !x.a), t = sumaM(G), ah = sumaM(L.filter(x => x.a)), pr = cfg().presu, C = {}, M1 = new Map(); for (const x of G) C[x.c] = (C[x.c] || 0) + x.m; for (const x of marcasDe()) if (x.e !== 'Peso corporal') { const c = sig(x.e), b = M1.get(c); if (!b || x.p >= b.p) M1.set(c, x); }
+  const O = Object.entries(C).sort((a, b) => b[1] - a[1]).slice(0, 6), bt = (t, x) => `<button class="chip" data-a="escribeJ" data-t="${t}">${x}</button>`;
+  pinta('cMio', tit('inver', 'Dinero y fuerza', 'lo que le cuenta a Jarvis') + `<div class="mio"><div><b>Este mes: ${SOL(t)}${pr ? ` de ${SOL(pr)}` : ''}</b>${pr ? `<div class="prog"><i style="background:${t > pr ? '#ff6f6f' : '#5ea0ff'};width:${Math.min(100, t / pr * 100)}%"></i></div>` : ''}${O.map(([c, v]) => `<div class="gx"><span>${E(c)}</span><i><u style="width:${v / O[0][1] * 100}%"></u></i><b>${SOL(v)}</b></div>`).join('') || '<p class="mut">Dígale a Jarvis "gasté 20 soles en almuerzo" y aparece aquí.</p>'}${ah ? `<p>Ahorro e inversión: ${SOL(ah)}</p>` : ''}<div class="fila">${bt('Gasté ', 'Anotar gasto')}${bt('Ahorré ', 'Anotar ahorro')}${pr ? '' : bt('Mi presupuesto es ', 'Poner presupuesto')}</div></div><div><b>Mejores marcas</b>${[...M1.values()].slice(-6).reverse().map(x => `<div class="gx dos1"><span>${E(x.e)}</span><b>${x.p} kg${x.r ? ' x ' + x.r : ''}</b></div>`).join('') || '<p class="mut">Dígale "hice sentadilla con 60 kilos, 8 repeticiones".</p>'}<div class="fila">${bt('Hice press de banca con ', 'Anotar marca')}</div></div></div>`);
+}
+function dHablar() {
+  const c = REG.panel === 'c'; $('hablar').classList.toggle('cam', c); pinta('habT', [['', 'Conversación'], ['c', 'Cambios del horario']].map(([n, t]) => `<button data-a="habP" data-n="${n}" aria-pressed="${(REG.panel || '') === n}">${t}</button>`).join('')); dCambios();
+}
+const DIB = { hablar: () => {}, hoy: dHoy, semana: dSemana, anio: dAnio, mapas: dMapa, notas: dNotas, yo: dYo };
 function draw() {
   if (arr?.va) return;
   for (const v in VISTAS) $(v).hidden = v !== view;
-  dJarvis(); if (view === 'hoy' || view === 'semana') dCharla(false);
+  dJarvis(); if (view === 'hablar') { CH.nuevo = false; dCharla(false); dHablar(); DIB.hoy(); }
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === (view === 'notas' ? 'hoy' : view) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('reloj').textContent = T(nowM());
   DIB[view]();
@@ -1454,7 +1555,7 @@ let dic = null, oye = false;
 const tactil = matchMedia('(pointer:coarse)').matches;
 const conMic = () => { document.querySelector('.mic').hidden = false; $('q').placeholder = 'Toca Hablar y di:\n"ya estoy empezando a entrenar"'; };
 // Lo dictado queda escrito en "Surgió algo" y abre la misma propuesta. Nada se guarda sin confirmar.
-const dictado = t => { t = t.trim(); if (!t) return; if (view !== 'hoy') A.ver({ v: 'hoy' }); const q = $('q'); q.value = (q.value.trim() ? q.value.trimEnd() + '\n' : '') + t; A.ordenar({ q: 'q' }); sigueOyendo(); };
+const dictado = t => { t = t.trim(); if (!t) return; if (view !== 'hablar') A.ver({ v: 'hablar' }); const q = $('q'); q.value = (q.value.trim() ? q.value.trimEnd() + '\n' : '') + t; A.ordenar({ q: 'q' }); sigueOyendo(); };
 // Si hizo una pregunta, vuelve a abrir el micrófono para la respuesta. Solo si el usuario lo activó en Yo.
 function sigueOyendo() { if (cfg().seguido && !$('dl').open && (CH.pregunta || CH.L.at(-1)?.b?.some(b => b[2]))) setTimeout(() => { if (!oye && !document.hidden && !$('dl').open) dictar(); }, 900); }
 // Con el reconocimiento del navegador: una frase por toque.
@@ -1506,6 +1607,7 @@ ponLetra();
 draw();
 avisar('Cargando…', null, 0);
 (async () => {
+  let armado = false; // charla y cambios pueden llegar después: esto corre una sola vez
   const lento = setTimeout(() => avisar('Aún no puedo leer tus datos. Revisa tu conexión.', null, 0), 10000);
   db = window.puente?.db || await window.claude?.use?.('db');
   if (!db) { clearTimeout(lento); return avisar('Abre la página con tu cuenta de Claude para ver tus datos.', null, 0); }
@@ -1513,7 +1615,7 @@ avisar('Cargando…', null, 0);
     srv[c] = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache && !ok[c]) {
       ok[c] = 1;
-      if (lista()) { clearTimeout(lento); $('aviso').innerHTML = ''; if (!Object.keys(base.items || srv.base.main?.items || {}).length) avisar(window.puente ? 'Tu agenda está vacía. Importa tu archivo en la vista Yo.' : 'Tu agenda está vacía. Escribe lo primero que tengas.', null, 0); window.revisarImportacion(); conectar(); oidos(); tocaCierre(); setTimeout(() => { tocaModelo(); tocaTrat(); revisaTrat(); tocaCruce(); }, 400); }
+      if (lista() && !armado) { armado = true; clearTimeout(lento); $('aviso').innerHTML = ''; if (!Object.keys(base.items || srv.base.main?.items || {}).length) avisar(window.puente ? 'Tu agenda está vacía. Importa tu archivo en la vista Yo.' : 'Tu agenda está vacía. Escribe lo primero que tengas.', null, 0); window.revisarImportacion(); conectar(); oidos(); tocaCierre(); setTimeout(() => { saludoJ(); tocaModelo(); tocaTrat(); revisaTrat(); tocaCruce(); siembraReg(); barreCharla(); }, 400); }
     }
     deriva(); draw();
   }, e => { clearTimeout(lento); avisar('No pude leer tus datos. Vuelve a abrir la página. ' + (e?.message || ''), null, 0); });
@@ -1558,7 +1660,7 @@ async function traer(manual) {
 }
 // Puede quedar abierta varios días: al pasar la medianoche, "hoy" avanza solo.
 let hoyEra = today();
-const tic = () => { if (document.activeElement?.matches('input:not([type=checkbox]),textarea')) return; if (hoyEra !== today()) { if (cur === hoyEra) cur = today(); hoyEra = today(); } draw(); tocaCierre(); tocaModelo(); tocaTrat(); revisaTrat(); tocaCruce(); guardaPalabra(); guardaTop(); guardaEnt(); };
+const tic = () => { if (document.activeElement?.matches('input:not([type=checkbox]),textarea')) return; if (hoyEra !== today()) { if (cur === hoyEra) cur = today(); hoyEra = today(); } draw(); tocaCierre(); saludoJ(); tocaModelo(); tocaTrat(); revisaTrat(); tocaCruce(); siembraReg(); guardaPalabra(); guardaTop(); guardaEnt(); };
 // La palabra se guarda al abrirse, para que ese día ya no cambie.
 // Las tres prioridades propuestas quedan fijas al empezar el día: después solo las cambia el usuario.
 // Deja anotado el grupo de hoy, para que mañana se sepa qué se entrenó aunque la semana cambie.
@@ -1580,7 +1682,7 @@ function dJarvis() {
    <div class="fila">${!CON_VOZ ? '' : jar.habla ? '<button class="go" data-a="jarCalla">Silencio</button>' : `<button class="go" data-a="jarvis" data-q="repite">Repetir</button>`}${dic ? `<button data-a="mic">${oye ? 'Te escucho…' : 'Preguntar con la voz'}</button>` : ''}</div>
    ${CON_VOZ ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarA" ${memoria.lee('avisa') === '1' ? 'checked' : ''}>Decirme en voz alta lo que me toca, en este equipo</label>` : ''}${navigator.mediaDevices?.getUserMedia && !window.puente ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarP" ${oido.va ? 'checked' : ''}><span>Abrir el planificador con 2 aplausos<small style="display:block">${ventana ? 'Deja la app abierta o minimizada: saldrá al frente. ' : 'Aquí la pestaña debe estar abierta. Con la app de escritorio, sale al frente aunque esté minimizada. '}Solo mide el volumen: no graba.</small></span></label>` : ''}${reco() && !ventana && !tactil ? `<label class="fila" style="flex-wrap:nowrap"><input type="checkbox" id="jarN" ${nombrado.va ? 'checked' : ''}><span>Responder cuando digo «Jarvis»<small style="display:block">${nombrado.va && nombrado.local ? 'Te entiende en tu propio equipo, sin enviar audio.' : 'Mientras esté encendido, Chrome puede enviar a Google lo que oye para pasarlo a texto.'}</small></span></label>` : ''}${CON_VOZ && V.length + propiaVa > 1 ? `<label class="cp">Voz<select id="jarV">${propiaVa ? `<option value="jarvis" ${el === 'jarvis' ? 'selected' : ''}>Jarvis (recomendada)</option>` : ''}${V.map(v => `<option value="${E(v.voiceURI)}" ${v.voiceURI === el ? 'selected' : ''}>Del equipo: ${E(v.name)}</option>`).join('')}</select></label>` : ''}`);
 }
-const VE = { hoy: 'hoy', planificador: 'hoy', agenda: 'hoy', semana: 'semana', 2027: 'anio', metas: 'anio', mapa: 'mapas', mapas: 'mapas', yo: 'yo', perfil: 'yo' };
+const VE = { hoy: 'hoy', jarvis: 'hablar', charla: 'hablar', historial: 'hablar', cambios: 'hablar', planificador: 'hoy', agenda: 'hoy', semana: 'semana', 2027: 'anio', metas: 'anio', mapa: 'mapas', mapas: 'mapas', yo: 'yo', perfil: 'yo' };
 function jarvis(q = 'bien') {
   if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
   if (q === 'calla') return A.jarX(); if (q === 'si') q = jar?.ofrece || ofrece || 'hola'; let L;
@@ -1648,4 +1750,7 @@ let toqueQ = '';
 const anotaToque = () => { const m = nowM(), q = today() + (m / 15 | 0), p = 'senal/' + today() + '_us', v = S.senal[today() + '_us']?.u; if (q === toqueQ || !ok.senal || m >= 720 && m < 1140 || m >= 180 && m < 720 && Object.keys(v || {}).some(b => b * 15 >= 180 && b * 15 < 720)) return; toqueQ = q; set(p, { ...previo(p), u: { ...v, [m / 15 | 0]: 1 } }); };
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, anotaToque, { passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tic(); else fNota(); });
+// Lo que ordenes.js y consejos.js usan de aquí adentro.
+Object.assign(HACE, HACEX); Object.assign(window, { conf, comoNota, enCharla, E, $, memoria: window.memoria || memoria, lista, cfg, dice, CH, NO1, cuandoD, callado, entreDias, HACE, sinOut, conectado, A, quiere });
+Object.defineProperty(window, 'base', { get: () => base, configurable: true });
 }

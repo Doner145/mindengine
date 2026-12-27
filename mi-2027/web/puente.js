@@ -10,7 +10,7 @@
     datos = r;
   };
   const emitir = c => (oyentes[c] || []).forEach(f => f({
-    docs: Object.entries(datos[c]).map(([id, d]) => ({ id, data: () => d })),
+    docs: Object.entries(datos[c] || {}).map(([id, d]) => ({ id, data: () => d })),
     metadata: { fromCache: false }
   }));
   const exigir = error => { if (error) throw new Error(error); };
@@ -26,8 +26,8 @@
       doc(ruta) {
         const i = ruta.indexOf('/'), c = ruta.slice(0, i), id = ruta.slice(i + 1);
         return {
-          async set(d) { exigir(A.guardar(c, id, JSON.stringify(d))); datos[c][id] = structuredClone(d); emitir(c); },
-          async delete() { exigir(A.borrar(c, id)); delete datos[c][id]; emitir(c); }
+          async set(d) { exigir(A.guardar(c, id, JSON.stringify(d))); (datos[c] ||= {})[id] = structuredClone(d); emitir(c); },
+          async delete() { exigir(A.borrar(c, id)); delete datos[c]?.[id]; emitir(c); }
         };
       }
     },

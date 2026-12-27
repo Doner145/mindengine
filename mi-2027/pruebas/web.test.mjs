@@ -41,7 +41,7 @@ before(async () => {
 });
 after(async () => { await navegador?.close(); servidor?.close(); });
 
-async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, jarvis = { voz: 'equipo', nombre: '0', hablar: '1' }, priv = null } = {}) {
+async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, jarvis = { voz: 'equipo', nombre: '0', hablar: '1' }, priv = null, saluda = false } = {}) {
   const ctx = await navegador.newContext({ viewport: { width: ancho, height: 844 }, timezoneId: 'America/Lima', locale: 'es-PE' });
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000); p.errores = [];
@@ -51,7 +51,7 @@ async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, 
   await p.clock.install({ time: ahora }); if (priv) await p.addInitScript(x => { window.PRIVADO = x; }, priv);
   await p.addInitScript(j => { for (const c in j) if (localStorage.getItem('jarvis_' + c) === null) localStorage.setItem('jarvis_' + c, j[c]); }, jarvis);
   await p.addInitScript(([rutina, extra, conJ]) => {
-    const d = { items: {}, base: rutina ? { main: rutina } : {}, days: {}, lista: {}, notas: {}, mapas: {}, yo: {}, cal: {}, senal: {}, ...extra };
+    const d = { items: {}, base: rutina ? { main: rutina } : {}, days: {}, lista: {}, notas: {}, mapas: {}, yo: {}, cal: {}, senal: {}, charla: {}, cambios: {}, ...extra };
     if (conJ) (d.yo.main ||= {}).sinJarvis = false;
     let pendiente = null, mostrar = null;
     window.falla = '';
@@ -66,14 +66,19 @@ async function abrir({ rutina = RUTINA, extra = {}, ahora = AHORA, ancho = 390, 
       exportar: () => { window.exporto = true; }, importar: () => {}
     };
   }, [rutina, extra, jarvis.no !== true]);
+  // El saludo espontáneo de Jarvis solo se deja salir en su prueba
+  if (!saluda) await p.addInitScript(() => { const f = new Date().toLocaleDateString('sv-SE'); for (const x of 'mtn') localStorage.setItem('jarvis_sal' + x, f); });
   await p.goto(url);
   return p;
 }
 const msg = p => p.textContent('#aviso');
 // Conversar en "Surgió algo": escribe, y devuelve lo que contestó con sus botones.
-const resp = p => p.locator('#charla .el1').last(); // la charla vive en Hoy
-const digo = async (p, t) => { await p.fill('#q', t); await p.click('[data-q=q]'); return resp(p).textContent(); };
-const toco = (p, t) => resp(p).locator(t ? `button:text-is("${t}")` : '.go').click();
+const resp = p => p.locator('#charla .el1').last(); 
+const alChat = async p => { if (!await p.isVisible('#q')) await p.click('nav [data-v=hablar]'); }; // la charla tiene su pestaña
+const aHoy = async p => { if (!await p.isVisible('#hoy')) await p.click('nav [data-v=hoy]'); };
+const llena = async (p, t) => { await alChat(p); await p.fill('#q', t); };
+const digo = async (p, t) => { await llena(p, t); await p.click('[data-q=q]'); return resp(p).textContent(); };
+const toco = async (p, t) => { await alChat(p); await resp(p).locator(t ? `button:text-is("${t}")` : '.go').click(); };
 const disco = p => p.evaluate(() => disco);
 
 test('muestra el día con los datos guardados, sin internet ni errores', async () => {
@@ -89,8 +94,8 @@ test('muestra el día con los datos guardados, sin internet ni errores', async (
 test('ninguna vista se sale del ancho', async () => {
   for (const ancho of [360, 720, 1280]) {
     const p = await abrir({ ancho });
-    for (const v of ['hoy', 'semana', 'anio', 'mapas', 'notas', 'yo']) {
-      if (v === 'notas') { await p.click('nav [data-v=hoy]'); await p.fill('#q', 'nota: prueba larga para ver que el texto de una nota no se salga nunca de su tarjeta'); await p.click('[data-q=q]'); await p.click('#cLista [data-a=notaVer] >> nth=0'); } else await p.click(`nav [data-v=${v}]`);
+    for (const v of ['hoy', 'semana', 'hablar', 'anio', 'mapas', 'notas', 'yo']) {
+      if (v === 'notas') { await p.click('nav [data-v=hoy]'); await llena(p, 'nota: prueba larga para ver que el texto de una nota no se salga nunca de su tarjeta'); await p.click('[data-q=q]'); await aHoy(p); await p.click('#cLista [data-a=notaVer] >> nth=0'); } else await p.click(`nav [data-v=${v}]`);
       const de = await p.evaluate(() => [...document.querySelectorAll('main .c, nav, #barra')].filter(x => x.offsetParent && (x.getBoundingClientRect().right > innerWidth + 1 || x.scrollWidth > x.clientWidth + 1)).map(x => x.id || x.className));
       assert.deepEqual(de, [], `${v} a ${ancho}px`);
     }
@@ -138,7 +143,7 @@ test('reflow() mueve lo flexible y avisa de lo fijo', async () => {
 
 test('ordenar varias líneas: pide confirmar, reparte cada una y se deshace', async () => {
   const p = await abrir();
-  await p.fill('#q', 'dentista hoy 3pm 2h\nleer cada día\ncomprar flores');
+  await llena(p, 'dentista hoy 3pm 2h\nleer cada día\ncomprar flores');
   await p.click('#cCaptura [data-a=ordenar]');
   assert.deepEqual(await p.locator('#dc .tt').evaluateAll(L => L.map(x => x.value)), ['Dentista', 'Leer', 'Comprar flores']);
   assert.match(await p.textContent('#ach'), /Proyecto: 17:00 a 19:00/); assert.match(await p.textContent('[data-i="2"] [data-e]'), /pequeños pendientes, sin ocupar espacio/);
@@ -236,13 +241,13 @@ test('mapas y notas se guardan', async () => {
   assert.match(await p.textContent('#mundo .tema >> text=Viajes >> xpath=ancestor::button'), /1 de 2 pasos/);
   await p.waitForTimeout(500); await p.click('#mundo .cen'); await p.waitForFunction(() => document.querySelectorAll('#mundo button').length === 1);
   await p.click('nav [data-v=anio]'); assert.match(await p.textContent('#cMetas'), /Influencer virtual0 de 4.*Consultoría de ingeniería0 de 4.*Viajes1 de 2/s);
-  await p.click('nav [data-v=hoy]'); const va = async x => { await p.fill('#q', x); await p.click('[data-q=q]'); }, N = async () => Object.values((await disco(p)).notas).map(x => x.t).sort();
+  await p.click('nav [data-v=hoy]'); const va = async x => { await llena(p, x); await p.click('[data-q=q]'); }, N = async () => Object.values((await disco(p)).notas).map(x => x.t).sort();
   await va('El café de la esquina abre los domingos, agrégalo como nota'); await p.waitForFunction(() => Object.keys(disco.notas).length === 1);
   await va('idea para el canal: una receta futurista'); assert.match(await resp(p).textContent(), /Guardarlo como nota/); await toco(p); await p.waitForFunction(() => Object.keys(disco.notas).length === 2);
   await va('comprar flores'); assert.doesNotMatch(await resp(p).textContent(), /como nota/, 'una tarea no es nota');
   assert.deepEqual(await N(), ['El café de la esquina abre los domingos', 'Idea para el canal: una receta futurista']); assert.match(await p.textContent('#cLista'), /Notas.*Ver las 2/s);
   await p.evaluate(() => { for (const i in disco.notas) delete disco.notas[i]; puente.recargar(); });
-  await va('nota: borrador'); await p.click('#cLista [data-a=notaVer] >> nth=0'); await p.evaluate(() => { disco.notas = {}; puente.recargar(); });
+  await va('nota: borrador'); await aHoy(p); await p.click('#cLista [data-a=notaVer] >> nth=0'); await p.evaluate(() => { disco.notas = {}; puente.recargar(); });
   await p.click('#cNotas .go'); await p.fill('#nT', 'Ideas'); await p.fill('#nX', 'Uno');
   await p.clock.runFor(1000);
   await p.waitForFunction(() => Object.values(disco.notas)[0]?.x === 'Uno');
@@ -251,7 +256,7 @@ test('mapas y notas se guardan', async () => {
 
 test('un cambio que llega de otro equipo se ve sin borrar lo que escribes', async () => {
   const p = await abrir();
-  await p.fill('#q', 'a medio escribir');
+  await llena(p, 'a medio escribir');
   await p.evaluate(() => { disco.days['2027-01-04'] = { leo: 5 }; puente.recargar(); });
   assert.match(await p.textContent('#cLectura'), /5 \/ 20/);
   assert.equal(await p.inputValue('#q'), 'a medio escribir');
@@ -427,16 +432,16 @@ test('Jarvis dice qué va bien, trata de señor y no inventa', async () => {
 });
 test('lo que no tiene fecha queda en su lista y se le busca espacio', async () => {
   const p = await abrir({ ahora: new Date('2027-01-04T12:00:00-05:00'), extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button');
-  await p.fill('#q', 'Tengo que ir al dentista, pero no sé exactamente cuándo iré\ndermatólogo sin fecha'); await p.click('[data-q=q]');
+  await llena(p, 'Tengo que ir al dentista, pero no sé exactamente cuándo iré\ndermatólogo sin fecha'); await p.click('[data-q=q]');
   await p.waitForFunction(() => Object.keys(disco.lista).length === 2); assert.deepEqual(Object.values((await disco(p)).lista).map(x => [x.t, x.dur]).sort(), [['Dentista', 60], ['Dermatólogo', 60]]);
   assert.match(await p.textContent('#cLista'), /Sin fecha.*2 pendientes.*Dentista.*Cabe el .*Dermatólogo/s); assert.equal(await p.inputValue('#q'), '');
   assert.match(await p.evaluate(() => informe('semana').join(' ')), /Tiene sin fecha: Dentista y Dermatólogo\./);
-  await p.click('#cLista [data-a=lsVer] >> nth=0'); await p.click('#dc .seg [data-p] >> nth=0'); await p.click('#df .go'); await p.waitForFunction(() => Object.keys(disco.lista).length === 1 && Object.values(disco.items).some(x => x.t === 'Dentista'));
+  await aHoy(p); await p.click('#cLista [data-a=lsVer] >> nth=0'); await p.click('#dc .seg [data-p] >> nth=0'); await p.click('#df .go'); await p.waitForFunction(() => Object.keys(disco.lista).length === 1 && Object.values(disco.items).some(x => x.t === 'Dentista'));
   assert.deepEqual(p.errores, []);
 });
 test('órdenes habladas: cambian lo agendado, siempre tras confirmar', async () => {
   const p = await abrir({ ahora: new Date('2027-01-04T10:00:00-05:00') }); if (await p.isVisible('#dl')) await p.click('#df button');
-  const di = async t => { const n = JSON.stringify(await disco(p)); await p.evaluate(t => window.dictado(t), t); assert.equal(JSON.stringify(await disco(p)), n, 'nada cambia sin confirmar'); return resp(p).textContent(); }, L = k => p.evaluate(k => plan(k).map(x => x.t + ' ' + T(x.s) + '-' + T(x.e)), k);
+  const di = async t => { const q = async () => JSON.stringify({ ...await disco(p), charla: 0 }), n = await q(); await p.evaluate(t => window.dictado(t), t); assert.equal(await q(), n, 'nada cambia sin confirmar'); return resp(p).textContent(); }, L = k => p.evaluate(k => plan(k).map(x => x.t + ' ' + T(x.s) + '-' + T(x.e)), k);
   assert.match(await di('pasa proyecto a mañana a las cinco de la tarde'), /Ahora: martes.*5.*17:00 a 19:00/s); await toco(p); assert.ok((await L('2027-01-05')).includes('Proyecto 17:00-19:00')); assert.ok(!(await L('2027-01-04')).some(x => /Proyecto/.test(x)));
   assert.match(await di('Me demoré treinta minutos.'), /Trabajo.*(08:00 a|hasta las) 12:30/s); await p.evaluate(() => dictado('sí')); assert.ok((await L('2027-01-04')).includes('Trabajo 08:00-12:30'), 'basta contestar sí'); assert.ok((await L('2027-01-04')).includes('Almuerzo 12:30-13:30'), 'lo que sigue se corre');
   assert.match(await di('cancela el almuerzo de mañana'), /Quitar Almuerzo.*Martes/s); await toco(p); assert.ok(!(await L('2027-01-05')).some(x => /Almuerzo/.test(x))); assert.ok((await L('2027-01-04')).some(x => /Almuerzo/.test(x)), 'solo ese día');
@@ -469,14 +474,14 @@ test('clima: recomienda según lo que toca, y dice cuándo no es un pronóstico'
 });
 test('Hablar usa el reconocimiento del navegador si no hay dictado', async () => {
   const p = await abrir(); if (await p.isVisible('#dl')) await p.click('#df button');
-  await p.evaluate(() => { window.SpeechRecognition = class { constructor() { window.rec = this; } start() { this.on = 1; } stop() { this.onend(); } }; }); await p.click('.mic'); assert.match(await p.textContent('.mic'), /Te escucho/); assert.equal(await p.evaluate(() => rec.lang), 'es-PE');
+  await p.evaluate(() => { window.SpeechRecognition = class { constructor() { window.rec = this; } start() { this.on = 1; } stop() { this.onend(); } }; }); await alChat(p); await p.click('.mic'); assert.match(await p.textContent('.mic'), /Te escucho/); assert.equal(await p.evaluate(() => rec.lang), 'es-PE');
   await p.evaluate(() => { rec.onresult({ results: [[{ transcript: 'dentista el martes a las cuatro de la tarde' }]] }); rec.onend(); }); assert.match(await resp(p).textContent(), /Dentista: mañana, de 16:00/); await toco(p, 'No');
-  await p.click('.mic'); await p.evaluate(() => { rec.onerror({ error: 'not-allowed' }); rec.onend(); }); assert.match(await msg(p), /permiso del micrófono/); assert.match(await p.textContent('.mic'), /Hablar/); assert.deepEqual(p.errores, []);
+  await alChat(p); await p.click('.mic'); await p.evaluate(() => { rec.onerror({ error: 'not-allowed' }); rec.onend(); }); assert.match(await msg(p), /permiso del micrófono/); assert.match(await p.textContent('.mic'), /Hablar/); assert.deepEqual(p.errores, []);
 });
 test('en la app, Hablar usa el dictado del celular; Jarvis solo escribe', async () => {
   const p = await abrir({ jarvis: { nombre: '0' } }); if (await p.isVisible('#dl')) await p.click('#df button');
-  await p.evaluate(() => { window.SpeechRecognition = window.webkitSpeechRecognition = undefined; }); await p.click('.mic'); assert.match(await msg(p), /Windows|teclado/, 'sin dictado explica qué hacer');
-  await p.evaluate(() => { window.pidio = 0; window.puente.dictar = () => { pidio++; dictado('dentista el martes a las cuatro de la tarde'); }; }); await p.click('.mic'); assert.equal(await p.evaluate(() => pidio), 1); assert.match(await p.textContent('#charla .yo1'), /dentista el martes/); assert.match(await resp(p).textContent(), /Dentista: mañana, de 16:00/); await toco(p, 'No');
+  await p.evaluate(() => { window.SpeechRecognition = window.webkitSpeechRecognition = undefined; }); await alChat(p); await p.click('.mic'); assert.match(await msg(p), /Windows|teclado/, 'sin dictado explica qué hacer');
+  await p.evaluate(() => { window.pidio = 0; window.puente.dictar = () => { pidio++; dictado('dentista el martes a las cuatro de la tarde'); }; }); await alChat(p); await p.click('.mic'); assert.equal(await p.evaluate(() => pidio), 1); assert.match(await p.textContent('#charla .yo1'), /dentista el martes/); assert.match(await resp(p).textContent(), /Dentista: mañana, de 16:00/); await toco(p, 'No');
   await p.evaluate(() => { window.sono = 0; if (VOZ) VOZ.speak = () => sono++; window.Worker = class { constructor() { sono++; } }; }); await p.click('#jarB'); await p.clock.runFor(3000); assert.ok((await p.textContent('#jarT')).length > 20); assert.doesNotMatch(await p.textContent('#jar'), /Repetir|Silencio|voz alta|No pude|aplausos/); assert.equal(await p.evaluate(() => sono), 0); assert.deepEqual(p.errores, []);
 });
 test('Jarvis varía sus frases y nunca dice su propio nombre', async () => {
@@ -662,7 +667,7 @@ test('web: dos equipos se ven al instante y no se pisan', async () => {
   await b.waitForFunction(() => /20 \/ 20/.test(document.getElementById('cLectura').textContent));
   await digo(b, 'Comprar flores');
   await a.waitForFunction(() => /Comprar flores/.test(document.getElementById('cAgenda').textContent));
-  await b.fill('#t0', 'Informe'); await b.press('#t0', 'Tab');
+  await aHoy(b); await b.fill('#t0', 'Informe'); await b.press('#t0', 'Tab');
   await a.waitForFunction(() => document.getElementById('t0').value === 'Informe');
   assert.match(await a.textContent('#cLectura'), /20 \/ 20/);
   await a.click('nav [data-v=yo]'); await a.click('#cEdHab .chip'); await a.fill('#fT', 'Leer'); await a.click('#df .go');
@@ -749,7 +754,7 @@ test('cambiar el tipo de día pide confirmar, y se puede deshacer', async () => 
   assert.deepEqual(await foto('2027-01-08'), antes);
   // Órdenes habladas sobre los bloques propios: preguntan antes y se deshacen.
   const quieto = async () => { for (let n = -1; n !== hechos.length;) { n = hechos.length; await new Promise(r => setTimeout(r, 400)); } }; // que termine de guardarse lo anterior
-  const orden = async (x, bien) => { await quieto(); const n = hechos.length; await p.fill('#q', x); await p.click('[data-q=q]'); const t = await resp(p).textContent(); await quieto(); assert.equal(hechos.length, n, 'sin confirmar no cambia nada: ' + hechos.slice(n)); await toco(p); await p.waitForFunction(r => new RegExp(r).test(document.getElementById('charla').lastElementChild.textContent), bien); return t; };
+  const orden = async (x, bien) => { await quieto(); const n = hechos.length; await llena(p, x); await p.click('[data-q=q]'); const t = await resp(p).textContent(); await quieto(); assert.equal(hechos.length, n, 'sin confirmar no cambia nada: ' + hechos.slice(n)); await toco(p); await p.waitForFunction(r => new RegExp(r).test(document.getElementById('charla').lastElementChild.textContent), bien); return t; };
   const vuelve = async () => { await toco(p, 'Deshacer'); await p.waitForFunction(() => /volvió como estaba|Aquí no pasó nada/i.test(document.getElementById('charla').lastElementChild.textContent)); };
   const jue = await foto('2027-01-07'); assert.match(await orden('Cancela la cena del jueves.', 'Cena salió'), /Quitar Cena.*Jueves/s); assert.deepEqual(await foto('2027-01-07'), jue.filter(x => !/^Cena/.test(x))); await vuelve(); assert.deepEqual(await foto('2027-01-07'), jue);
   await ctx.clock.setFixedTime(new Date('2027-01-04T06:00:00-05:00')); const lun = await foto('2027-01-04'), min1 = L => Object.fromEntries(L.map(x => { const m = x.match(/^(.*?)(\d+)-(\d+)$/); return [m[1] + (m[1] === 'Regresar a casa' ? m[2] > 900 : ''), [+m[2], +m[3]]]; })), a1 = min1(lun);
@@ -757,7 +762,7 @@ test('cambiar el tipo de día pide confirmar, y se puede deshacer', async () => 
   await ctx.clock.setFixedTime(new Date('2027-01-04T04:00:00-05:00'));
   // Sin oficina hasta una fecha: junta los días, pide confirmar una sola vez y se deshace
   const todo = async () => JSON.stringify((await cal()).map(e => [e.k, e.t, e.s, e.e, e.l || '']).sort()), orig = await todo(); await quieto(); const n0 = hechos.length;
-  const pide = async x => { await p.fill('#q', x); await p.click('[data-q=q]'); };
+  const pide = async x => { await llena(p, x); await p.click('[data-q=q]'); };
   assert.deepEqual(await p.evaluate(() => S.cal['2027-01-04'].ev.filter(x => x.k === '2027-01-06').map(x => x.t).includes('Ir al trabajo')), true);
   await pide('Hasta el 8 de enero no voy a la oficina');
   assert.match(await resp(p).textContent(), /Sin oficina hasta el 8 de enero.*Lunes, 4.*Ir al trabajo.*Miércoles, 6.*Ir al trabajo/s); await quieto(); assert.equal(hechos.length, n0);
@@ -913,4 +918,53 @@ test('un tratamiento cada dos días se agenda sin mover nada, y si falta una noc
   assert.match(await digo(p, '¿hoy me toca el tratamiento?'), /descansa.*mañana/s); await p.clock.setSystemTime(new Date('2027-01-05T23:20:00-05:00')); await p.clock.runFor(21000); await cerrado(p);
   assert.match(await digo(p, 'no me eché las gotas'), /Moví toda la serie: la próxima noche es mañana/); await p.waitForTimeout(150); assert.match(await serie(), /05N 06N 07M 08N 09M/); assert.equal(await otros(), base); assert.equal(await p.evaluate(() => finTrat()), '2027-01-10');
   await toco(p, 'Deshacer'); await p.waitForTimeout(150); assert.equal(await serie(), s0); assert.equal(await p.evaluate(() => finTrat()), '2027-01-09'); assert.deepEqual(p.errores, []);
+});
+
+// ---------- Todo por voz o texto: cambios de fondo, registro, historial, recomendaciones y registros propios ----------
+const yaAcomodado = () => ({ cal: calEnt(), yo: { main: { sem27: true, reg0: 1 } } });
+test('una orden cambia muchos días, queda en el registro y se deshace desde ahí', async () => {
+  const p = await abrir({ extra: yaAcomodado() }), L = (k, t) => p.evaluate(([k, t]) => plan(k).filter(x => x.t.trim() === t).map(x => T(x.s)), [k, t]);
+  let t = await digo(p, 'cada dos días antes de dormir me echo una crema por 2 meses'); assert.match(t, /Crema: un día sí y un día no, antes de dormir.*Serían 30 días.*¿Lo hago, señor\?/s);
+  assert.equal(await p.evaluate(() => Object.values(disco.cal).flatMap(w => w.ev).filter(x => x.t === 'Crema').length), 0, 'nada cambia sin confirmar'); await digo(p, 'sí');
+  const n = await p.evaluate(() => Object.values(disco.cal).flatMap(w => w.ev).filter(x => x.t === 'Crema').map(x => x.k)); assert.equal(n.length, 30); assert.equal((new Date(n.sort()[1]) - new Date(n[0])) / 864e5, 2);
+  assert.match(await digo(p, '¿qué cambios hiciste en mi horario?'), /1 cambio registrado.*Se agregó Crema.* días, del 4 de enero/s);
+  await digo(p, 'renombra crema como protector'); await digo(p, 'sí'); assert.equal(await p.evaluate(() => Object.keys(disco.cambios).length), 2);
+  await p.click('#habT [data-n=c]'); assert.match(await p.textContent('#cCambios'), /"renombra crema como protector".*Crema: ahora se llama protector|"renombra crema como protector".*ahora se llama Protector/is);
+  await p.click('#cCambios [data-a=regNo] >> nth=0'); await p.click('#df .go'); assert.equal(await p.evaluate(() => Object.values(S.cal).flatMap(w => w.ev).filter(x => x.t === 'Crema').length), 30); assert.match(await p.textContent('#cCambios'), /Deshecho/);
+  assert.match(await digo(p, 'deshaz el cambio de crema'), /Se agregó Crema.*¿Lo deshago\?/s); await digo(p, 'sí'); assert.equal(await p.evaluate(() => Object.values(S.cal).flatMap(w => w.ev).filter(x => /crema/i.test(x.t)).length), 0);
+  assert.equal(await p.evaluate(() => Object.keys(disco.cambios).length), 2, 'deshacer no crea otra entrada'); assert.deepEqual(p.errores, []);
+});
+test('copia un día, mueve en todas las fechas, aprende frases y pregunta si no entiende', async () => {
+  const p = await abrir({ extra: yaAcomodado() });
+  assert.match(await digo(p, 'que mis domingos sean como el sábado 9 de enero'), /quedarían como el sábado 9 de enero.*¿Lo hago, señor\?/s); await digo(p, 'no');
+  assert.match(await digo(p, 'desde mañana la cena será a las 8 y media de la noche'), /Cena: a las 20:30.*¿Lo hago/s); await digo(p, 'no');
+  assert.match(await digo(p, 'cuando diga modo viaje, haz: quita el entrenamiento por una semana'), /Aprendido, señor/); assert.match(await digo(p, 'modo viaje'), /Quito Entrenamiento.*¿Lo hago/s); await digo(p, 'no');
+  assert.match(await digo(p, 'cambia la cosa esa'), /pero no qué ni cuándo/); assert.match(await digo(p, 'cambiar el aceite del carro el sábado'), /Cambiar el aceite del carro/);
+  assert.equal(await p.evaluate(() => Object.keys(disco.cambios).length), 0, 'sin confirmar no hay cambios'); assert.deepEqual(p.errores, []);
+});
+test('la conversación queda guardada como historial y se puede borrar', async () => {
+  const p = await abrir({ extra: { ...yaAcomodado(), charla: { a: { v: Date.parse('2027-01-02T20:00:00-05:00'), L: [{ y: 'hola del sábado', v: Date.parse('2027-01-02T20:00:00-05:00') }, { j: ['Buenas noches, señor.'], v: Date.parse('2027-01-02T20:00:00-05:00') }] } } } });
+  await digo(p, 'gracias'); assert.match(await p.textContent('#charla'), /sáb.*hola del sábado.*Buenas noches, señor.*Hoy.*gracias/s); assert.equal(await p.evaluate(() => Object.keys(disco.charla).length), 2);
+  await p.click('[data-a=chX]'); assert.match(await p.textContent('#charla'), /gracias/, 'lo anterior sigue a la vista'); await p.evaluate(() => conversa('borra el historial')); await toco(p, 'Borrar'); assert.equal(await p.evaluate(() => Object.keys(disco.charla).length), 0); assert.deepEqual(p.errores, []);
+});
+test('recomienda lecturas sin novelas, ejercicios y consejos; una frase o un chiste sale solo', async () => {
+  const p = await abrir({ extra: yaAcomodado() });
+  assert.match(await p.textContent('#cReco'), /Leer .*, de /s); assert.match(await p.textContent('#cJar .frase'), /\S{3,}/);
+  const a = await digo(p, 'recomiéndame un libro de finanzas'); assert.match(a, /Tema: finanzas/); assert.notEqual(await digo(p, 'otro'), a); assert.match(await digo(p, 'recomiéndame una novela'), /no recomendarle novelas/);
+  assert.match(await digo(p, 'dame una rutina de piernas'), /Sentadilla|Prensa/); assert.match(await digo(p, 'dame una frase de un matemático'), /De: /); assert.match(await digo(p, 'quiero ahorrar más'), /Finanzas/);
+  let sal = 0; for (let i = 0; i < 9; i++) { await digo(p, '¿qué hora es?'); sal += await resp(p).locator('.sal').count(); } assert.ok(sal >= 2 && sal <= 3, 'de vez en cuando: ' + sal);
+  await digo(p, 'no quiero más chistes'); sal = 0; for (let i = 0; i < 5; i++) { await digo(p, '¿qué hora es?'); sal += await resp(p).locator('.sal').count(); } assert.equal(sal, 0); assert.deepEqual(p.errores, []);
+});
+test('gastos, presupuesto, marcas, cuentas y lo aprendido', async () => {
+  const p = await abrir({ extra: yaAcomodado() });
+  await digo(p, 'mi presupuesto es 1000 soles al mes'); assert.match(await digo(p, 'gasté 25 soles en almuerzo'), /S\/ 25, almuerzo, en Comida.*quedan S\/ 975/s); await digo(p, 'ayer gasté 12.50 en taxi'); assert.match(await digo(p, '¿cuánto gasté este mes?'), /S\/ 37\.50.*Comida/s);
+  await digo(p, 'borra el último gasto'); assert.match(await digo(p, '¿cuánto me queda de presupuesto?'), /S\/ 975 de S\/ 1,000/); assert.match(await digo(p, 'gasté mucho hoy'), /¿Cuánto fue/); await digo(p, '30 soles en cine'); assert.match(await digo(p, '¿cuánto gasté este mes?'), /S\/ 55/);
+  await digo(p, 'hice sentadilla con 60 kilos 8 repeticiones'); assert.match(await digo(p, 'hice sentadilla con 65 kilos'), /mejor marca: 5 kg más/); assert.match(await digo(p, '¿cuánto es 12 por 8 más 4?'), / 100, señor/); assert.match(await digo(p, 'si invierto 500 soles al mes al 8% por 10 años'), /S\/ 60,000.*S\/ 91,473.*no una promesa/s);
+  await digo(p, 'hoy aprendí que lo simple gana'); assert.match(await digo(p, '¿qué aprendí?'), /lo simple gana/); await p.click('nav [data-v=yo]'); assert.match(await p.textContent('#cMio'), /S\/ 55 de S\/ 1,000.*Sentadilla.*65 kg/s); assert.deepEqual(p.errores, []);
+});
+test('Jarvis saluda solo, una vez por la mañana, por la tarde y por la noche', async () => {
+  for (const [h, re] of [['08:10', /Lo próximo es/], ['15:10', /Lo próximo/], ['20:30', /Mañana empieza/]]) {
+    const p = await abrir({ saluda: true, ahora: new Date(`2027-01-04T${h}:00-05:00`), extra: yaAcomodado() }); await p.clock.runFor(600); assert.match(await p.textContent('#cJar'), /tiene algo que decirle/); await p.click('nav [data-v=hablar]'); assert.match(await p.textContent('#charla'), re, h);
+    const n = await p.locator('#charla .el1').count(); await p.clock.runFor(130000); assert.equal(await p.locator('#charla .el1').count(), n, 'una sola vez'); assert.deepEqual(p.errores, []);
+  }
 });

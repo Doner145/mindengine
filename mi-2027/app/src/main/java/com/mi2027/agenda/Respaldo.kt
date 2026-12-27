@@ -11,7 +11,7 @@ class CopiaInvalida(mensaje: String) : Exception(mensaje)
 
 /** Lee y escribe el JSON de exportar e importar. */
 object Respaldo {
-    val COLECCIONES = listOf("items", "base", "days", "lista", "notas", "mapas", "yo", "cal", "senal")
+    val COLECCIONES = listOf("items", "base", "days", "lista", "notas", "mapas", "yo", "cal", "senal", "charla", "cambios")
     private val DE_LA_VERSION_1 = COLECCIONES.take(3)
     private const val APP = "mi-2027"
     private const val VERSION = 2
