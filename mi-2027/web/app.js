@@ -181,6 +181,8 @@ function sueltas(Ls) {
   return Ls.filter(l => !SIN_FECHA.test(l));
 }
 const pideAlgo = l => INICIO.slice(1, -1).some(re => re.test(limpia(l)));
+// "Recuérdame sacar la ropa cuando llegue a casa": un pendiente corto a esa hora, nunca en el pasado ni moviendo nada.
+const comoMini = (r, l) => { if (!/^(?:recuerdame|avisame|acuerdame|hazme acordar)\b/.test(limpia(l)) || /\d/.test(l) || diaDe(limpia(l)) || r.wd || ['familia', 'salida', 'salud'].includes(r.a)) return r; const casa = /\bcasa\b/.test(limpia(l)), v = casa && plan(today()).filter(x => /^(regres|volver)/.test(sig(x.t))).at(-1), ref = casa ? v && v.e : r.dicho ? r.s : null; Object.assign(r, { mini: true, nota: false, sug: false, dur: 10, k: today(), s: ref || null, por: ref ? casa ? 'cuando llegue a casa' : r.por : '' }); if (r.s !== null && r.s < nowM()) r.s = Math.min(1435, Math.ceil(nowM() / 5) * 5 + 5); if (r.s === null) Object.assign(r, ratoMini(r.t, r.k)); return r; };
 const lee1 = (l, prev = null) => { const r = entiende(l, view === 'hoy' && cur > today() ? cur : today(), prev); if (!r.rato && !r.wd && !pideAlgo(l) && !/^\S+(ar|er|ir)(me|te|se|lo|la|los|las|le)?\b/.test(sig(r.t)) && parecenota(l, { ...r, d: r.hd })) return { ...r, nota: true, orig: l }; if (r.mini && r.s === null) Object.assign(r, ratoMini(r.t, r.k)); else buscaHora(r); return r; };
 
 // ---------- La conversación de "Surgió algo" ----------
@@ -192,19 +194,20 @@ const rapidas = () => { const { act, sigue } = ahoraY(), v = act && S.days[today
 function dCharla(baja = true) {
   const n = CH.L.length - 1, h = CH.L.map((m, i) => m.yo ? `<p class="yo1">${E(m.yo)}</p>` : `<div class="el1${i === n ? ' ult' : ''}">${(q => m.L.slice(0, q).map(t => `<p>${E(t)}</p>`).join('') + (m.html || '') + m.L.slice(q).map(t => `<p>${E(t)}</p>`).join(''))(m.html && /\?$/.test(m.L.at(-1)) ? m.L.length - 1 : m.L.length)}${m.b.length ? `<div class="fila">${m.b.map(([t, , g], j) => `<button data-a="ch" data-i="${i}" data-n="${j}" ${m.ya !== undefined || i !== n && m.b.some(b => b[2]) ? 'disabled' : ''} class="${g ? 'go' : 'chip'}" aria-pressed="${m.ya === j}">${E(t)}</button>`).join('')}</div>` : ''}</div>`).join('')
     || `<div class="el1 ult"><p>${franja() === 'dias' ? 'Buenos días' : franja() === 'tardes' ? 'Buenas tardes' : 'Buenas noches'}, señor. Dígame qué surgió, qué está haciendo o qué necesita saber.</p></div>`;
-  for (const id of ['charla', 'charla2']) { if (id === 'charla2' && n < 0) { pinta(id, ''); continue; } pinta(id, h); if (baja) { const c = $(id); c.scrollTop = c.scrollHeight; } }
+  pinta('charla', h); if (baja) { const c = $('charla'); c.scrollTop = c.scrollHeight; }
   pinta('rapidas', rapidas().map(t => `<button class="chip" data-a="di">${E(t)}</button>`).join('') + (n >= 0 ? '<button class="chip" data-a="chX">Limpiar</button>' : ''));
 }
 const NO1 = () => { CH.pide = null; dice(di('no1', 'Muy bien, señor. No cambié nada.', 'Entendido, señor. Lo dejo como estaba.', 'De acuerdo, señor. Todo sigue igual.')); };
 const SI = /^(?:si|claro|dale|ok|okay|ya|perfecto|hazlo|agendalo|agendala|agregalo|agregala|ponlo|confirmo|confirmado|de acuerdo|adelante|esta bien|correcto|exacto|va|obvio|guardalo|aplica|acepto|me parece|bueno|afirmativo|por supuesto|asi es|asi)(?:\s+(?:si|claro|dale|por favor|senor|jarvis|hazlo|agendalo|esta bien|bien|perfecto|asi|gracias|adelante|ponlo))*$/, NOPE = /^(?:no|nada|cancelalo|cancela|olvidalo|dejalo(?: asi)?|mejor no|asi no|no gracias|no lo hagas|no no|ninguno|ninguna)(?: gracias| jarvis| senor)?$/;
 function conversa(txt) {
-  if (view !== 'hoy' && view !== 'semana') A.ver({ v: 'hoy' });
+  if (view !== 'hoy') A.ver({ v: 'hoy' }); // la charla vive en Hoy
   CH.L.push({ yo: txt }); const n = CH.L.length;
   enCharla(() => responde(txt)); if (CH.L.length === n) dCharla();
   if (CON_VOZ && !CH.L.at(-1).yo) hablar(CH.L.at(-1).L);
 }
+const quiere = l => intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
 function responde(txt) {
-  const l = txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt, z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
+  const l = reescribe(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt), z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
   // Contesta a lo que se le preguntó
   if (ult && ult.ya === undefined && ult.b.length) {
     if (SI.test(z)) { const j = ult.b.findIndex(b => b[2]); if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j }); if (p) return dice('¿Cuál prefiere, señor?', ult.b); }
@@ -212,7 +215,7 @@ function responde(txt) {
     const j = z.length > 2 ? ult.b.findIndex(b => limpia(b[0]) === z) : -1; if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j });
   }
   if (p?.R.length === 1) { const o = retoque(l, p.R[0]); if (o) return ajusta(p.R[0], o); }
-  const h = CH.hecho; if (!p && h && Date.now() - h.t < 3e5) { const o = !intencionE(l) && !intencion(l) && retoque(l, h.r); if (o) { h.vuelve(); CH.hecho = null; return ajusta({ ...h.r }, o); } }
+  const h = CH.hecho; if (!p && h && Date.now() - h.t < 3e5) { const o = !intencionT(l) && !intencionE(l) && !intencionC(l) && !intencion(l) && retoque(l, h.r); if (o) { h.vuelve(); CH.hecho = null; return ajusta({ ...h.r }, o); } }
   if (p && /^(?:borralo|borrala|quitalo|quitala|cancelalo|cancelala|eliminalo)$/.test(z)) return NO1();
   CH.pide = null; if (/^(a dormir|me voy a dormir|hasta manana)$/.test(z) || z === 'buenas noches' && (nowM() > 1140 || nowM() < 240)) return cuenta('adios');
   if (ofrece && SI.test(z)) return cuenta(ofrece);
@@ -220,7 +223,7 @@ function responde(txt) {
   if (CH.pregunta) { const f = CH.pregunta; CH.pregunta = null; if (!NOPE.test(z) && !/[¿?]/.test(l)) return f(l); }
   // Dos cosas en una frase: "ya terminé de entrenar y voy a bañarme"
   const V = varias(l); if (V) { for (const x of V) { CH.pide = null; responde(x); } return; }
-  const q = intencionE(l) || intencion(l) || intencion2(l); if (q) return cumple(q, l);
+  const q = quiere(l); if (q) return cumple(q, l);
   const pide1 = pideAlgo(l) || /^(agenda|busca|encuentra)/.test(z), pq = preguntaA(l) || (aEl || !pide1 && (/[¿?]/.test(l) || z.split(' ').length < 7 || /^(que|cual|como|cuando|cuanto|dime|cuentame|muestra)/.test(z)) ? preguntaA('jarvis ' + l) : null);
   if (pq === 'calla') return A.chX(); if (pq && pq !== 'nose') return cuenta(pq);
   if (pq === 'nose' && (/[¿?]/.test(l) || /^(que|cual|como|cuando|cuanto|quien|donde|por que)\b/.test(z))) return dice([di('nose', 'Eso se me escapa, señor. Lo mío es su agenda.', 'No tengo esa respuesta, señor, y prefiero no inventarla.', 'Me temo que eso está fuera de mis funciones, señor.'), 'Si es algo por hacer, lo puedo anotar.'], [['Agendarlo', () => propon([lee1(l.replace(/[¿?]/g, ''))])], ['Guardarlo como nota', () => guardar(Object.fromEntries([comoNota(l)]), 'Guardado como nota.')]]);
@@ -236,12 +239,13 @@ function responde(txt) {
   const R = []; for (const x of parte(l)) R.push(Object.assign(lee1(x.l, x.sigue && R.length && R.at(-1).s !== null && !R.at(-1).mini ? R.at(-1) : null), { sig: x.sigue }));
   // Lo que va antes de algo con hora o con día, se acomoda a eso.
   for (let i = R.length - 2; i >= 0; i--) { const a = R[i], b = R[i + 1]; if (a.dicho || a.mini || a.wd || a.nota || b.mini || b.wd || b.nota) continue; if (b.f && !a.f) Object.assign(a, { k: b.k, f: true }, a.s === null ? {} : { s: null }); if (b.dicho && b.s !== null && a.k === b.k) Object.assign(a, { s: Math.max(0, b.s - a.dur), f: true, dicho: true, por: `Justo antes de ${b.t}.` }); }
+  if (R.length === 1) comoMini(R[0], l);
   propon(R);
 }
 // Parte la frase solo si cada lado se entiende por sí mismo como algo que hizo, siente o pide cambiar.
 function varias(l) {
   const re = /\s*(?:,|;|\.)\s*(?:y |pero |ahora |también |luego |después )*|\s+(?:y|pero)\s+(?:ahora |también |luego |después |ya )*/gi; let m;
-  while (m = re.exec(l)) { const a = l.slice(0, m.index).trim(), b = l.slice(m.index + m[0].length).trim(); if (a.length < 4 || b.length < 5) continue; const x = intencionE(a) || intencion(a), y = intencionE(b) || intencion(b) || intencion2(b); if (x && x.q !== 'libreA' && (y && y.q !== 'charla' || pideAlgo(b) || esMini(b) || /^(?:pasa|mueve|cancela|cambia|atrasa|adelanta|me demore)\b/.test(limpia(b)) || /^\S+(?:ar|er|ir)(?:me|lo|la)?\b/.test(limpia(b)))) return [a, /\s+(?:y|pero)\s+ya\s+$/i.test(m[0]) ? 'ya ' + b : b]; }
+  while (m = re.exec(l)) { const a = l.slice(0, m.index).trim(), b = l.slice(m.index + m[0].length).trim(); if (a.length < 4 || b.length < 5) continue; const x = intencionT(a) || intencionE(a) || intencionC(a) || intencion(a), y = quiere(b); if (x && x.q !== 'libreA' && (y && y.q !== 'charla' || pideAlgo(b) || esMini(b) || /^(?:pasa|mueve|cancela|cambia|atrasa|adelanta|me demore)\b/.test(limpia(b)) || /^\S+(?:ar|er|ir)(?:me|lo|la)?\b/.test(limpia(b)))) return [a, /\s+(?:y|pero)\s+ya\s+$/i.test(m[0]) ? 'ya ' + b : b]; }
   return null;
 }
 const cuenta = q => { ofrece = null; CH.tipo = q.startsWith('libre') ? 'libre' : /^(dia:|hoy|manana)/.test(q) ? 'dia' : CH.tipo; if (q === 'puedes') return dice(['Hábleme como a una persona, señor. Por ejemplo:'], [], '<ul class="mut"><li>"Bañarme luego del entrenamiento", y acomodo el resto.</li><li>"Ya estoy empezando a entrenar" o "ya almorcé", y lo marco cumplido.</li><li>"No entrené", y le busco cuándo recuperarlo.</li><li>"Me demoré 20 minutos", "pasa la cena a las 9", "cancela el almuerzo".</li><li>"Estoy cansado" o "libérame la tarde".</li><li>"Tengo 30 minutos libres", "¿estoy libre a las 5?", "¿qué me recomiendas?"</li><li>"Ya pagué el recibo", "leí 10 páginas", "pon un foco de 25 minutos".</li><li>"Mejor a las 8", "que dure 20 minutos" o "deshaz eso", si algo no le gustó.</li><li>"Corre todo 30 minutos", "intercambia Proyecto IA con la cena", "mañana es feriado".</li><li>"¿Qué opinas de mi día?", "¿cuánto entrené esta semana?", "¿y mañana?".</li><li>"Recuérdame tomar agua cada 2 horas", "¿cuánto es 15 % de 240?".</li><li>O solo converse: un consejo, un dato curioso o cómo le fue.</li></ul>'); if (q.startsWith('ve:')) { cur = today(); A.ver({ v: VE[q.slice(3)] || 'hoy' }); return dice(di('ve', 'Aquí lo tiene, señor.', 'En pantalla, señor.', 'Como ordene, señor.')); } const L = informe(q); dice(L, ofrece ? (x => [['Sí, dígame', () => cuenta(x), 1]])(ofrece) : []); };
@@ -336,6 +340,14 @@ function evitaEnt(c) {
   callado(() => guardar({ ['days/' + en.d]: { ...S.days[en.d], evita: c } }, 'Anotado.')); const t = tipoEnt(en.d);
   dice([di('duel', 'Entendido, señor. Eso también es señal de que trabajó.', 'Lo tomo en cuenta, señor.'), t === a ? EVITA[c].includes(t) ? `${Hoy(en.d)} toca ${gru(t)} y no encuentro mejor reemplazo: baje la intensidad.` : `${Hoy(en.d)} toca ${gru(t)}, así que no lo exige.` : `${Hoy(en.d)} cambio ${gru(a)} por ${gru(t)} para que se recupere.`], [['Deshacer', HACE.deshacer]]);
 }
+// Un cruce y la mejor forma de corregirlo. `i`: la siguiente forma, si la primera no le gusta.
+function diceCruce(c, total = 1, i = 0) {
+  const { k, a, b } = c, R = arreglos(c), r = R[i], Ig = crucesIguales(c), h = x => `${nomb(x)} (${T(x.s)} a ${T(x.e)})`, L = [`${i ? 'Otra forma, señor.' : total > 1 ? `Señor, veo ${total} cruces en su horario. El primero:` : 'Señor, veo un cruce en su horario.'}`, `${Hoy(k)} se juntan ${h(a)} y ${h(b)}.`], fin = () => { const C = crucesCerca(); return C.length ? [['Ver el siguiente', () => diceCruce(C[0], C.length)]] : []; };
+  const pasa = ['Así está bien', () => { callado(() => conf(q => { q.cruOk = [...new Set([...q.cruOk || [], parCruce(a, b)])]; })); dice('Entendido, señor. Esas dos juntas no se las vuelvo a mencionar.', fin()); }];
+  if (!r) return dice([...L, 'Los dos son importantes, así que prefiero que usted decida cuál mover.'], [...[a, b].map(x => ['Mover ' + nomb(x), () => HACE.noHizo({ k, x, fut: true })]), pasa]);
+  const hecho = n => { dice([n ? `Corregido en ${n + 1} días, señor.` : di('cruc', 'Corregido, señor.', 'Listo, señor. Ya no se cruzan.')], [['Deshacer', HACE.deshacer], ...fin()]); };
+  dice([...L, 'Le sugiero este cambio. ¿Lo corrijo?'], [['Sí, corregir', () => { callado(() => guardar(r.w, 'Cruce corregido.')); hecho(0); }, 1], ...Ig.length ? [[`También los ${Ig.length} iguales`, () => { const w = ensayar(pon => { for (const z of [c, ...Ig]) if (FORMAS[r.f].va(z)) FORMAS[r.f].f(pon, z); return {}; }).w; callado(() => guardar(w, 'Cruces corregidos.')); hecho(Ig.length); }]] : [], ...R[i + 1] ? [['Otra forma', () => diceCruce(c, 1, i + 1)]] : [], pasa, ['Ahora no', NO1]], `<div class="reac">${r.ch.map(t => `<p>${E(t)}</p>`).join('')}</div>`);
+}
 const Hoy = k => cuandoD(k).replace(/^./, c => c.toUpperCase());
 const entreDias = (a, b) => { const L = []; for (let k = a; k <= b; k = add(k, 1)) L.push(k); return L; };
 const HACE = {
@@ -369,6 +381,26 @@ const HACE = {
   duelePecho: () => dice(['Si es dolor muscular por entrenar, descanse el pecho un par de días, señor.', 'Pero si siente presión, falta de aire o el dolor va al brazo o la mandíbula, no espere: llame al 106 o vaya a emergencias.'], [['Es muscular, no pecho hoy', () => evitaEnt('brazos')]]),
   dueleEnt: ({ c }) => evitaEnt(c),
   modelo: () => ofreceModelo(),
+  cruces: ({ k, tambien }) => { const C = k ? cruces(k) : crucesCerca(), m = k ? cruces(k, 1).length : crucesCerca(7, 1).length; if (C.length) return diceCruce(C[0], C.length); dice([k ? `No veo cruces importantes ${cuandoD(k)}, señor.` : 'No veo cruces importantes en los próximos 7 días, señor.', m ? `Solo ${cuantos(m, 'coincidencia menor', 'coincidencias menores')}, como desayunar en el camino.` : '', ...tambien ? opinion(k || today()).slice(0, 3) : []]); },
+  real: ({ k, x, s, e }) => { const c = x.id + x.s, b = structuredClone(S.days[k] || {}), d = x.e - x.s, n = k === today() ? nowM() : 1440, a = s ?? b.real?.[c]?.s ?? Math.min(x.s, e - 5), z = e ?? Math.min(a + d, 1439), ge = x.a === 'salud' && tipoEnt(k); b.est = { ...b.est, [c]: 1 }; if (b.en) delete b.en[c]; if (b.fin) delete b.fin[c]; if (s !== undefined && z > n) b.en = { ...b.en, [c]: s }; if (e !== undefined) b.fin = { ...b.fin, [c]: e }; if (Math.abs(a - x.s) < 5 && Math.abs(z - x.e) < 5) { if (b.real) delete b.real[c]; } else b.real = { ...b.real, [c]: { s: a, e: z } }; if (ge) b.entA = ge; callado(() => guardar({ ['days/' + k]: b }, nomb(x) + ': cumplido.')); const L = [di('rea', `Anotado, señor: ${nomb(x)}, de ${T(a)} a ${T(z)}.`, `Corregido, señor. ${nomb(x)} fue de ${T(a)} a ${T(z)}.`)]; if (k === today() && z > n && z - x.e >= 10) return pideCorrer(k, x, a, z, L, '¿Corro lo que sigue para que no se le junte?'); dice(L, [['Deshacer', HACE.deshacer]]); },
+  enRuta: () => { const { act } = ahoraY(); if (act?.a === 'ruta' && estado(today(), act).v !== 1) callado(() => dia(b => { b.est = { ...b.est, [act.id + act.s]: 1 }; }, today())); dice([di('ruta', 'Maneje con cuidado, señor. Hablamos cuando llegue.', 'Buen viaje, señor. La agenda puede esperar.'), act?.a === 'ruta' ? `Marqué ${nomb(act)}. Cuando llegue, dígame "ya llegué".` : proximo()]); },
+  salir: ({ k }) => { const n = k === today() ? nowM() : -1, L = plan(k).filter(x => !x.f && x.s > n), r = L.find(x => x.a === 'ruta'), g = L.find(x => lugar(x.t) || x.l && x.a !== 'ruta'); if (r && (!g || r.s <= g.s)) return dice([`${Hoy(k)} sale a las ${T(r.s)}, señor: ${nomb(r)}.`, r.s - n < 90 && n >= 0 ? `Le quedan ${H(r.s - n)}.` : '']); dice(g ? [`${Hoy(k)} tiene ${nomb(g)} a las ${T(g.s)}, señor, pero sin tiempo de traslado agendado.`, '¿Cuánto demora en llegar? Dígame, por ejemplo: "ir al dentista a las 3, 40 minutos".'] : `${Hoy(k)} ya no tiene que salir, señor.`); },
+  sobra: ({ k }) => { const L = plan(k).filter(x => !x.f && !firme(x) && x.s > (k === today() ? nowM() : -1) && !['comida', 'ruta', 'aseo'].includes(x.a)).sort((a, b) => (PESO[a.a] || .8) - (PESO[b.a] || .8) || a.e - a.s - b.e + b.s); dice(L.length ? [`Lo más flexible ${k === today() ? 'de hoy' : cuandoD(k)}, señor, es ${nomb(L[0])}, de ${T(L[0].s)} a ${T(L[0].e)}.`, L[1] ? `Después, ${lista3(L.slice(1, 3).map(nomb))}.` : '', '¿Qué hago con eso?'] : `${Hoy(k)} no le queda nada que pueda soltar, señor: es trabajo, citas o cuidado personal.`, L.length ? [['Pasarlo a otro día', () => HACE.noHizo({ k, x: L[0], fut: true }), 1], ['Quitarlo', () => ordenCambio('cancela ' + nomb(L[0]) + (k === today() ? '' : ' del ' + F(k, { day: 'numeric', month: 'long' })))], ['No', NO1]] : []); },
+  metaEnt: () => cuenta('entreno'),
+  tratQue: () => { const M = PRIV.trato, n = proxTrat(true), m = proxTrat(false), h = z => `${cuandoD(z.k)}, a las ${T(z.x.s)}`; dice(!n && !m ? `Ya terminó su ${M.nom}, señor.` : [n && n.k === today() ? `Hoy en la noche sí le toca, señor: ${n.x.t.trim()}, a las ${T(n.x.s)}.` : n ? `Hoy en la noche descansa, señor. ${n.x.t.trim()}: ${h(n)}.` : 'Ya no le quedan noches, señor.', m ? `${m.x.t.trim()}: ${h(m)}.` : '', `Es un día sí y un día no, hasta el ${F(finTrat(), { day: 'numeric', month: 'long' })}.`, M.sol || '']); },
+  tratSi: () => { const u = ultTrat(); if (!u) return HACE.tratQue(); callado(() => dia(b => { b.est = { ...b.est, [u.x.id + u.x.s]: 1 }; }, u.k)); const n = proxTrat(); dice([di('trs', `Muy bien, señor. ${u.x.t.trim()}: cumplido.`, `Anotado, señor: ${u.x.t.trim()}, hecho.`), n ? `Lo siguiente es ${n.x.t.trim()}, ${cuandoD(n.k)}, a las ${T(n.x.s)}.` : '', !esNocheT(u.x) && PRIV.trato.sol || ''], [['Deshacer', HACE.deshacer]]); },
+  tratNo: ({ cr, pas, hoy }) => {
+    const u = ultNoche(), n = proxTrat(true), c = ultTrat();
+    if (cr) { if (c && !esNocheT(c.x)) callado(() => dia(b => { b.est = { ...b.est, [c.x.id + c.x.s]: 0 }; }, c.k)); return dice(['Entendido, señor. Lo de la mañana queda como no hecho; las noches siguen igual.', n ? `La próxima noche es ${cuandoD(n.k)}.` : ''], [['Deshacer', HACE.deshacer]]); }
+    const falto = pas && u && estado(u.k, u.x).v !== 1, k0 = falto ? u.k : n?.k; if (!k0) return HACE.tratQue(); if (!falto && (pas || hoy ? k0 > today() : k0 > add(today(), 1))) return dice(`Tranquilo, señor: no le toca hasta ${cuandoD(k0)} en la noche.`); mueveTrat(k0);
+  },
+  tratMal: () => { const n = proxTrat(true); dice(['Lo siento, señor. Si le molesta, lo prudente es no aplicarse nada hoy y consultarlo con quien le indicó el tratamiento.', n ? `Lo siguiente está para ${cuandoD(n.k)} en la noche.` : ''], n ? [['Pasarlo un día', () => mueveTrat(n.k)], ['Dejarlo como está', NO1]] : []); },
+  tratFin: () => { const w = ensayar(pon => { sacaTrat(pon, add(today(), nowM() > 720 ? 0 : 1)); return {}; }).w; dice(['¿Quito de la agenda lo que queda del tratamiento, señor? Cada baño vuelve a como estaba.'], [['Sí, quitarlo', () => { callado(() => guardar(w, 'Tratamiento quitado.')); dice('Hecho, señor.', [['Deshacer', HACE.deshacer]]); }, 1], ['No', NO1]]); },
+  olvido: () => { const D = dudas(today()), M = minis().filter(x => !x.d), Q = Object.values(S.lista).filter(x => porHacer(x) && !x.mini && !x.k), C = crucesCerca(2); dice(D.length + M.length + Q.length + C.length ? ['Esto es lo que yo revisaría, señor.', D.length ? `Sin confirmar: ${lista3(unicos(D).slice(0, 4))}.` : '', M.length ? `Pendientes cortos: ${lista3(M.slice(0, 4).map(x => x.t))}.` : '', Q.length ? `Sin fecha: ${lista3(Q.slice(0, 4).map(x => x.t))}.` : '', C.length ? `Y ${C.length === 1 ? 'un cruce' : C.length + ' cruces'} de horario.` : ''] : 'Nada que yo sepa, señor. Todo confirmado y sin pendientes.', C.length ? [['Ver el cruce', () => diceCruce(C[0], C.length)]] : []); },
+  apuro: () => { const L = plan(today()).filter(x => !x.f && x.s > nowM()), p = [...L].sort((a, b) => (PESO[b.a] || .8) - (PESO[a.a] || .8))[0], s = [...L].filter(x => !firme(x) && ['proyectos', 'influ', 'casa'].includes(x.a))[0]; dice([di('apu', 'Tranquilo, señor. Vamos por partes.', 'Respire, señor. No todo es para hoy.', 'Lo ordenamos, señor.'), p ? `Lo que más pesa de lo que queda: ${nomb(p)}, a las ${T(p.s)}.` : 'Hoy ya no le queda nada agendado.', s && s !== p ? `Lo que puede esperar: ${nomb(s)}.` : ''], s ? [['Aligerar el día', () => HACE.despeja({ k: today(), de: 0, a: 1440, n: 'el día', poco: true })], ['¿Qué hago primero?', () => { CH.L.push({ yo: '¿Qué hago primero?' }); HACE.recomienda({}); }]] : []); },
+  libreSem: ({ k, sem }) => { const D = sem ? entreDias(today(), add(lunes(today()), 6)) : [k], L = D.map(d => [d, gaps(plan(d), Math.max(360, d === today() ? nowM() : 0), 1320).reduce((s, g) => s + Math.max(0, g[1] - g[0]), 0)]), t = L.reduce((s, x) => s + x[1], 0), m = [...L].sort((a, b) => b[1] - a[1])[0]; dice(t < 5 ? `${sem ? 'Lo que queda de la semana' : Hoy(k)} está completo, señor.` : [sem ? `Le quedan ${H(t)} libres hasta el domingo, señor.` : `${Hoy(k)} tiene ${H(t)} libres, señor.`, sem && L.length > 1 ? `El día con más espacio es ${cuandoD(m[0])}: ${H(m[1])}.` : '']); },
+  planHoras: ({ t, l, k }) => { const R = raices(t), D = l === null ? [k] : entreDias(add(lunes(today()), l), add(lunes(today()), l + 6)), X = D.flatMap(d => plan(d).filter(x => !x.f && x.a !== 'ruta' && nombra(x.t, R))), n = l === null ? cuandoD(k) : l ? 'la próxima semana' : 'esta semana'; dice(X.length ? `${n.replace(/^./, c => c.toUpperCase())} tiene agendadas ${H(X.reduce((s, x) => s + x.e - x.s, 0))} de ${nomb(X[0])}, señor.` : `No veo eso en su agenda ${n === 'hoy' ? 'de hoy' : 'de ' + n}, señor.`); },
+  dormirA: ({ s }) => { const I = ideal(add(today(), 1)), h = s ?? (I ? (I.a + 1440) % 1440 : 1290), L = plan(today()).filter(x => !x.f && x.e > h && x.s > nowM()); if (h <= nowM() || h < 720) return dice('Entonces ya es hora, señor. Que descanse.'); const p = proximaManana(); dice([`Muy bien, señor: a dormir a las ${T(h)}.`, L.length ? `Después de esa hora aún tiene ${lista3([...new Set(L.map(nomb))])}.` : 'No tiene nada después de esa hora.', p || '', L.length ? '¿Le despejo la noche desde ahí?' : ''], L.length ? [['Sí, despéjela', () => HACE.despeja({ k: today(), de: h, a: 1440, n: 'la noche' }), 1], ['No', NO1]] : []); },
   adios: () => cuenta('adios'), queFalta: () => cuenta('hoy'),
   charla: ({ h }, l) => dice(h[1](), (h[2] || []).map(t => t === 'NOTA' ? ['Sí, guardarlo', () => guardar(Object.fromEntries([comoNota(l)]), 'Guardado como nota.'), 1] : [t, () => { CH.L.push({ yo: t }); responde(t === 'Deshacer lo último' ? 'deshacer' : t); }])),
   // Cambiar varias cosas
@@ -404,8 +436,10 @@ const HACE = {
   sinAyer: () => dice(di('ayer', 'No encuentro eso en su agenda de ayer, señor.', 'Ayer no lo tenía agendado, señor. No hay nada que marcar.')),
   enCasa: () => dice([di('casa', 'Bienvenido a casa, señor.', 'Qué bueno que ya llegó, señor.'), proximo()]),
   deshacer: () => { if (!CH.vuelta) return dice('No tengo nada que deshacer, señor.'); const v = CH.vuelta; CH.vuelta = CH.hecho = null; callado(v); dice(di('desh', 'Listo, señor. Volvió como estaba.', 'Deshecho, señor. Aquí no pasó nada.')); },
-  empieza: ({ k, x, t, ent }) => {
+  empieza: ({ k, x, t, ent, sigue }) => {
     const n = nowM(), n5 = n - n % 5;
+    // "Estoy entrenando" a mitad del bloque: ya venía haciéndolo, no recién empieza.
+    if (sigue && x && x.s <= n && n < x.e) { const ge = x.a === 'salud' && (ent || tipoEnt(k)), b = structuredClone(S.days[k] || {}); b.est = { ...b.est, [x.id + x.s]: 1 }; if (ge) b[ent ? 'ent' : 'entA'] = ge; callado(() => guardar({ ['days/' + k]: b }, nomb(x) + ': cumplido.')); return dice([di('sig1', `Perfecto, señor. ${nomb(x)}, marcado como cumplido.`, `Anotado, señor. Va por buen camino: ${nomb(x)} cumplido.`), ge && !opcEnt(x.t).includes(ge) ? `Hoy toca ${gru(ge)}.` : '', `Le quedan ${H(x.e - n)}, hasta las ${T(x.e)}.`], [...n - x.s >= 15 ? [['Recién empecé', () => { const c = x.id + x.s, b = structuredClone(S.days[k] || {}); b.en = { ...b.en, [c]: n }; callado(() => guardar({ ['days/' + k]: b }, '')); pideCorrer(k, x, n5, Math.min(n5 + x.e - x.s, 1439), ['Entendido, señor.'], `¿Lo ajusto de ${T(n5)} a ${T(Math.min(n5 + x.e - x.s, 1439))} y corro lo que sigue?`); }]] : [], ['Deshacer', HACE.deshacer]]); }
     if (!x || x.s - n > 240 || x.e <= n - 90) { const r = entiende(t || nomb(x)); r.t = x ? nomb(x) : r.t.replace(/^(\w+?)(ando|iendo)\b/i, (m, a, b) => b === 'ando' ? a + 'ar' : m); return Object.assign(r, { k: today(), s: n5, f: true, dicho: true, por: '', ya: true, rep: 1, mini: false, nota: false }), propon([r], x ? `Tenía ${nomb(x)} a las ${T(x.s)}, señor. Lo anoto desde ahora.` : `No lo tenía en la agenda de hoy, señor.`); }
     const c = x.id + x.s, d = x.e - x.s, lejos1 = Math.abs(n - x.s), b = structuredClone(S.days[k] || {}); b.est = { ...b.est, [c]: 1 }; b.en = { ...b.en, [c]: n }; const ge = x.a === 'salud' && (ent || tipoEnt(k)); if (ge) b[ent ? 'ent' : 'entA'] = ge; if (lejos1 >= 10 && !(n >= x.e)) b.real = { ...b.real, [c]: { s: n5, e: Math.min(n5 + d, 1439) } };
     callado(() => guardar({ ['days/' + k]: b }, nomb(x) + ': cumplido.'));
@@ -456,7 +490,7 @@ const HACE = {
 const porHacer = x => x.t && !x.d && !(x.au && plan(today()).some(y => y.a === x.a && y.s > nowM()));
 // Lo mismo, como lo escribió el usuario: con sus tildes.
 const original = (t, l) => { const n = l.normalize('NFC'), i = sig(n).length === n.length ? sig(n).indexOf(t) : -1; return i < 0 ? t : n.slice(i, i + t.length); };
-const cumple = (q, l) => { if (q.t && l) q.t = original(q.t, l); if (q.x) { CH.tema = { k: q.k || today(), x: q.x }; CH.hecho = null; } if (['clima', 'hora1', 'opina', 'carga', 'primero', 'ultimo'].includes(q.q)) CH.tipo = q.q; return HACE[q.q](q, l); };
+const cumple = (q, l) => { if (q.q === 'empieza' && q.x && /^(?:ya |todavia |aun )*(?:estoy|sigo|ando) (?!empez|comenz|inici|arranc|por )/.test(limpia(l || ''))) q.sigue = true; if (q.t && l) q.t = original(q.t, l); if (q.x) { CH.tema = { k: q.k || today(), x: q.x }; CH.hecho = null; } if (['clima', 'hora1', 'opina', 'carga', 'primero', 'ultimo'].includes(q.q)) CH.tipo = q.q; return HACE[q.q](q, l); };
 // Compara con sus últimos días a esta misma hora y dice qué subiría el número.
 function comoVa(p) {
   const V = [...Array(7)].map((_, i) => productividad(add(today(), -i - 1), nowM()).v).filter(v => v !== null), m = V.length > 2 ? Math.round(V.reduce((a, b) => a + b, 0) / V.length) : null, k = today(), { act } = ahoraY(), T3 = topDe(k).find(porHacer), M1 = minis().find(x => !x.d), d = p.v === null || m === null ? 0 : p.v - m;
@@ -580,15 +614,40 @@ function diaModelo() {
   }
   return { M, D, quita, choca };
 }
+// El usuario ya lo pidió con sus horas (PRIV.semanal): se aplica solo, una vez, y queda el botón Deshacer.
 function ofreceModelo() {
-  const q = diaModelo(); if (!q) return dice('No tengo un horario semanal nuevo por aplicar, señor.'); const { M, D } = q; if (!D.length) return CH.va ? dice(`${M.tit}: ya está aplicado, señor.`) : null;
-  const w = () => ensayar(pon => { for (const { k, R, X } of D) { for (const x of X) sacaCal(pon, x.o); for (const { x, t, s, e, l, c } of R) { const v = x ? sacaCal(pon, x.o) : { i: 'mio' + nid(), c: c || '' }; const n = { ...v, k, t, s, e }; if (l) n.l = l; meteCal(pon, n); } } return {}; }).w, n = D.length;
-  const f = k => E(F(k, { day: 'numeric', month: 'long' })), Q = Object.entries(q.quita);
-  dlg(M.tit, `<p>${n === 1 ? 'Un día' : cuantos(n, 'día', 'días')}, del ${f(D[0].k)} al ${f(D.at(-1).k)}:</p><div class="pr">${M.ev.map(([t, s, e]) => `<p><b>${T(s)} a ${T(e)}</b> ${E(t)}</p>`).join('')}</div><p class="mut">Desde las ${T(M.ev.at(-1)[2])} todo sigue como está.</p>${Q.length ? `<p class="ojo">Se quita, porque no cabe: ${E(lista3(Q.map(([t, n]) => `${t} (${n})`)))}.</p>` : ''}${q.choca.length ? `<p class="ojo">Esto no lo toco, revíselo: ${E(q.choca.slice(0, 5).join('; '))}.</p>` : ''}`,
-    [['Ahora no', () => conf(b => b.sem1 = M.id)], ['Aplicar', () => { const W1 = w(); W1['yo/main'] = { ...cfg(), sem1: M.id }; guardar(W1, 'Horario aplicado a ' + cuantos(n, 'día', 'días') + '.'); }, 1]]);
+  const q = diaModelo(); if (!q) return dice('No tengo un horario semanal nuevo por aplicar, señor.'); const { M, D } = q; if (!D.length) return dice(`${M.tit}: ya está aplicado, señor.`);
+  const w = ensayar(pon => { for (const { k, R, X } of D) { for (const x of X) sacaCal(pon, x.o); for (const { x, t, s, e, l, c } of R) { const v = x ? sacaCal(pon, x.o) : { i: 'mio' + nid(), c: c || '' }; const n = { ...v, k, t, s, e }; if (l) n.l = l; meteCal(pon, n); } } return {}; }).w, f = k => F(k, { day: 'numeric', month: 'long' }), Q = Object.entries(q.quita);
+  conf(b => { b.sem1 = M.id; b.semV = Date.now(); }); callado(() => guardar(w, M.tit + ': aplicado.'));
+  dice([`${M.tit}, listo, señor: ${cuantos(D.length, 'sábado', 'sábados').replace(/sábados?/, D.length === 1 ? 'día' : 'días')}, del ${f(D[0].k)} al ${f(D.at(-1).k)}.`, Q.length ? `Ya no caben a esa hora y los quité: ${lista3(Q.map(([t, n]) => `${t} (${n})`))}.` : '', q.choca.length ? `Esto no lo moví, revíselo: ${lista3(q.choca.slice(0, 4))}.` : ''], [['Deshacer', () => HACE.deshacer()]], `<div class="reac">${M.ev.map(([t, s, e]) => `<p>${T(s)} a ${T(e)}: ${E(t)}</p>`).join('')}</div>`);
 }
-let modeloYa = false; // una vez por apertura, hasta que se decida
-function tocaModelo() { if (modeloYa || !PRIV.semanal || !lista() || trae || cfg().sem1 === PRIV.semanal.id || $('dl').open || document.hidden || nowM() < 180 || document.activeElement?.matches('input:not([type=checkbox]),textarea')) return; modeloYa = true; ofreceModelo(); }
+// Si una copia vieja de Outlook pisó esas semanas después de aplicarlo, se vuelve a aplicar.
+const modeloPisado = () => Object.entries(S.cal).some(([w, d]) => d.v > (cfg().semV || Infinity) && add(w, 6) >= PRIV.semanal.desde) && diaModelo().D.length > 5;
+let modeloYa = false;
+function tocaModelo() { if (modeloYa || !PRIV.semanal || !lista() || trae || !Object.keys(S.cal).length) return; modeloYa = true; const pisado = cfg().sem1 === PRIV.semanal.id && modeloPisado(); if (cfg().sem1 !== PRIV.semanal.id || pisado) enCharla(ofreceModelo); if (pisado) tocaTrat(true); }
+// El tratamiento (PRIV.trato), también pedido por el usuario: se agenda solo una vez, con Deshacer.
+let tratoYa = false;
+function tocaTrat(otra) {
+  const M = PRIV.trato; if (tratoYa || !M || !lista() || trae || !Object.keys(S.cal).length || !otra && cfg().trat === M.id) return; tratoYa = true;
+  let N = []; const w = ensayar(pon => { N = ponTrat(pon, M.desde); return {}; }).w; conf(b => { b.trat = M.id; b.semV = Date.now(); }); if (!N.length) return;
+  const g = N.filter(k => k >= today()), f = k => F(k, { weekday: 'long', day: 'numeric', month: 'long' }); callado(() => guardar(w, 'Tratamiento agendado.'));
+  enCharla(() => dice([`Su ${M.nom} ya está en la agenda, señor: ${cuantos(g.length, 'noche', 'noches')} hasta el ${F(finTrat(), { day: 'numeric', month: 'long' })}, un día sí y un día no.`, `Próxima noche: ${f(g[0])}, a las ${T(plan(g[0]).find(x => esTrat(x) && esNocheT(x)).s)}. Y a la mañana siguiente, ${M.manana.toLowerCase()}.`, M.sol || '', 'Si una noche no puede, dígame "no me eché ' + (M.corto || 'lo del tratamiento') + '" y corro toda la serie.'], [['Deshacer', () => HACE.deshacer()]]));
+}
+// Faltó una noche: la serie entera se corre sola, como lo pidió el usuario. Queda Deshacer.
+function mueveTrat(k0) {
+  let k1; const w = ensayar(pon => { k1 = correTrat(pon, k0); return {}; }).w; callado(() => guardar(w, 'Tratamiento corrido.')); const n = proxTrat(true);
+  dice([`No pasa nada, señor. Moví toda la serie: la próxima noche es ${n ? cuandoD(n.k) + ', a las ' + T(n.x.s) : cuandoD(k1)}, y de ahí un día sí y un día no.`, `Termina el ${F(finTrat(), { day: 'numeric', month: 'long' })}.`], [['Deshacer', () => { HACE.deshacer(); callado(() => conf(b => { b.tratF = k0; })); }]]);
+}
+// Si marcó como no hecha una noche (en la agenda o en el cierre), también se corre. Si no se sabe, se pregunta: no se asume.
+let tratoPreg = '';
+function revisaTrat() {
+  if (!PRIV.trato || !lista() || trae || cfg().trat !== PRIV.trato.id) return; const u = ultNoche(-30); if (!u || cfg().tratF === u.k) return; const v = estado(u.k, u.x).v;
+  if (v === 0) return enCharla(() => mueveTrat(u.k)); if (v !== null || u.k === today() || tratoPreg === u.k || $('dl').open || CH.pide || CH.pregunta) return; tratoPreg = u.k;
+  enCharla(() => dice(`Señor, ¿${cuandoD(u.k) === 'ayer' || u.k === add(today(), -1) ? 'anoche' : cuandoD(u.k) + ' en la noche'} se echó ${PRIV.trato.corto || 'lo del tratamiento'}?`, [['Sí', () => { callado(() => dia(b => { b.est = { ...b.est, [u.x.id + u.x.s]: 1 }; }, u.k)); dice('Anotado, señor. La serie sigue igual.'); }, 1], ['No', () => mueveTrat(u.k)]]));
+}
+// Al abrir, si hay un cruce importante en los próximos 7 días, Jarvis lo dice y propone cómo corregirlo.
+let cruceYa = false;
+function tocaCruce() { if (cruceYa || !lista() || trae || $('q').value.trim()) return; cruceYa = true; if (CH.pide || CH.pregunta) return; const C = crucesCerca(); if (C.length) enCharla(() => diceCruce(C[0], C.length)); }
 function arreglaGym() {
   const L = otroGym(); if (!L.length) return avisar('Tus entrenos ya tienen el gimnasio correcto.');
   proponerDias('Gimnasio de tus entrenos', L.map(({ k, x, l }) => ({ k, c: { Q: [], A: [], V: [{ x, s: x.s, e: x.e, l }] } })), 'Gimnasio corregido.', `<p>${L.length === 1 ? 'Un entreno tiene' : L.length + ' entrenos tienen'} otro lugar en los próximos 60 días. Solo cambia el lugar, no la hora.</p>`);
@@ -825,6 +884,7 @@ const A = {
   entTipo: ({ k }) => { const va = CH.va; CH.va = 0; const t = tipoEnt(k), y = S.days[k] || {}; dlg('Qué entrena ' + cuandoD(k), `<div class="grs">${GR5.map(g => { const O = peroEnt(k, g); return `<button data-a="entPon" data-k="${k}" data-g="${g}" aria-pressed="${g === t}"><b>${E(GRUPOS[g])}</b>${O.length ? `<small class="ojo">${E(O[0])}</small>` : g === 'otro' ? '<small>Opcional</small>' : ''}</button>`; }).join('')}</div>${y.ent ? `<button data-a="entPon" data-k="${k}" data-g="">Que lo sugiera Jarvis</button>` : '<p class="mut">Es una sugerencia según sus otros días. Elige y los demás se acomodan.</p>'}`); CH.va = va; },
   entPon: ({ k, g }) => { $('dl').close(); ponEnt(k, g || null); },
   modelo: () => ofreceModelo(),
+  letra: ({ n }) => { memoria.pon('letra', n); ponLetra(); draw(); },
   seguido: () => conf(b => b.seguido = !b.seguido),
   directo: () => conf(b => b.directo = !b.directo),
   lsDel: d => guardar({ ['lista/' + d.id]: null }, 'Borrado.'),
@@ -914,7 +974,6 @@ document.addEventListener('keydown', e => {
   const x = e.target;
   if (e.key !== 'Enter' || e.isComposing) return;
   if (nuevo[x.id] && x.value.trim()) { nuevo[x.id](x.value.trim()); x.value = ''; draw(); }
-  else if (x.id === 'q2') A.ordenar({ q: 'q2' });
   else if (x.id === 'q' && (e.ctrlKey || e.metaKey)) A.ordenar({ q: 'q' });
   else if (x.id === 'fT' && x.nodeName === 'INPUT') { e.preventDefault(); $('df').querySelector('.go')?.click(); }
 });
@@ -1090,7 +1149,7 @@ function dSemana() {
   pinta('wk', '<span></span>' + Vi.map(k => `<button class="hd ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-a="dia" data-k="${k}">${F(k, { weekday: 'short' })}<b class="n">${P(k).getDate()}</b>${fechas(k).map(f => `<em>${E(f.t.replace(/^Cumple(años)? (de |del )?/, 'Cumple: ').replace('Feriado: ', ''))}</em>`).join('')}</button>`).join('')
     + '<span></span>' + Vi.map(k => { const t = tipoDia(k); return t ? `<button class="tp ${k === hoy ? 't' : ''}" data-a="tipo" data-k="${k}" aria-label="${F(k, { weekday: 'long' })}: ${nomTipo(t)}. Cambiar">${icT(t.ofi ? 'ruta' : 'casa')}${t.ofi ? 'Oficina' : 'Casa'}${t.ent ? icT('salud') : ''}</button>` : `<span class="tp ${k === hoy ? 't' : ''}"></span>`; }).join('')
     + '<div class="hr">' + [...Array(10)].map((_, i) => `<span style="top:${i * 120 * esc}px">${4 + i * 2}</span>`).join('') + '</div>'
-    + D.map(k => { for (const x of hiceDe(k)) (ar[x.a] ||= { p: 0, h: 0, d: 0 }).h += x.e - x.s; const c = `<div class="col ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-k="${k}">` + carriles(plan(k)).map(x => { const q = ar[x.a] ||= { p: 0, h: 0, d: 0 }, re = realidad(k, x); q.p += x.e - x.s; const h = Math.max(16, (x.e - Math.max(HI, x.s)) * esc - 2); const e = estado(k, x); if (e.v === 1) q.h += re ? re.e - re.s : x.e - x.s; else if (e.v === 0 && re) q.h += re.e - re.s; else if (e.duda) q.d += x.e - x.s; return (re && re.e > HI ? `<i class="real" title="Real: ${E(x.t)}, ${T(re.s)} a ${T(re.e)}" style="--c:${col(x.a)};top:${px(re.s)}px;height:${Math.max(6, (re.e - Math.max(HI, re.s)) * esc)}px"></i>` : '') + `<button class="bk ${e.v === 1 ? 'ok' : e.v === 0 ? 'mal' : ''}${h < 30 ? ' min' : ''}${paso(k, x) ? ' pas' : ''}${x.f ? ' lib' : ''}${filtro && filtro !== x.a ? ' apaga' : ''}${k === hoy && x.s <= n && n < x.e ? ' va' : ''}" style="--c:${cx(x)};--b:${bx(x)};top:${px(x.s)}px;height:${h}px;left:calc(${x.c / x.n * 100}% + 2px);width:calc(${100 / x.n}% - 4px)" data-k="${k}" data-id="${E(x.id)}" data-s="${x.s}" aria-label="${E(nomEnt(k, x))}, ${T(x.s)} a ${T(x.e)}"><b>${x.n < 2 ? icT(x.a) : ''}${e.v === 1 ? '✓ ' : e.v === 0 ? '× ' : ''}${E(nomEnt(k, x).replace(/^.*: /, '').replace(/^./, c => c.toUpperCase()))}</b>${h > 38 ? `<span>${T(x.s)}</span>` : ''}${x.l && h > 90 && x.n < 2 ? `<span class="lug">${E(x.l)}</span>` : ''}</button>`; }).join('') + (k === hoy && n >= HI ? `<div class="ya" style="top:${px(n)}px"></div>` : '') + minis(k).filter(x => x.s !== undefined && (!x.d || x.dk === k)).map(x => `<button class="mn${x.d ? ' si' : ''}" data-a="miniEd" data-id="${E(x.id)}" style="top:${px(x.s)}px" aria-label="${E(x.t)}, cerca de las ${T(x.s)}. No ocupa espacio">${E(x.t)}</button>`).join('') + '</div>'; return Vi.includes(k) ? c : ''; }).join(''));
+    + D.map(k => { const cru = new Set(cruces(k).flatMap(c => [c.a, c.b]).map(x => x.id + x.s)); for (const x of hiceDe(k)) (ar[x.a] ||= { p: 0, h: 0, d: 0 }).h += x.e - x.s; const c = `<div class="col ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-k="${k}">` + carriles(plan(k)).map(x => { const q = ar[x.a] ||= { p: 0, h: 0, d: 0 }, re = realidad(k, x); q.p += x.e - x.s; const h = Math.max(16, (x.e - Math.max(HI, x.s)) * esc - 2); const e = estado(k, x); if (e.v === 1) q.h += re ? re.e - re.s : x.e - x.s; else if (e.v === 0 && re) q.h += re.e - re.s; else if (e.duda) q.d += x.e - x.s; return (re && re.e > HI ? `<i class="real" title="Real: ${E(x.t)}, ${T(re.s)} a ${T(re.e)}" style="--c:${col(x.a)};top:${px(re.s)}px;height:${Math.max(6, (re.e - Math.max(HI, re.s)) * esc)}px"></i>` : '') + `<button class="bk ${e.v === 1 ? 'ok' : e.v === 0 ? 'mal' : ''}${h < 30 ? ' min' : ''}${paso(k, x) ? ' pas' : ''}${x.f ? ' lib' : ''}${cru.has(x.id + x.s) ? ' cru' : ''}${x.n > 2 ? ' fino' : ''}${filtro && filtro !== x.a ? ' apaga' : ''}${k === hoy && x.s <= n && n < x.e ? ' va' : ''}" style="--c:${cx(x)};--b:${bx(x)};top:${px(x.s)}px;height:${h}px;left:calc(${x.c / x.n * 100}% + 2px);width:calc(${100 / x.n}% - 4px)" data-k="${k}" data-id="${E(x.id)}" data-s="${x.s}" aria-label="${E(nomEnt(k, x))}, ${T(x.s)} a ${T(x.e)}"><b>${x.n < 2 || x.n > 2 ? icT(x.a) : ''}${e.v === 1 ? '✓ ' : e.v === 0 ? '× ' : ''}${E(nomEnt(k, x).replace(/^.*: /, '').replace(/^./, c => c.toUpperCase()))}</b>${h > 38 ? `<span>${T(x.s)}</span>` : ''}${x.l && h > 90 && x.n < 2 ? `<span class="lug">${E(x.l)}</span>` : ''}</button>`; }).join('') + (k === hoy && n >= HI ? `<div class="ya" style="top:${px(n)}px"></div>` : '') + minis(k).filter(x => x.s !== undefined && (!x.d || x.dk === k)).map(x => `<button class="mn${x.d ? ' si' : ''}" data-a="miniEd" data-id="${E(x.id)}" style="top:${px(x.s)}px" aria-label="${E(x.t)}, cerca de las ${T(x.s)}. No ocupa espacio">${E(x.t)}</button>`).join('') + '</div>'; return Vi.includes(k) ? c : ''; }).join(''));
   const mx = Math.max(1, ...Object.values(ar).map(q => Math.max(q.p, q.h))), hs = m => (m / 60).toFixed(1).replace('.0', ''), dd = Object.values(ar).reduce((a, q) => a + q.d, 0);
   const W4 = [21, 14, 7, 0].map(n => { const l = add(lunes(cur), -n), L = [...Array(7)].flatMap((_, i) => { const k = add(l, i); return k > hoy ? [] : plan(k).map(x => estado(k, x).v).filter(v => v !== null); }); return { l, v: L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length * 100) : null }; });
   pinta('cArea', tit('pulso', 'Plan y realidad', 'hecho de lo planeado') + (Object.entries(ar).sort((a, b) => b[1].p - a[1].p).map(([a, q]) => `<button class="bar" data-a="filtra" data-c="${a}" aria-pressed="${filtro === a}" style="--c:${col(a)}"><span>${icT(a)}${E(nom(a))}</span><div class="pista" style="width:${q.p / mx * 100}%"><u style="width:${Math.min(100, q.h / q.p * 100)}%"></u></div><b>${hs(q.h)} de ${hs(q.p)} h</b></button>`).join('') || nada('Semana libre.')) + nada('Toca una categoría para resaltarla en la semana.')
@@ -1337,6 +1396,7 @@ function dYo() {
     + (vis.length ? ['proyectos', 'influ'].map(c => `<p class="mut">Programas que cuentan para ${nom(c)}${g.apps?.[c]?.length ? '' : ' (ahora, cualquiera)'}</p><div class="seg">${vis.map(n => `<button class="chip" data-a="app1" data-c="${c}" data-n="${E(n)}" aria-pressed="${!!g.apps?.[c]?.includes(n)}">${E(n)}</button>`).join('')}</div>`).join('') : ''));
   const Wc = Object.keys(S.cal).sort(), cl = S.yo.clima?.v;
   pinta('cAjustes', tit('semana', 'Tu agenda') + (trae ? nada(`Trayendo tus eventos de Outlook${trae.de ? ': ' + trae.n + ' de ' + trae.de + ' semanas' : ''}. No cierres la página.`) : (Wc.length ? nada(`${Wc.length} semanas guardadas, hasta el ${F(add(Wc.at(-1), 6), { day: 'numeric', month: 'long', year: 'numeric' })}. Es tuya: ya no depende de Outlook. Todo se cambia aquí.`) : nada('Usa tu rutina guardada.')) + (window.puente || !lector ? '' : `<div class="fila"><button data-a="oSinc">${Wc.length ? 'Traer otra vez de Outlook' : 'Traer de Outlook'}</button></div>`)) + nada(cl ? `Clima de Lima: pronóstico de hace ${H(Math.max(1, Math.round((Date.now() - cl) / 6e4)))}. Datos de Open-Meteo.` : 'Clima: uso lo normal de Lima en cada mes, no un pronóstico.')
+    + `<div class="fila"><span>Tamaño de letra</span><div class="seg" role="group" aria-label="Tamaño de letra">${[['.92', 'Chica'], ['1', 'Normal'], ['1.12', 'Grande']].map(([n, t]) => `<button data-a="letra" data-n="${n}" aria-pressed="${(memoria.lee('letra') || '1') === n}">${t}</button>`).join('')}</div><small>Solo en este equipo.</small></div>`
     + (diaModelo()?.D.length ? `<div class="fila"><button data-a="modelo">${E(PRIV.semanal.tit)}</button><small>Horario nuevo por aplicar. Verás los cambios antes.</small></div>` : '') + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div><div class="fila"><button data-a="jarIc" aria-pressed="${conJarvis()}">Mostrar Jarvis: ${conJarvis() ? 'sí' : 'no'}</button></div><div class="fila"><button data-a="directo" aria-pressed="${!!g.directo}">Agendar sin preguntar: ${g.directo ? 'sí' : 'no'}</button><small>Lo que digas en "Surgió algo" se aplica al momento, con Deshacer. Si se cruza con algo fijo, igual pregunto.</small></div><div class="fila"><button data-a="seguido" aria-pressed="${!!g.seguido}">Seguir escuchando si pregunto: ${g.seguido ? 'sí' : 'no'}</button><small>Al hablar, el micrófono se vuelve a abrir para que contestes sin tocar nada.</small></div>`
     + `<datalist id="gimn">${[...new Set(Object.values(S.cal).flatMap(w => w.ev || []).filter(x => x.l && area(x.t) === 'salud').map(x => x.l))].map(l => `<option value="${E(l)}">`).join('')}</datalist><div class="dos"><label class="cp">Gimnasio los días de oficina<input id="gO" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.o)}"></label><label class="cp">Gimnasio desde casa<input id="gC" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.c)}"></label></div>`
     + `<label class="cp">Páginas al día si no hay libro elegido<input id="lM" type="number" min="1" max="500" data-cfg="leoMeta" value="${g.leoMeta || 20}"></label><div class="dos"><label class="cp">Entrenamientos por semana<input id="eM" type="number" min="1" max="7" data-cfg="entMeta" value="${g.entMeta || 4}"></label><label class="cp">Un libro cada (meses)<input id="bM" type="number" min="1" max="6" data-cfg="libMeses" value="${g.libMeses || 2}"></label></div>` + (window.puente ? `<h2>Tus datos</h2>${nada('Están solo en este celular. Exporta una copia de vez en cuando y guárdala en otro lugar: si desinstalas la app, se borran.')}<div class="fila"><button class="go" data-a="exportar">Exportar copia</button><button data-a="importar">Importar copia</button></div>` : nada('Todo se guarda en tu cuenta y se actualiza al momento en los equipos donde abras esta página.')));
@@ -1441,6 +1501,8 @@ window.revisarImportacion = () => {
 const hot = window.claude?.hot, repone = d => { if (d?.view in VISTAS) { cur = d.cur; view = d.view; nota = d.nota; mapa = d.mapa; $('q').value = d.q || ''; } };
 hot?.snapshot?.(() => ({ cur, view, nota, mapa, q: $('q').value }));
 if (hot?.ready) hot.ready(d => { repone(d); draw(); }); else repone(hot?.data);
+function ponLetra() { document.documentElement.style.setProperty('--l', memoria.lee('letra') || '1'); }
+ponLetra();
 draw();
 avisar('Cargando…', null, 0);
 (async () => {
@@ -1451,7 +1513,7 @@ avisar('Cargando…', null, 0);
     srv[c] = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache && !ok[c]) {
       ok[c] = 1;
-      if (lista()) { clearTimeout(lento); $('aviso').innerHTML = ''; if (!Object.keys(base.items || srv.base.main?.items || {}).length) avisar(window.puente ? 'Tu agenda está vacía. Importa tu archivo en la vista Yo.' : 'Tu agenda está vacía. Escribe lo primero que tengas.', null, 0); window.revisarImportacion(); conectar(); oidos(); tocaCierre(); }
+      if (lista()) { clearTimeout(lento); $('aviso').innerHTML = ''; if (!Object.keys(base.items || srv.base.main?.items || {}).length) avisar(window.puente ? 'Tu agenda está vacía. Importa tu archivo en la vista Yo.' : 'Tu agenda está vacía. Escribe lo primero que tengas.', null, 0); window.revisarImportacion(); conectar(); oidos(); tocaCierre(); setTimeout(() => { tocaModelo(); tocaTrat(); revisaTrat(); tocaCruce(); }, 400); }
     }
     deriva(); draw();
   }, e => { clearTimeout(lento); avisar('No pude leer tus datos. Vuelve a abrir la página. ' + (e?.message || ''), null, 0); });
@@ -1469,14 +1531,17 @@ function conectar() {
   const re = () => { if (!document.activeElement?.matches('dialog *')) draw(); };
   if (window.puente?.pedirClima) { const va = () => { if (!document.hidden && Date.now() - (S.yo.clima?.v || 0) > 108e5) puente.pedirClima(); }; window.llegaClima = t => { const d = leeClima(t); if (d) set('yo/clima', d); }; va(); setInterval(va, 18e5); addEventListener('visibilitychange', va); }
   if (window.puente || !window.claude?.use) return;
+  // Si ya hay una copia completa de la agenda, es la propia: no se vuelve a leer Outlook.
+  if (!cfg().propio && semanasAgenda().every(k => S.cal[k])) conf(b => b.propio = today());
   if (!cfg().propio) { trae = { n: 0, de: 0 }; re(); }
   window.claude.use('mcp').then(mcp => { lector = mcp && Outlook({ mcp }); if (!cfg().propio) traer(); else re(); }).catch(() => { if (!cfg().propio) traer(); });
   window.claude.use('desktop').then(d => { if (d?.fs) ventana = d.window; if (d) { pc = Computadora({ desktop: d, leer: i => previo('senal/' + i), guardar: (i, x) => { set('senal/' + i, x); re(); }, cambio: re }); addEventListener('pagehide', () => pc.subir()); if (d.fs) d.app.dock.setIcon(iconoApp()).catch(() => {}); } }).catch(() => {});
 }
 // Copia de Outlook, una sola vez. Desde ahí la agenda es propia. Si no se puede leer, sirve la copia que ya había.
 let lector = null;
+const semanasAgenda = () => { const W = [], fin = add(today(), 56) > '2027-12-31' ? add(today(), 56) : '2027-12-31'; for (let k = add(lunes(today()), -7); k <= fin; k = add(k, 7)) W.push(k); return W; };
 async function traer(manual) {
-  const W = [], fin = add(today(), 56) > '2027-12-31' ? add(today(), 56) : '2027-12-31'; for (let k = add(lunes(today()), -7); k <= fin; k = add(k, 7)) W.push(k);
+  const W = semanasAgenda();
   const re = () => { if (!document.activeElement?.matches('dialog *')) draw(); };
   let error = lector ? null : 'Aquí no puedo leer Outlook.', nuevo = null;
   trae = { n: 0, de: W.length }; re();
@@ -1493,7 +1558,7 @@ async function traer(manual) {
 }
 // Puede quedar abierta varios días: al pasar la medianoche, "hoy" avanza solo.
 let hoyEra = today();
-const tic = () => { if (document.activeElement?.matches('input:not([type=checkbox]),textarea')) return; if (hoyEra !== today()) { if (cur === hoyEra) cur = today(); hoyEra = today(); } draw(); tocaCierre(); tocaModelo(); guardaPalabra(); guardaTop(); guardaEnt(); };
+const tic = () => { if (document.activeElement?.matches('input:not([type=checkbox]),textarea')) return; if (hoyEra !== today()) { if (cur === hoyEra) cur = today(); hoyEra = today(); } draw(); tocaCierre(); tocaModelo(); tocaTrat(); revisaTrat(); tocaCruce(); guardaPalabra(); guardaTop(); guardaEnt(); };
 // La palabra se guarda al abrirse, para que ese día ya no cambie.
 // Las tres prioridades propuestas quedan fijas al empezar el día: después solo las cambia el usuario.
 // Deja anotado el grupo de hoy, para que mañana se sepa qué se entrenó aunque la semana cambie.

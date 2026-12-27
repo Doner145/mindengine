@@ -142,5 +142,6 @@ function opinion(k) {
   O.push(tot > 840 ? `Es un día muy cargado: ${H(tot)} ocupadas.` : tot > 600 ? `Es un día exigente, con ${H(tot)} ocupadas, pero viable.` : `Es un día llevadero: ${H(tot)} ocupadas.`);
   if (!hay(/almuerz|almorz/)) O.push('No veo almuerzo. Yo le reservaría un espacio.'); if (!L.some(x => x.a === 'salud') && entrenos(k).si < entrenos(k).meta) O.push('No hay entrenamiento ese día.'); if (fin.e > 1320) O.push(`Termina a las ${T(fin.e)}, después de su hora de dormir.`);
   const seg = sin.find((x, i) => sin[i + 1] && sin[i + 1].s <= x.e + 5 && sin[i + 2] && sin[i + 2].s <= sin[i + 1].e + 5 && !['comida'].includes(sin[i + 1].a)); if (seg && !lib.some(g => g[1] - g[0] >= 30)) O.push('Casi no tiene pausas. Le convendría un respiro de 15 minutos.'); else if (lib.length) { const g = [...lib].sort((a, b) => b[1] - b[0] - a[1] + a[0])[0]; if (g[1] - g[0] >= 45) O.push(`Su mejor espacio libre es de ${T(g[0])} a ${T(g[1])}.`); }
+  const C = cruces(k); if (C.length) O.push(`Se cruzan ${C[0].a.t.trim()} y ${C[0].b.t.trim()}, a las ${T(C[0].b.s)}. Dígame "corrige mi horario" y lo vemos.`);
   if (O.length === 1) O.push('Está bien equilibrado, señor.'); return O;
 }

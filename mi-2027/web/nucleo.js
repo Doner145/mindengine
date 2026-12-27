@@ -355,16 +355,19 @@ function correcciones(hoy = today()) {
 
 // ---------- Rueda de vida: los últimos 14 días. Lo que no se puede medir usa la última respuesta. ----------
 const RUEDA = ['Cuerpo', 'Mente', 'Trabajo', 'Dinero', 'Pareja', 'Familia', 'Diversión', 'Crecimiento'];
+const conPareja = x => !x.f && (x.a === 'salida' || !!PRIV.salida && sig(x.t).split(/[^a-z0-9]+/).includes(sig(PRIV.salida)));
 function rueda(k = today()) {
   const D = [...Array(14)].map((_, i) => add(k, -i)), n = {}, si = {}, yo = S.yo.main || {};
   for (const d of D) for (const x of plan(d)) { const v = estado(d, x).v; if (v !== null) { n[x.a] = (n[x.a] || 0) + 1; si[x.a] = (si[x.a] || 0) + v; } }
   const cumple = (nom, ...A) => { const t = A.reduce((a, x) => a + (n[x] || 0), 0), s = A.reduce((a, x) => a + (si[x] || 0), 0); return t && [s / t * 10, nom + ' ' + s + ' de ' + t]; };
+  // Pareja: lo principal es el tiempo con ella o él (PRIV.salida, en rosado), también si entrenan juntos.
+  const PJ = PRIV.salida ? D.flatMap(d => plan(d).filter(conPareja).map(x => estado(d, x).v)).filter(v => v !== null) : [];
   const prom = c => { const L = D.map(d => c === 'sueno' ? noche(d)?.h : S.days[d]?.[c]).filter(v => v); return L.length && L.reduce((a, b) => a + b, 0) / L.length; };
   const s = prom('sueno'), an = prom('animo'), en = prom('energia'), le = D.reduce((a, d) => a + (S.days[d]?.leo || 0), 0);
   const de = {
     Cuerpo: [cumple('entrenaste', 'salud'), s && [Math.max(1, 10 - Math.abs(s - 7.5) * 2.5), 'duermes ' + s.toFixed(1) + ' h']],
     Mente: [an && [an * 2, 'ánimo ' + an.toFixed(1) + ' de 5'], en && [en * 2, 'energía ' + en.toFixed(1) + ' de 5'], cumple('comidas', 'comida')],
-    Trabajo: [cumple('cumpliste', 'trabajo')], Familia: [cumple('citas', 'familia')], 'Diversión': [cumple('salidas', 'salida')],
+    Trabajo: [cumple('cumpliste', 'trabajo')], Familia: [cumple('citas', 'familia')], 'Diversión': [!PRIV.salida && cumple('salidas', 'salida')], Pareja: [PJ.length && [PJ.reduce((a, b) => a + b, 0) / PJ.length * 10, `${PRIV.salida}: ${PJ.reduce((a, b) => a + b, 0)} de ${PJ.length} cumplidos`]],
     Crecimiento: [cumple('proyectos', 'proyectos', 'influ'), le && [Math.min(10, le / 14 / (yo.leoMeta || 20) * 10), le + ' páginas']]
   };
   return Object.fromEntries(RUEDA.map(a => {
@@ -460,12 +463,13 @@ function leer(txt, base = today()) {
 // Ensaya cambios sobre una copia de S y devuelve qué habría que guardar (w: ruta → documento o null).
 function ensayar(f) {
   const antes = S, w = {};
-  S = { ...S, items: { ...S.items }, days: { ...S.days }, cal: { ...S.cal }, lista: { ...S.lista } };
+  S = { ...S, items: { ...S.items }, days: { ...S.days }, yo: { ...S.yo }, cal: { ...S.cal }, lista: { ...S.lista } };
   const pon = (ruta, d) => {
     const [c, id] = ruta.split('/');
     w[ruta] = d;
     if (c === 'items') { if (d && !d.del) S.items[id] = d; else delete S.items[id]; }
     if (c === 'days') S.days[id] = d || {};
+    if (c === 'yo') S.yo[id] = d;
     if (c === 'cal' || c === 'lista') { if (d) S[c][id] = d; else delete S[c][id]; }
   };
   try { return { ...f(pon, w), w }; } finally { S = antes; }

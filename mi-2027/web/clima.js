@@ -14,6 +14,7 @@ function consejoClima(k) {
   if (sol) O.push(`Sol fuerte a la hora de ${nom1(sol)} (${T(Math.max(sol.s, 600))}): lleva bloqueador y gorra.`);
   if (frio) O.push(`Lleva casaca: hará ${Math.round(gradosA(c, frio.s))}° al salir a las ${T(frio.s)}.`);
   if (suda) O.push(`Lleva más agua a ${nom1(suda)}: hará ${Math.round(gradosA(c, suda.s))}°.`);
+  if (PRIV.trato?.sol && n < 1020 && k <= add(finTrat(), 1) && k >= PRIV.trato.desde) O.push(PRIV.trato.sol);
   if (!O.length) O.push(c.uv >= 11 && n < 960 ? 'Si sales entre 10 y 16 h, usa bloqueador: el sol quema rápido.' : c.max <= 19 ? 'Día fresco: una casaca ligera basta.' : c.max >= 27 ? 'Día caluroso: ropa ligera y agua.' : 'Día templado: ropa ligera está bien.');
   return O.slice(0, 2).join(' ');
 }
