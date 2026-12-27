@@ -21,6 +21,7 @@ function lapso(z) {
 const minX = z => { const m = z.match(/\b(\d+(?:\.\d+)?) ?(min|minutos|h|hrs?|horas?)\b/); return m ? Math.round(+m[1] * (m[2][0] === 'h' ? 60 : 1)) : 0; };
 function intencion2(txt) {
   const z = limpia(txt), preg = /[¿?]/.test(txt); let m;
+  if (/^(?:aplica|actualiza|cambia|pon|muestrame)\b.*\b(?:(?:mis )?sabados|horario nuevo|nuevo horario)\b/.test(z) && !/\d/.test(z)) return { q: 'modelo' };
   if (/^(?:marque mal|me confundi|eso estuvo mal|asi no)\b/.test(z)) return { q: 'deshacer' };
   // Lo que ya hizo y no estaba en la agenda: "ya me bañé"
   if (!preg && (m = z.match(/^ya (?:me |le |lo |la |los |las )?((\w{3,}[ei])(?: .+)?)$/)) && !/^(se|que|fue|tengo|quiero|voy|puedo|se|hice|termine|acabe|cumpli|estoy|llegue|sali|entendi|vi|sabe|tiene|viene|hace|puede|quiere|debe|es)$/.test(m[2]) && !bloqueHoy(m[1])) return { q: 'yaHice', t: m[1], v: m[2] };

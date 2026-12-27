@@ -18,7 +18,7 @@ const colores = x => x.w ? COL.otro : x.cat === undefined || !x.cat && x.a !== '
 const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const REGLAS = [
   ['salida', { test: t => (/^salida\b/.test(t) || !!PRIV.salida && t.split(/[^a-z0-9]+/).includes(sig(PRIV.salida))) && !/entren|gym|gimnasio|calisten/.test(t) }], // entrenar juntos sigue contando como entreno
-  ['influ', /influencer/], ['proyectos', /proyecto|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
+  ['influ', /influencer/], ['proyectos', /proyecto|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /^(entren\w* )?(de )?(pecho|espalda|piernas?|cardio|estiramientos?)\b|gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
   ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
 ];
 const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0] || otra;
