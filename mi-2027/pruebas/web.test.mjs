@@ -469,7 +469,7 @@ test('clima: recomienda según lo que toca, y dice cuándo no es un pronóstico'
 test('Hablar usa el reconocimiento del navegador si no hay dictado', async () => {
   const p = await abrir(); if (await p.isVisible('#dl')) await p.click('#df button');
   await p.evaluate(() => { window.SpeechRecognition = class { constructor() { window.rec = this; } start() { this.on = 1; } stop() { this.onend(); } }; }); await alChat(p); await p.click('.mic'); assert.match(await p.textContent('.mic'), /Te escucho/); assert.equal(await p.evaluate(() => rec.lang), 'es-PE');
-  await p.evaluate(() => { rec.onresult({ results: [[{ transcript: 'dentista el martes a las cuatro de la tarde' }]] }); rec.onend(); }); assert.match(await resp(p).textContent(), /Dentista: mañana, de 16:00/); await toco(p, 'No');
+  await p.evaluate(() => { rec.onresult({ results: [[{ transcript: 'dentista el martes a las cuatro de la tarde' }]] }); }); await p.clock.runFor(1300); assert.match(await resp(p).textContent(), /Dentista: mañana, de 16:00/); await p.click('.mic'); await toco(p, 'No');
   await alChat(p); await p.click('.mic'); await p.evaluate(() => { rec.onerror({ error: 'not-allowed' }); rec.onend(); }); assert.match(await msg(p), /permiso del micrófono/); assert.match(await p.textContent('.mic'), /Hablar/); assert.deepEqual(p.errores, []);
 });
 test('en la app, Hablar usa el dictado del celular; Jarvis solo escribe', async () => {
@@ -629,7 +629,7 @@ async function abrirWeb(ctx, base, outlook) {
       doc: x => ({ set: d => escribir_(x, d), delete: () => escribir_(x, null) })
     };
     const mcp = { callTool: async (s, t, x) => { const r = await outlook_(s, t, x); if (r.error) throw r.error; return { content: r.map(o => ({ type: 'text', text: JSON.stringify(o) })) }; } };
-    window.claude = { use: async n => n === 'db' ? db : n === 'mcp' && con ? mcp : null };
+    window.claude = { use: async n => n === 'db' ? db : n === 'mcp' && con ? mcp : n === 'dictation' && window.dicF || null };
   }, !!outlook);
   await p.goto(base);
   await p.waitForFunction(() => !document.getElementById('aviso').textContent && document.querySelector('#cAgenda .ev'));
@@ -1171,4 +1171,36 @@ test('Una pregunta sobre la agenda se contesta y nunca crea un evento; "dejar pa
   assert.equal(await n(), n0, 'ninguna pregunta cambió nada'); assert.equal(await p.evaluate(() => !!CH.pide), false);
   await digo(p, '¿me puedes agendar dentista el jueves a las 4 de la tarde?'); assert.equal(await p.evaluate(() => !!CH.pide), true, 'pedirlo con signos sí lo propone');
   assert.deepEqual(p.errores, []);
+});
+const conVoz = async p => { await p.evaluate(() => { window.dicho = []; VOZ.speak = u => { dicho.push(u.text); u.onstart?.(); window.finU = () => u.onend?.(); if (!window.lenta) setTimeout(() => u.onend?.(), 50); }; VOZ.cancel = () => { window.calladas = (window.calladas || 0) + 1; }; window.SpeechRecognition = class { constructor() { window.rec = this; } start() { this.on = 1; } abort() { this.on = 0; } }; window.oigo = (t, f = true) => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: f })] }); }); await alChat(p); await p.click('.mic'); };
+test('conversación hablada: contesta con la voz, sigue escuchando y se apaga si el usuario deja de hablar', async () => {
+  const p = await abrir({ jarvis: { voz: 'equipo', nombre: '0' }, ahora: new Date('2027-01-04T09:00:00-05:00'), extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button'); await conVoz(p);
+  const mic = () => p.textContent('.mic'), di = async t => { await p.evaluate(t => { dicho.length = 0; oigo(t); }, t); await p.clock.runFor(1300); await p.clock.runFor(3000); return p.evaluate(() => dicho.join(' ')); };
+  assert.match(await mic(), /Te escucho/); await p.evaluate(() => oigo('qué me', false)); assert.equal(await p.inputValue('#q'), 'qué me', 'muestra lo que va oyendo');
+  assert.match(await di('Jarvis, ¿qué me toca mañana?'), /mañana/i); assert.match(await mic(), /Te escucho/, 'sigue escuchando sin tocar nada'); assert.equal(await p.inputValue('#q'), '');
+  assert.match(await di('agenda dentista mañana a las 4 de la tarde'), /Dentista: mañana, de 4 de la tarde.*\?$/); assert.match(await di('sí'), /Dentista quedó mañana/); assert.ok(await p.evaluate(() => Object.values(S.items).concat(Object.values(S.cal).flatMap(w => w.ev)).some(x => x.t === 'Dentista')));
+  // Mientras habla: su propio eco no cuenta, y si el usuario habla, se calla
+  await p.evaluate(() => { window.lenta = true; oigo('¿qué me toca hoy?'); }); await p.clock.runFor(1300); assert.match(await mic(), /Respondiendo/); const n = await p.evaluate(() => CH.L.length); await p.evaluate(() => oigo(dicho.at(-1))); await p.clock.runFor(1300); assert.equal(await p.evaluate(() => CH.L.length), n, 'no se contesta a sí mismo'); assert.match(await mic(), /Respondiendo/);
+  await p.evaluate(() => { window.calladas = 0; oigo('espera'); }); assert.ok(await p.evaluate(() => calladas) > 0); assert.match(await mic(), /Te escucho/);
+  await p.clock.runFor(12500); assert.match(await mic(), /Hablar/, 'se apaga solo'); assert.equal(await p.evaluate(() => rec.on), 0); assert.equal(await p.evaluate(() => hablando), false);
+  await p.evaluate(() => { window.lenta = false; window.antesR = rec; }); await p.click('.mic'); await p.evaluate(() => { window.r1 = rec; dispatchEvent(new Event('click')); }); assert.equal(await p.evaluate(() => rec === r1), true, 'un solo oído a la vez'); await di('eso es todo, gracias'); assert.match(await mic(), /Hablar/, 'se despide y se apaga');
+  await p.evaluate(() => { dicho.length = 0; }); await digo(p, '¿qué me toca hoy?'); assert.deepEqual(await p.evaluate(() => dicho), [], 'lo escrito se contesta por escrito'); assert.deepEqual(p.errores, []);
+});
+test('lo que no entiende lo pregunta: nunca abre la ventana de agendar por un saludo o una pregunta', async () => {
+  const p = await abrir({ ahora: new Date('2027-01-04T09:00:00-05:00'), extra: { cal: calTipos() } }); if (await p.isVisible('#dl')) await p.click('#df button'); const n = () => p.evaluate(() => JSON.stringify([S.items, S.cal, S.lista])), n0 = await n();
+  await llena(p, 'hola Jarvis, ¿cómo te va?\nJarvis, ¿qué me toca mañana?\nok'); await p.click('[data-q=q]'); assert.ok(await p.isHidden('#dl')); assert.match(await resp(p).textContent(), /mañana/i); assert.equal(await p.evaluate(() => CH.L.filter(m => m.yo).length), 2); assert.equal(await p.inputValue('#q'), '');
+  assert.match(await digo(p, 'jirafa morada'), /jirafa morada.*¿Es algo por agendar, una pregunta, o solo me lo cuenta\?/); await toco(p, 'Es por agendar'); assert.match(await resp(p).textContent(), /¿Para qué día y a qué hora/); assert.match(await digo(p, 'mañana a las 7 de la noche'), /Jirafa morada: mañana, de 19:00/); await toco(p, 'No');
+  assert.match(await digo(p, 'mañana a las 7 de la noche'), /¿Qué pongo mañana a las 19:00, señor\?/); assert.match(await digo(p, 'dentista'), /Dentista: mañana, de 19:00/); await toco(p, 'No');
+  for (const t of ['toca', 'ok', 'hola', 'interesante', 'estoy pensando en comprar un carro']) { await digo(p, t); assert.equal(await p.evaluate(() => !!CH.pide), false, t); }
+  assert.equal(await n(), n0, 'nada se agendó'); assert.deepEqual(p.errores, []);
+});
+test('conversación hablada con el dictado de la página: un solo toque, y al callar se cierra el micrófono', async () => {
+  const datos = { base: { main: RUTINA } }, ctx = await navegador.newContext({ timezoneId: 'America/Lima', locale: 'es-PE', viewport: { width: 1280, height: 900 } });
+  await ctx.exposeFunction('leer_', async c => datos[c] || {}); await ctx.exposeFunction('escribir_', async () => {}); await ctx.clock.install({ time: AHORA });
+  await ctx.addInitScript(() => { const o = {}; let e = 'idle'; const pon = (x, r) => { e = x; o.s?.({ state: x, reason: r }); }; window.veces = 0; window.dicF = { start: async () => { veces++; pon('starting'); await null; pon('listening'); }, stop: async () => { if (e === 'idle') return; pon('finishing'); pon('idle', 'stopped'); }, active: () => e !== 'idle', onPartial: f => { o.p = f; }, onFinal: f => { o.f = f; }, onState: f => { o.s = f; } }; window.oigo = t => { o.p({ text: t }); o.p({ text: '' }); o.f({ text: ' ' + t }); }; window.estadoD = () => e; window.corte = r => pon('idle', r); });
+  const p = await abrirWeb(ctx, url); await p.evaluate(() => { window.dicho = []; VOZ.speak = u => { dicho.push(u.text); u.onstart?.(); setTimeout(() => u.onend?.(), 40); }; VOZ.cancel = () => {}; }); if (await p.isVisible('#dl')) await p.click('#df button');
+  await p.click('[data-v=hablar]'); await p.click('.mic'); await p.waitForFunction(() => /Te escucho/.test(document.querySelector('.mic').textContent)); const di = async t => { await p.evaluate(t => { dicho.length = 0; oigo(t); }, t); await p.clock.runFor(1300); await p.clock.runFor(3000); return p.evaluate(() => dicho.join(' ')); };
+  assert.match(await di('Hola Jarvis, ¿cómo te va?'), /señor/); assert.match(await di('¿Qué hora es?'), /señor/); assert.equal(await p.evaluate(() => veces), 1); assert.equal(await p.inputValue('#q'), ''); assert.ok(await p.isHidden('#dl'));
+  await p.clock.runFor(12500); assert.equal(await p.evaluate(() => estadoD()), 'idle'); assert.match(await p.textContent('.mic'), /Hablar/);
+  await p.click('.mic'); await p.waitForFunction(() => /Te escucho/.test(document.querySelector('.mic').textContent)); await p.evaluate(() => corte('viewer_stopped')); assert.match(await p.textContent('.mic'), /Hablar/); assert.deepEqual(p.errores, []); await ctx.close();
 });

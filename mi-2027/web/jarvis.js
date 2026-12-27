@@ -48,8 +48,8 @@ async function hablaPropia(L, yo, { va, fin, mudo, prep }) {
 }
 // Habla frase por frase: algunos navegadores cortan los textos largos.
 function hablar(L, o = {}) {
-  callar(); const yo = turnoV; if (!CON_VOZ) { setTimeout(() => yo === turnoV && o.fin?.()); return false; }
-  textoV = sig(L.join(' ')); hablando = true; if (hayPropia()) { hablaPropia(L, yo, o); return true; }
+  callar(); const yo = turnoV; if (!CON_VOZ && !o.conv) { setTimeout(() => yo === turnoV && o.fin?.()); return false; }
+  textoV = sig(L.join(' ') + ' ' + L.map(hablado1).join(' ')); hablando = true; if (CON_VOZ && hayPropia()) { hablaPropia(L, yo, o); return true; }
   const { va, fin, mudo: mudo1 } = o, mudo = () => { hablando = false; mudo1?.(); }; if (!VOZ) { mudo(); return false; }
   const V = voces(), v = V.find(x => x.voiceURI === memoria.lee('voz')) || V[0]; let i = 0, empezo = false;
   const sigue = () => {
@@ -112,5 +112,5 @@ async function oirNombre({ texto, falla, nota }) {
   // Chrome corta la escucha cada cierto tiempo: se retoma, con pausas más largas si falla seguido.
   o.onend = () => { if (!si) return; if (malas > 6) { si = false; nombrado.va = null; return falla('network'); } setTimeout(() => { if (si && !nombrado.pausa) try { o.start(); } catch { /* ya estaba escuchando */ } }, 120 + malas * 3000); };
   nombrado.va = () => { si = false; nombrado.va = null; o.abort(); }; nombrado.sigue = () => { try { o.start(); } catch { /* ya escuchaba */ } }; nombrado.corta = () => o.abort();
-  o.start();
+  if (CV.on) nombrado.pausa = true; else o.start();
 }

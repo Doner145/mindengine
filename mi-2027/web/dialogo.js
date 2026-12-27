@@ -180,7 +180,7 @@ function preguntaA(txt) {
   if (aEl) { const c = CHARLA.find(([, r]) => r.test(z)); if (c) return c[0]; if (/\b(probab\w*|posibilidad\w*)\b/.test(z)) return 'probable:' + z; const v = z.match(/^(?:abre|abreme|muestra|muestrame|ve a|llevame a|ensename|vamos a) .*?\b(hoy|semana|2027|metas|mapas?|yo|perfil|planificador|agenda)$/); if (v) return 've:' + v[1]; }
   if (/^(como voy|como me va|como vamos|que (estoy haciendo|hago|hice|he hecho) bien|(un |dame un )?resumen$|informe$)/.test(z)) return 'bien';
   if (/^(que (me toca|sigue|tengo|viene|hago)( ahora| despues| luego)?|y ahora( que)?|ahora que)$/.test(z)) return 'toca';
-  if (/^(como va|que tal|resumen de|como (voy|vamos) (en|con))? ?(mi|la|esta) semana$/.test(z)) return 'semana';
+  if (/^(como va|que tal|cuentame (?:de|sobre|como va)|hablame de|resumen de|como (voy|vamos) (en|con))? ?(mi|la|esta) semana$/.test(z)) return 'semana';
   if (/^cuanto(s dias)? falta/.test(z)) return 'cuando:' + z.replace(/^cuantos dias/, 'cuanto'); if (/^cuando\b/.test(z)) return 'cuando:' + z;
   const k = diaDe(z); if (aEl && /\b(libres?|huecos?|disponible|tengo tiempo|espacio)\b/.test(z)) return 'libre' + (k ? ':' + k : '');
   if (!/^(que|cual|cuales|como|dime|cuentame|leeme|muestrame|tengo (algo|planes|que hacer)|hay algo|quien|donde|por que)\b/.test(z)) return aEl && k && /^(el |para |para el )?(pasado manana|manana|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo|\d{1,2} de [a-z]+|en \w+ (dias?|semanas?))( que( (tengo|toca|hay|hare|me toca))?)?$/.test(z) ? k === today() ? 'hoy' : 'dia:' + k : null;

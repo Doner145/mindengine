@@ -242,7 +242,9 @@ function ordenar(txt, listo) {
   let Ls = txt.split('\n').map(x => x.trim()).filter(Boolean);
   if (!Ls.length) return;
   if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
-  if (Ls.length === 1) { listo?.(); return conversa(Ls[0]); }
+  // Lo que se conversa va a Jarvis, frase por frase. Solo una lista de cosas por hacer abre la propuesta de varias.
+  const tarea = l => { if (raroV(l)) return false; if (esNota(l) !== null || SIN_FECHA.test(l)) return true; const z = limpia(l), q = preguntaA('jarvis ' + l); return !esPreg(l) && !SI.test(z) && !NOPE.test(z) && !NOMBRE.test(z) && !INTERR.test(z) && (!q || q === 'nose') && !soloCuenta(l); };
+  if (Ls.length === 1 || !Ls.every(tarea)) { listo?.(); for (const l of Ls) if (Ls.length === 1 || !/^\W*(?:ok|okay|ya|bueno|(?:oye |hola )?jarvis)\W*$/i.test(l)) conversa(l); return; }
   // Varias líneas: una idea por línea, todas juntas en una propuesta.
   Ls = Ls.map(x => x.replace(/^(oye |hola )?jarvis\b[\s,:.]*/i, '')).filter(Boolean);
   if (esNota(Ls.at(-1)) === '') Ls = [Ls.slice(0, -1).join('. ') + ', agrégalo como nota']; // la orden sola al final vale para todo
@@ -283,10 +285,11 @@ function dCharla(baja = true) {
 const NO1 = () => { CH.pide = null; dice(di('no1', 'Muy bien, señor. No cambié nada.', 'Entendido, señor. Lo dejo como estaba.', 'De acuerdo, señor. Todo sigue igual.')); };
 const SI = /^(?:si|claro|dale|ok|okay|ya|perfecto|hazlo|agendalo|agendala|agregalo|agregala|ponlo|confirmo|confirmado|de acuerdo|adelante|esta bien|correcto|exacto|va|obvio|guardalo|aplica|acepto|me parece|bueno|afirmativo|por supuesto|asi es|asi)(?:\s+(?:si|claro|dale|por favor|senor|jarvis|hazlo|agendalo|esta bien|bien|perfecto|asi|gracias|adelante|ponlo))*$/, NOPE = /^(?:no|nada|cancelalo|cancela|olvidalo|dejalo(?: asi)?|mejor no|asi no|no gracias|no lo hagas|no no|ninguno|ninguna)(?: gracias| jarvis| senor)?$/;
 function conversa(txt) {
+  { const F1 = frasesV(txt); if (F1.length > 1) return F1.forEach(conversa); } // varias preguntas juntas: una respuesta a cada una
   if (view !== 'hablar') A.ver({ v: 'hablar' });
   CH.L.push({ yo: txt, v: Date.now() }); const n = CH.L.length; if (!SI.test(limpia(txt)) && !NOPE.test(limpia(txt))) REG.frase = txt.trim().slice(0, 200);
   abreH(txt); enCharla(() => responde(txt)); cierraH(); if (CH.L.length === n) dCharla(); const mu = CH.L.at(-1); if (mu.L && CH.L.length > n) { const x = sazon(sig(txt), mu); if (x) { mu.sal = x; dCharla(); } } guardaCharla();
-  if (CON_VOZ && !CH.L.at(-1).yo) hablar(CH.L.at(-1).L);
+  if (CON_VOZ && !CV.on && !CH.L.at(-1).yo) hablar(CH.L.at(-1).L);
 }
 const quiere = l => intencionJ(l) || intencionG(l) || intencionX(l) || intencionR(l) || intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
 function responde(txt) {
@@ -298,6 +301,7 @@ function responde(txt) {
     if (SI.test(z)) { const j = ult.b.findIndex(b => b[2]); if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j }); if (p) return dice('¿Cuál prefiere, señor?', ult.b); }
     if (NOPE.test(z) && (p || ult.b.some(b => b[2]))) { const j = ult.b.findIndex(b => b[1] === NO1 || /^(No|Dejar)/.test(b[0])); if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j }); ult.ya = -1; return NO1(); }
     const j = z.length > 2 ? ult.b.findIndex(b => limpia(b[0]) === z) : -1; if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j });
+    if (CV.on && z.split(' ').length < 7) { const R = raices(z), J = R.length ? ult.b.map((b, i) => R.every(r => raices(b[0]).includes(r)) ? i : -1).filter(i => i >= 0) : []; if (J.length === 1 && R.length >= raices(ult.b[J[0]][0]).length / 2) return A.ch({ i: CH.L.indexOf(ult), n: J[0] }); } // eligió una opción hablando
   }
   if (sigueEv(z) || esPreg(l) && diaP(z)) return; if (hiloResponde(l)) return; // depende de lo que venían hablando
   if (CH.pregunta && INTERR.test(z)) CH.pregunta = null; // cambió de tema con una pregunta
@@ -315,6 +319,7 @@ function responde(txt) {
   // "Hice 20 minutos de cardio": ya lo hizo, no es algo por agendar
   if (/^(?:hoy |ayer )?(?:hice|corri|camine|nade|estudie|limpie|cocine|jugue|repare|arregle|compre|visite|medite|practique|lave|entregue|envie)\b/.test(z) && !/[¿?]/.test(l) && !bloqueHoy(l) && !intencionX(l)) return HACE.yaHice({ t: l.trim().replace(/^(?:hoy|ayer)\s+/i, '').replace(/[.!]+$/, ''), v: z.replace(/^(?:hoy|ayer) /, '').split(' ')[0] });
   if ((esPreg(l) || /^(?:y )?(?:eso|esto) (?:me toca|es|era)\b/.test(z)) && (diaP(z) || !quiere(l) && respondeEv(l))) return; // pregunta por algo de su agenda
+  if (/^(?:estoy|ando|estaba) (?:pensando|viendo si|dudando)\b/.test(z) && !entiende(l).dicho && !entiende(l).f) return HACE.cuentaH({ l });
   if (deCorrido(l)) return;
   if (!ordenRango(l) && orden(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, ''))) return;
   const V = varias(l); if (V) { for (const x of V) { CH.pide = null; responde(x); } return; }
@@ -341,6 +346,7 @@ function responde(txt) {
   // Lo que va antes de algo con hora o con día, se acomoda a eso.
   for (let i = R.length - 2; i >= 0; i--) { const a = R[i], b = R[i + 1]; if (a.dicho || a.mini || a.wd || a.nota || b.mini || b.wd || b.nota) continue; if (b.f && !a.f) Object.assign(a, { k: b.k, f: true }, a.s === null ? {} : { s: null }); if (b.dicho && b.s !== null && a.k === b.k) Object.assign(a, { s: Math.max(0, b.s - a.dur), f: true, dicho: true, por: `Justo antes de ${b.t}.` }); }
   comidaLuego(R);
+  if (R.length === 1 && /^imprevisto$/i.test(R[0].t) && !/imprevisto/.test(z) && R[0].f) { const d = l.replace(/[¿?.]+/g, '').trim(); CH.pregunta = x => responde(`agenda ${x.replace(/[.]+$/, '')} ${d}`); return dice([`¿Qué pongo ${cuandoD(R[0].k)}${R[0].s === null ? '' : ' a las ' + T(R[0].s)}, señor?`]); } // dijo cuándo, pero no qué
   if (R.length === 1) comoMini(R[0], l);
   propon(R);
 }
@@ -461,6 +467,7 @@ function aplica1(R) {
 // Propone en la conversación. Lo que no ocupa espacio se anota de una vez; lo demás espera un "sí".
 const mismo0 = mismo;
 function propon(R, intro = '') {
+  { const B = R.filter(x => x.nota || !raroV(x.t)); if (!B.length) return noEntendi(); R = B; }
   const r = R[0], una1 = R.length === 1, L = [intro], k0 = r.k;
   for (const x of R) if (x.s === null && !x.wd && !x.nota && !x.mini && !x.pend) { const a = x.sig && R[R.indexOf(x) - 1]; if (a && a.s !== null && !a.mini && !a.wd) { Object.assign(x, { k: a.k, s: a.s + a.dur, sug: true, por: `Después de ${a.t}.` }); continue; } const g = sugerencias(x.t, x.dur, x.k < today() ? today() : x.k, x.f ? 1 : 14, R.filter(y => y !== x && y.s !== null && !y.wd).map(y => ({ k: y.k, s: y.s, e: y.s + y.dur }))).sort((a, b) => !!a.x - !!b.x && !lugar(x.t) ? !!a.x - !!b.x : 0)[0]; if (g) Object.assign(x, { k: g.k, s: g.s, sug: true, por: g.x ? 'Usa un rato de ' + g.x + '.' : 'Es el primer espacio libre que encuentro.' }); else x.sin = true; }
   if (R.some(x => x.nota) && una1) { CH.pide = { R }; return dice('¿Lo guardo como nota o lo agendo, señor?', [['Guardarlo como nota', () => aplica1([r]), 1], ['Agendarlo', () => { r.nota = false; propon([buscaHora(r)]); }], ['Sin fecha', () => { r.nota = false; r.pend = true; aplica1([r]); }]]); }
@@ -1591,7 +1598,7 @@ function dYo() {
   const Wc = Object.keys(S.cal).sort(), cl = S.yo.clima?.v;
   pinta('cAjustes', tit('semana', 'Tu agenda') + (trae ? nada(`Trayendo tus eventos de Outlook${trae.de ? ': ' + trae.n + ' de ' + trae.de + ' semanas' : ''}. No cierres la página.`) : (Wc.length ? nada(`${Wc.length} semanas guardadas, hasta el ${F(add(Wc.at(-1), 6), { day: 'numeric', month: 'long', year: 'numeric' })}. Es tuya: ya no depende de Outlook. Todo se cambia aquí.`) : nada('Usa tu rutina guardada.')) + (window.puente || !lector ? '' : `<div class="fila"><button data-a="oSinc">${Wc.length ? 'Traer otra vez de Outlook' : 'Traer de Outlook'}</button></div>`)) + nada(cl ? `Clima de Lima: pronóstico de hace ${H(Math.max(1, Math.round((Date.now() - cl) / 6e4)))}. Datos de Open-Meteo.` : 'Clima: uso lo normal de Lima en cada mes, no un pronóstico.')
     + `<div class="fila"><span>Tamaño de letra</span><div class="seg" role="group" aria-label="Tamaño de letra">${[['.92', 'Chica'], ['1', 'Normal'], ['1.12', 'Grande']].map(([n, t]) => `<button data-a="letra" data-n="${n}" aria-pressed="${(memoria.lee('letra') || '1') === n}">${t}</button>`).join('')}</div><small>Solo en este equipo.</small></div>`
-    + (diaModelo()?.D.length ? `<div class="fila"><button data-a="modelo">${E(PRIV.semanal.tit)}</button><small>Horario nuevo por aplicar. Verás los cambios antes.</small></div>` : '') + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div><div class="fila"><button data-a="jarIc" aria-pressed="${conJarvis()}">Mostrar Jarvis: ${conJarvis() ? 'sí' : 'no'}</button></div><div class="fila"><button data-a="directo" aria-pressed="${!!g.directo}">Agendar sin preguntar: ${g.directo ? 'sí' : 'no'}</button><small>Lo que digas en "Surgió algo" se aplica al momento, con Deshacer. Si se cruza con algo fijo, igual pregunto.</small></div><div class="fila"><button data-a="seguido" aria-pressed="${!!g.seguido}">Seguir escuchando si pregunto: ${g.seguido ? 'sí' : 'no'}</button><small>Al hablar, el micrófono se vuelve a abrir para que contestes sin tocar nada.</small></div>`
+    + (diaModelo()?.D.length ? `<div class="fila"><button data-a="modelo">${E(PRIV.semanal.tit)}</button><small>Horario nuevo por aplicar. Verás los cambios antes.</small></div>` : '') + `<div class="fila"><button data-a="mudo" aria-pressed="${!g.mudo}">Avisarme lo que me toca: ${g.mudo ? 'no' : 'sí'}</button><small>Funciona con la página abierta.</small></div><div class="fila"><button data-a="jarIc" aria-pressed="${conJarvis()}">Mostrar Jarvis: ${conJarvis() ? 'sí' : 'no'}</button></div><div class="fila"><button data-a="directo" aria-pressed="${!!g.directo}">Agendar sin preguntar: ${g.directo ? 'sí' : 'no'}</button><small>Lo que digas en "Surgió algo" se aplica al momento, con Deshacer. Si se cruza con algo fijo, igual pregunto.</small></div><div class="fila"${window.puente ? '' : ' hidden'}><button data-a="seguido" aria-pressed="${!!g.seguido}">Seguir escuchando si pregunto: ${g.seguido ? 'sí' : 'no'}</button><small>Al hablar, el micrófono se vuelve a abrir para que contestes sin tocar nada.</small></div>`
     + `<datalist id="gimn">${[...new Set(Object.values(S.cal).flatMap(w => w.ev || []).filter(x => x.l && area(x.t) === 'salud').map(x => x.l))].map(l => `<option value="${E(l)}">`).join('')}</datalist><div class="dos"><label class="cp">Gimnasio los días de oficina<input id="gO" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.o)}"></label><label class="cp">Gimnasio desde casa<input id="gC" list="gimn" maxlength="120" value="${E((g.gym || PRIV.gym)?.c)}"></label></div>`
     + `<label class="cp">Páginas al día si no hay libro elegido<input id="lM" type="number" min="1" max="500" data-cfg="leoMeta" value="${g.leoMeta || 20}"></label><div class="dos"><label class="cp">Entrenamientos por semana<input id="eM" type="number" min="1" max="7" data-cfg="entMeta" value="${g.entMeta || 4}"></label><label class="cp">Un libro cada (meses)<input id="bM" type="number" min="1" max="6" data-cfg="libMeses" value="${g.libMeses || 2}"></label></div>` + (window.puente ? `<h2>Tus datos</h2>${nada('Están solo en este celular. Exporta una copia de vez en cuando y guárdala en otro lugar: si desinstalas la app, se borran.')}<div class="fila"><button class="go" data-a="exportar">Exportar copia</button><button data-a="importar">Importar copia</button></div>` : nada('Todo se guarda en tu cuenta y se actualiza al momento en los equipos donde abras esta página.')));
 }
@@ -1660,35 +1667,39 @@ const conMic = () => { document.querySelector('.mic').hidden = false; if (!angos
 const dictado = t => { t = t.trim(); if (!t) return; if (view !== 'hablar') A.ver({ v: 'hablar' }); const q = $('q'); q.value = (q.value.trim() ? q.value.trimEnd() + '\n' : '') + t; A.ordenar({ q: 'q' }); sigueOyendo(); };
 // Si hizo una pregunta, vuelve a abrir el micrófono para la respuesta. Solo si el usuario lo activó en Yo.
 function sigueOyendo() { if (cfg().seguido && !$('dl').open && (CH.pregunta || CH.L.at(-1)?.b?.some(b => b[2]))) setTimeout(() => { if (!oye && !document.hidden && !$('dl').open) dictar(); }, 900); }
-// Con el reconocimiento del navegador: una frase por toque.
-let una = null;
+// ---------- La conversación hablada: una vez que toca Hablar, sigue hasta que deje de hablar ----------
+function abreV(cierra) {
+  const antes = $('q').value; prendeV({ cierra, pinta: dMic, escribe: t => { $('q').value = t; crece(); }, envia: enviaV, despide: t => { CH.L.push({ yo: t, v: Date.now() }); dice(di('finv', 'A sus órdenes, señor.', 'Cuando guste, señor. Aquí estaré.', 'Muy bien, señor. Hasta luego.')); guardaCharla(); return CH.L.at(-1).L; }, sinVoz: () => avisar('Este equipo no me dejó usar la voz. Le contesto por escrito. Revise el volumen, o abra la página en Chrome o Edge.', null, 12000), fin: () => { if (antes.trim()) { $('q').value = antes; crece(); } if (nombrado.va) { nombrado.pausa = false; nombrado.sigue(); } const f = CV.luego; CV.luego = null; f?.(); } });
+  if (view !== 'hablar') A.ver({ v: 'hablar' }); if (nombrado.va) { nombrado.pausa = true; nombrado.corta(); } $('q').value = '';
+}
+function dMic() { const b = document.querySelector('.mic'); oye = CV.on; b.classList.toggle('oye', CV.est === 'oye'); b.classList.toggle('resp', CV.est === 'habla'); b.setAttribute('aria-pressed', CV.on); b.querySelector('span').textContent = { abre: 'Un momento…', oye: 'Te escucho…', habla: 'Respondiendo…' }[CV.est] || 'Hablar'; b.title = CV.on ? 'Tocar para terminar la conversación' : ''; }
+// Le pasa a Jarvis lo que oyó y devuelve lo que hay que decir en voz alta
+function enviaV(t) {
+  const z = limpia(t), n = CH.L.length; $('aviso').textContent = '';
+  if ($('dl').open) { const go = $('df').querySelector('.go'); if (SI.test(z) && go) { go.click(); return [$('aviso').textContent.trim() || 'Listo, señor.']; } $('dl').close(); if (NOPE.test(z)) return ['De acuerdo, señor. No cambié nada.']; }
+  ordenar(t); const L = CH.L.slice(n).flatMap(m => vozDe(m));
+  if ($('dl').open) { const d = $('dc').innerText.split('\n').map(x => x.trim()).filter(x => x.length > 3).slice(0, 4); if (!L.length) L.push($('dt').textContent + '.', ...d); L.push($('df').querySelector('.go') ? '¿Lo confirmo, señor?' : 'Se lo dejo en pantalla, señor.'); }
+  return L.length ? L : [$('aviso').textContent.trim() || 'Listo, señor.'];
+}
+// Con el reconocimiento del navegador, si no hay dictado.
 function oyeUna() {
-  if (una) return una.stop();
-  const r = una = new (reco())(), b = document.querySelector('.mic'), et = b.querySelector('span'), antes = $('q').value.trimEnd(); let fijo = '', mal = '';
-  if (nombrado.va) { nombrado.pausa = true; nombrado.corta(); }
-  Object.assign(r, { lang: 'es-PE', interimResults: true }); oye = true; b.classList.add('oye'); et.textContent = 'Te escucho…';
-  r.onresult = e => { fijo = [...e.results].map(x => x[0].transcript).join(' ').trim(); $('q').value = (antes ? antes + '\n' : '') + fijo; crece(); };
-  r.onerror = e => { mal = e.error; };
-  r.onend = () => {
-    una = null; oye = false; b.classList.remove('oye'); et.textContent = 'Hablar'; if (nombrado.va) { nombrado.pausa = false; nombrado.sigue(); }
-    if (fijo) { A.ordenar({ q: 'q' }); sigueOyendo(); } else if (mal !== 'aborted') avisar(/not-allowed|service/.test(mal) ? 'Falta el permiso del micrófono. Actívalo en el candado de la dirección, o usa el micrófono de tu teclado.' : mal === 'network' ? 'Se cortó el reconocimiento de voz. Revisa tu internet.' : 'No escuché nada. Toca Hablar e inténtalo de nuevo.', null, 12000);
-  };
-  try { r.start(); } catch { r.onend(); }
+  let corta = null; abreV(() => corta?.());
+  const mal = e => { apagaV(); avisar(/not-allowed|service/.test(e) ? 'Falta el permiso del micrófono. Actívalo en el candado de la dirección, o usa el micrófono de tu teclado.' : e === 'network' ? 'Se cortó el reconocimiento de voz. Revisa tu internet.' : 'No encontré un micrófono en este equipo.', null, 12000); };
+  try { corta = oidoV(mal); estV('oye'); } catch { mal('not-allowed'); }
 }
 function dictar() {
+  if (CV.on) return apagaV();
   if (!dic) { if (window.puente?.dictar) return window.puente.dictar(); if (reco()) return oyeUna(); $('q').focus(); return avisar(tactil ? 'Toca el micrófono de tu teclado, habla y luego pulsa Enviar.' : 'Aquí no puedo escucharte. Abre la página en Chrome, o pulsa Windows + H para dictar.', null, 12000); }
   if (oye) return dic.stop();
-  if (nombrado.va) { nombrado.pausa = true; nombrado.corta(); } // un solo oído a la vez
-  dic.start().catch(e => { nombrado.pausa = false; nombrado.va && nombrado.sigue(); if (e?.code === 'not_granted' || /not_granted/.test(e)) document.querySelector('.mic').hidden = true; avisar('No se pudo usar el micrófono.'); });
+  const p = dic.start(); abreV(() => dic.stop().catch(() => {})); // start() va primero: tiene que salir del toque
+  p.then(() => { if (CV.est === 'abre') estV('oye'); }).catch(e => { if (e?.code === 'stopped') return; apagaV(); if (/not_granted|unavailable/.test(e?.code || e)) document.querySelector('.mic').hidden = e?.code === 'unavailable'; avisar(e?.code === 'not_granted' ? 'Falta el permiso del micrófono. Actívelo en el menú de permisos de esta página.' : 'No se pudo usar el micrófono. Inténtelo de nuevo.'); });
 }
 window.dictado = dictado; if (window.puente?.dictar || !window.claude?.use) conMic(); // en la app, escucha el reconocimiento de voz del celular
 window.claude?.use?.('dictation').then(d => {
   if (!d) return conMic();
-  dic = d; conMic(); const b = document.querySelector('.mic'), et = b.querySelector('span'); let previo = '', nueva = false;
-  d.onState(({ state }) => { oye = state === 'listening'; b.classList.toggle('oye', oye); et.textContent = oye ? 'Te escucho…' : 'Hablar'; if (nombrado.va) { nombrado.pausa = oye; if (oye) nombrado.corta(); else nombrado.sigue(); } if (jar) { if (oye) { callar(); jar.habla = false; } dJarvis(); } if (oye) { previo = $('q').value.trim(); nueva = false; } else if (nueva) { nueva = false; A.ordenar({ q: 'q' }); } });
-  const une = t => (previo ? previo + (previo.endsWith('\n') ? '' : '\n') : '') + t;
-  d.onPartial(({ text }) => { $('q').value = une(text); crece(); });
-  d.onFinal(({ text }) => { previo = une(text.trim()); $('q').value = previo; crece(); nueva = true; });
+  dic = d; conMic();
+  d.onState(({ state, reason }) => { if (state === 'listening') { if (jar) { callar(); jar.habla = false; dJarvis(); } if (CV.est === 'abre') estV('oye'); } else if (state === 'idle' && CV.on && CV.est !== 'abre') { apagaV(); if (/rate_limited|upstream_error/.test(reason || '')) avisar('Se cortó el micrófono, señor. Toque Hablar para seguir.'); } });
+  d.onPartial(({ text }) => oyeV(text, false)); d.onFinal(({ text }) => oyeV(text, true));
 }).catch(() => {});
 
 // ---------- Lo que llama MainActivity: avisos, botón Atrás y archivo elegido para importar ----------
@@ -1823,6 +1834,7 @@ function oyoTexto(t) {
   callar(); ordenar(c); if ($('dl').open) hablar(pule([di('prop', 'Preparé la propuesta, señor. Revísela y confírmela en pantalla.', 'Ya está la propuesta, señor. Falta su visto bueno.', 'Así quedaría, señor. Confírmelo cuando guste.', 'Lo tengo listo, señor. Usted decide si se aplica.')]));
 }
 async function porNombre(si, solo) {
+  if (si && CV.on) { CV.luego = () => porNombre(si, solo); return; } // un solo oído a la vez: espera a que termine la conversación
   if (!si) { memoria.pon('nombre', '0'); nombrado.va?.(); return dJarvis(); }
   memoria.pon('nombre', '1');
   const falla = e => { dJarvis(); setTimeout(() => { memoria.pon('nombre', '0'); avisar(e === 'network' ? 'Se cortó el reconocimiento de voz. Revisa tu internet y vuelve a activarlo.' : e === 'audio-capture' ? 'No encontré un micrófono en este equipo.' : 'Aquí no puedo escucharte. Abre la página en Chrome y permite el micrófono.', null, 12000); }, 2500); };
