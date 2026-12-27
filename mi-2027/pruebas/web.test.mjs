@@ -1278,3 +1278,18 @@ test('ayuda de Claude: solo cuando Jarvis no entiende, y lo aprendido se contest
   await p.evaluate(() => A.ver({ v: 'yo' })); await p.click('[data-a=aprend]'); assert.match(await p.textContent('#dl'), /holgado de asuntos/); await p.click('#dl [data-a=olvida]'); await p.waitForFunction(() => !aprenL().length); await p.click('#df button'); const n = pedidos.length;
   await p.click('[data-a=ayuda]'); await di('¿mañana ando holgado de asuntos?'); assert.equal(pedidos.length, n, 'apagada no pregunta'); assert.deepEqual(p.errores, []); await ctx.close();
 });
+test('estirar un bloque desde abajo o arriba cambia su hora, como en Outlook', async () => {
+  const p = await abrir({ ancho: 1280 }); await p.setViewportSize({ width: 1280, height: 2100 }); if (await p.isVisible('#dl')) await p.click('#df button'); await p.click('nav [data-v=semana]');
+  await p.waitForFunction(() => document.getAnimations().every(a => a.effect.getTiming().iterations === Infinity || a.playState === 'finished')); const b0 = '.bk[data-id=pro][data-k="2027-01-04"]', mv = () => p.evaluate(() => plan('2027-01-04').filter(x => x.id === 'pro').map(x => [x.s, x.e])), [[s, e]] = await mv();
+  const jala = async (q, n, fin = true) => { await p.hover(b0); const t = await p.locator(`${b0} .asa[data-t=${q}]`).boundingBox(), c = await p.locator('.col[data-k="2027-01-04"]').boundingBox(); await p.mouse.move(t.x + t.width / 2, t.y + t.height / 2); await p.mouse.down(); await p.mouse.move(t.x + t.width / 2, t.y + 12, { steps: 2 }); await p.mouse.move(t.x + 5, c.y + (n - 240) * 1.2, { steps: 4 }); if (fin) await p.mouse.up(); };
+  await jala('b', e + 45, false); assert.match(await p.textContent('.bk.estira'), /· 2 h 45 min$/); await p.keyboard.press('Escape'); await p.mouse.up(); assert.deepEqual(await mv(), [[s, e]], 'Esc no cambia nada');
+  await jala('b', e + 45); await p.waitForFunction(e => plan('2027-01-04').find(x => x.id === 'pro').e === e, e + 45); assert.ok(!(await p.isVisible('#dl')), 'no abre el editor'); assert.match(await msg(p), /Deshacer/);
+  await jala('a', s + 30); await p.waitForFunction(s => plan('2027-01-04').find(x => x.id === 'pro').s === s, s + 30); await p.click('#un'); await p.waitForFunction(s => plan('2027-01-04').find(x => x.id === 'pro').s === s, s);
+  await jala('b', s - 60); await p.waitForFunction(e => plan('2027-01-04').find(x => x.id === 'pro').e === e, s + 15); assert.deepEqual(await mv(), [[s, s + 15]], 'nunca queda en menos de 15 minutos'); assert.deepEqual(p.errores, []);
+});
+test('el editor deja poner la hora en que termina, enlazada con la duración', async () => {
+  const p = await abrir({ ancho: 1280 }); if (await p.isVisible('#dl')) await p.click('#df button'); await p.click('nav [data-v=semana]'); await p.click('.bk[data-id=pro][data-k="2027-01-04"] b'); const v = () => p.evaluate(() => ['fS', 'fE', 'fL'].map(i => $(i).value).concat($('fH').textContent));
+  const [s, e] = await v(); await p.fill('#fE', '19:30'); await p.fill('#fS', '17:00'); let r = await v(); assert.equal(r[0], '17:00'); assert.notEqual(r[1], '19:30', 'al mover el inicio se conserva la duración'); await p.fill('#fE', '19:30'); assert.deepEqual(await v(), ['17:00', '19:30', '150', '2 h 30 min']);
+  await p.fill('#fL', '60'); assert.equal((await v())[1], '18:00'); await p.fill('#fE', '16:00'); assert.match((await v())[3], /después de Empieza/); await p.click('#df .go'); assert.ok(await p.isVisible('#dl'), 'no guarda una hora imposible'); await p.fill('#fE', '18:30'); await p.click('#df .go');
+  await p.waitForFunction(() => { const x = plan('2027-01-04').find(x => x.id === 'pro'); return x.s === 1020 && x.e === 1110; }); assert.ok(s && e); assert.deepEqual(p.errores, []);
+});

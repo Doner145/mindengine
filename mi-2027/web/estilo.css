@@ -158,3 +158,4 @@ body:has(#hablar:not([hidden])) main{padding:0}body:has(#hablar:not([hidden])) #
 /* Celular echado: la página es solo vertical. Se mide la pantalla, no la ventana, para no confundirse con el teclado abierto */
 @media(pointer:coarse) and (orientation:landscape) and (min-width:560px) and (max-device-height:500px),(pointer:coarse) and (orientation:landscape) and (min-width:560px) and (max-device-width:500px){
 body::after{content:"Ponga el celular en vertical, señor.";position:fixed;inset:0;z-index:99;display:grid;place-items:center;text-align:center;padding:24px;background:#030817;color:var(--ink);font-size:18px;font-weight:600}body{overflow:hidden}dialog{visibility:hidden}}
+.durE{margin:0;align-self:end;min-height:44px;display:flex;align-items:center;font-weight:600}

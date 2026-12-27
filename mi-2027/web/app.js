@@ -966,6 +966,8 @@ function cambiarFecha(k, x, n, listo) {
   const salto = desvio(n.k) - desvio(k), f = k => E(F(k, { weekday: 'long', day: 'numeric' }));
   // El bloque va a su nueva hora y lo que se cruza se corre lo necesario.
   const calc = Z => ensayar(pon => { let q0 = null; for (const z of Z) { const ev = sacaCal(pon, z.i), k2 = add(z.k, salto); if (!ev) continue; const q = redistribuye(k2, { s: n.s, e: n.e }); aplicaR(pon, k2, q); meteCal(pon, { ...ev, k: k2, s: n.s, e: n.e, ...(n.t ? { t: n.t } : {}), ...(n.a ? { a: n.a, c: '' } : {}), ...(n.l !== undefined ? { l: n.l } : {}) }); q0 ||= q; } return { ch: q0?.ch || [], warn: q0?.warn || [] }; }), r0 = calc([{ i: x.o, k }]), c = r0.warn;
+  // Al estirar un borde: si no toca nada nuevo se guarda al soltar, con Deshacer
+  if (n.directo && !r0.ch.length) { const ya = plan(k).filter(y => !y.f && y !== x && y.s < x.e && y.e > x.s).map(y => sig(y.t)); if (c.every(w => ya.some(t => sig(w).includes(t)))) return lista() ? guardar(r0.w, `${x.t.trim()}: ${T(n.s)} a ${T(n.e)}.`) : avisar('Tus datos aún no cargan. Espera un momento.'); }
   dlg('Cambiar', `<p class="pr"><b>${E(n.t || x.t)}</b><br><span class="mut">Antes: ${f(k)}, ${T(x.s)} a ${T(x.e)}<br>Ahora: ${f(n.k)}, ${T(n.s)} a ${T(n.e)}</span></p>${c.length ? `<p class="ojo">Se cruza con ${E([...new Set(c)].join(' y '))}, que no se mueve solo.</p>` : ''}${r0.ch.length ? `<p class="mut">Para que alcance:</p>${r0.ch.map(c => `<p>${E(c)}</p>`).join('')}` : ''}${n.serie ? `<p class="mut">También los ${serie(k, x).length} que siguen a esa hora.</p>` : masSerie(k, x)}`,
     [['Cancelar'], ['Cambiar', () => {
       if (!lista()) return avisar('Tus datos aún no cargan. Espera un momento.');
@@ -989,18 +991,25 @@ function editor(k, id, s) {
   const it = id && S.items[id], x = id ? plan(k).find(z => z.id === id && z.s === s) : { t: '', a: 'familia', s, e: Math.min(s + 60, 1439) };
   if (!x) return;
   const at = `data-k="${k}" data-id="${E(id)}" data-s="${s}"`, v = id && estado(k, x), cumpli = id ? `<div class="seg">${[[1, 'Cumplí'], [0, 'No cumplí']].map(([n, t]) => `<button data-a="cumple" data-v="${n}" ${at} aria-pressed="${v.v === n}">${t}</button>`).join('')}${v.por === 'auto' ? '<small class="fin">Detectado automáticamente</small>' : ''}</div>${paso(k, x) || v.v === 1 ? `<label class="cp">Si fue a otra hora, ¿a qué hora empezaste?<input type="time" data-real="${E(id + s)}" data-k="${k}" data-dur="${x.e - x.s}" value="${T((realidad(k, x) || x).s)}"></label>` : ''}` : '';
-  const campos = () => ({ t: $('fT').value.trim(), a: $('fA').value, k: $('fD').value || k, s: M($('fS').value || T(x.s)), dur: Math.max(5, +$('fL').value || 60), wd: diasSel() });
+  // Empieza, Termina y Dura van enlazados: al mover el inicio se conserva la duración; medianoche cuenta como el final del día
+  let durE = x.e - x.s; const finE = () => { const v = $('fE').value, e = v ? M(v) : 0; return e === 0 ? 1439 : e; };
+  const enlaza = q => {
+    const s = M($('fS').value || T(x.s)), h = $('fH'); if (q === 'fL') durE = num(+$('fL').value || 0, 0, 1439);
+    if (q === 'fL' || q === 'fS') { if (durE >= 5) $('fE').value = T(Math.min(s + durE, 1439)); } const d = finE() - s; if (q === 'fE' && d >= 5) { durE = d; $('fL').value = d; }
+    const mal = d < 5 || q === 'fL' && durE < 5; h.className = 'durE' + (mal ? ' ojo' : ''); h.textContent = mal ? (d < 5 ? 'Termina debe ser después de Empieza.' : 'Pon al menos 5 minutos.') : H(d); return !mal;
+  };
+  const campos = () => ({ t: $('fT').value.trim(), a: $('fA').value, k: $('fD').value || k, s: M($('fS').value || T(x.s)), e: finE(), wd: diasSel() });
   dlg(id ? x.t : 'Nuevo', `<label class="cp">Qué<input id="fT" maxlength="90" value="${E(x.t)}" placeholder="Dentista"></label>
    <div class="dos"><label class="cp">Día<input type="date" id="fD" value="${k}"></label><label class="cp">Tipo<select id="fA">${Object.entries(TIPOS).map(([a, [t]]) => `<option value="${a}" ${a === x.a ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-   <label class="cp">Empieza<input type="time" id="fS" value="${T(x.s)}"></label><label class="cp">Dura (minutos)<input type="number" id="fL" min="5" max="1200" step="5" value="${x.e - x.s}"></label></div>
+   <label class="cp">Empieza<input type="time" id="fS" value="${T(x.s)}"></label><label class="cp">Termina<input type="time" id="fE" value="${T(x.e)}"></label>
+   <label class="cp">Dura (minutos)<input type="number" id="fL" min="5" max="1200" step="5" value="${x.e - x.s}"></label><p class="durE" id="fH" role="status">${H(x.e - x.s)}</p></div>
    ${x.o ? masSerie(k, x) : `<label class="cp">Se repite cada</label>${selDias(it?.wd || [])}`}${x.l ? `<p class="mut">${E(x.l)}</p>` : ''}
    ${it?.wd ? `<label class="fila"><input type="checkbox" id="fU" checked><span>Cambiar solo el ${E(F(k, { weekday: 'long', day: 'numeric' }))}</span></label>` : ''}
    ${id && x.a === 'salud' && tipoEnt(k) ? `<button data-a="entTipo" data-k="${k}">Toca ${E(gru(tipoEnt(k)))}. Cambiar grupo</button>` : ''}${cumpli}${id ? `<div class="seg"><button data-a="alargar" data-k="${k}" data-id="${E(id)}" data-s="${s}">Se alargó 30 min</button><button data-a="otroDia" data-k="${k}" data-id="${E(id)}" data-s="${s}">Otro día con espacio</button><button data-a="hoyNo" data-k="${k}" data-id="${E(id)}" data-s="${s}">${x.o ? 'Quitar' : 'Este día no'}</button>${x.o ? '' : `<button data-a="borrar" data-id="${E(id)}">${it.wd ? 'Borrar todos' : 'Borrar'}</button>`}</div>` : ''}`,
   [['Cerrar'], ['Guardar', () => {
     const c = campos();
     if (!c.t) { $('fT').focus(); return false; }
-    const e = Math.min(c.s + c.dur, 1439);
-    if (e <= c.s) return false;
+    const e = c.e; if (e - c.s < 5) { enlaza('fE'); $('fE').focus(); return false; }
     if (x.o) { const m = { k: c.k, s: c.s, e, serie: $('fT2')?.checked }; if (c.t !== x.t.trim()) m.t = c.t; if (c.a !== x.a) m.a = c.a; if (m.t || m.a || m.k !== k || m.s !== x.s || e !== x.e) setTimeout(() => cambiarFecha(k, x, m)); return; }
     const n = { t: c.t, k: c.k, s: c.s, e }, hora = { s: T(c.s), e: T(e) };
     if (id && it.wd && $('fU').checked) {
@@ -1018,6 +1027,7 @@ function editor(k, id, s) {
     });
     setTimeout(() => aplicar(r, c.wd.length ? 'Guardado. Se repite cada semana.' : 'Guardado.'));
   }, 1]]);
+  $('dc').oninput = e => { if (['fS', 'fE', 'fL'].includes(e.target.id)) enlaza(e.target.id); };
   if (!id) $('fT').focus();
 }
 const pedir = (t, etq, v, f, multi) => { dlg(t, `<label class="cp">${etq}${multi ? `<textarea id="fT" rows="4">${E(v)}</textarea>` : `<input id="fT" maxlength="120" value="${E(v)}">`}</label>`, [['Cancelar'], ['Guardar', () => { const x = $('fT').value.trim(); if (!x) return false; f(x); }, 1]]); $('fT').focus(); };
@@ -1356,7 +1366,7 @@ function dSemana() {
   pinta('wk', '<span></span>' + Vi.map(k => `<button class="hd ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-a="dia" data-k="${k}">${F(k, { weekday: 'short' })}<b class="n">${P(k).getDate()}</b>${fechas(k).map(f => `<em>${E(f.t.replace(/^Cumple(años)? (de |del )?/, 'Cumple: ').replace('Feriado: ', ''))}</em>`).join('')}</button>`).join('')
     + '<span></span>' + Vi.map(k => { const t = tipoD(k); return t ? `<button class="tp ${k === hoy ? 't' : ''}" data-a="tipo" data-k="${k}" aria-label="${F(k, { weekday: 'long' })}: ${nomTipo(t)}. Cambiar">${t.finde ? (t.ent ? icT('salud') : '<svg class="i ic"><use href="#i-luna"/></svg>') + nomTipo(t) : icT(t.ofi ? 'ruta' : 'casa') + (t.ofi ? 'Oficina' : 'Casa') + (t.ent ? icT('salud') : '')}</button>` : `<span class="tp ${k === hoy ? 't' : ''}"></span>`; }).join('')
     + '<div class="hr">' + [...Array(10)].map((_, i) => `<span style="top:${i * 120 * esc}px">${4 + i * 2}</span>`).join('') + '</div>'
-    + D.map(k => { const cru = new Set(cruces(k).flatMap(c => [c.a, c.b]).map(x => x.id + x.s)); for (const x of hiceDe(k)) (ar[x.a] ||= { p: 0, h: 0, d: 0 }).h += x.e - x.s; const c = `<div class="col ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-k="${k}">` + carriles(plan(k)).map(x => { const q = ar[x.a] ||= { p: 0, h: 0, d: 0 }, re = realidad(k, x); q.p += x.e - x.s; const h = Math.max(16, (x.e - Math.max(HI, x.s)) * esc - 2); const e = estado(k, x); if (e.v === 1) q.h += re ? re.e - re.s : x.e - x.s; else if (e.v === 0 && re) q.h += re.e - re.s; else if (e.duda) q.d += x.e - x.s; return (re && re.e > HI ? `<i class="real" title="Real: ${E(x.t)}, ${T(re.s)} a ${T(re.e)}" style="--c:${col(x.a)};top:${px(re.s)}px;height:${Math.max(6, (re.e - Math.max(HI, re.s)) * esc)}px"></i>` : '') + `<button class="bk ${e.v === 1 ? 'ok' : e.v === 0 ? 'mal' : ''}${h < 30 ? ' min' : ''}${paso(k, x) ? ' pas' : ''}${x.f ? ' lib' : ''}${cru.has(x.id + x.s) ? ' cru' : ''}${x.n > 2 ? ' fino' : ''}${filtro && filtro !== x.a ? ' apaga' : ''}${k === hoy && x.s <= n && n < x.e ? ' va' : ''}" style="--c:${cx(x)};--b:${bx(x)};top:${px(x.s)}px;height:${h}px;left:calc(${x.c / x.n * 100}% + 2px);width:calc(${100 / x.n}% - 4px)" data-k="${k}" data-id="${E(x.id)}" data-s="${x.s}" aria-label="${E(nomEnt(k, x))}, ${T(x.s)} a ${T(x.e)}"><b>${x.n < 2 || x.n > 2 ? icT(x.a) : ''}${e.v === 1 ? '✓ ' : e.v === 0 ? '× ' : ''}${E(nomEnt(k, x).replace(/^.*: /, '').replace(/^./, c => c.toUpperCase()))}</b>${h > 38 ? `<span>${T(x.s)}</span>` : ''}${x.l && h > 90 && x.n < 2 ? `<span class="lug">${E(x.l)}</span>` : ''}</button>`; }).join('') + (k === hoy && n >= HI ? `<div class="ya" style="top:${px(n)}px"></div>` : '') + minis(k).filter(x => x.s !== undefined && (!x.d || x.dk === k)).map(x => `<button class="mn${x.d ? ' si' : ''}" data-a="miniEd" data-id="${E(x.id)}" style="top:${px(x.s)}px" aria-label="${E(x.t)}, cerca de las ${T(x.s)}. No ocupa espacio">${E(x.t)}</button>`).join('') + '</div>'; return Vi.includes(k) ? c : ''; }).join(''));
+    + D.map(k => { const cru = new Set(cruces(k).flatMap(c => [c.a, c.b]).map(x => x.id + x.s)); for (const x of hiceDe(k)) (ar[x.a] ||= { p: 0, h: 0, d: 0 }).h += x.e - x.s; const c = `<div class="col ${k === hoy ? 't' : k < hoy ? 'ant' : ''}" data-k="${k}">` + carriles(plan(k)).map(x => { const q = ar[x.a] ||= { p: 0, h: 0, d: 0 }, re = realidad(k, x); q.p += x.e - x.s; const h = Math.max(16, (x.e - Math.max(HI, x.s)) * esc - 2); const e = estado(k, x); if (e.v === 1) q.h += re ? re.e - re.s : x.e - x.s; else if (e.v === 0 && re) q.h += re.e - re.s; else if (e.duda) q.d += x.e - x.s; return (re && re.e > HI ? `<i class="real" title="Real: ${E(x.t)}, ${T(re.s)} a ${T(re.e)}" style="--c:${col(x.a)};top:${px(re.s)}px;height:${Math.max(6, (re.e - Math.max(HI, re.s)) * esc)}px"></i>` : '') + `<button class="bk ${e.v === 1 ? 'ok' : e.v === 0 ? 'mal' : ''}${h < 30 ? ' min' : ''}${paso(k, x) ? ' pas' : ''}${x.f ? ' lib' : ''}${cru.has(x.id + x.s) ? ' cru' : ''}${x.n > 2 ? ' fino' : ''}${filtro && filtro !== x.a ? ' apaga' : ''}${k === hoy && x.s <= n && n < x.e ? ' va' : ''}" style="--c:${cx(x)};--b:${bx(x)};top:${px(x.s)}px;height:${h}px;left:calc(${x.c / x.n * 100}% + 2px);width:calc(${100 / x.n}% - 4px)" data-k="${k}" data-id="${E(x.id)}" data-s="${x.s}" aria-label="${E(nomEnt(k, x))}, ${T(x.s)} a ${T(x.e)}"><b>${x.n < 2 || x.n > 2 ? icT(x.a) : ''}${e.v === 1 ? '✓ ' : e.v === 0 ? '× ' : ''}${E(nomEnt(k, x).replace(/^.*: /, '').replace(/^./, c => c.toUpperCase()))}</b>${h > 38 ? `<span>${T(x.s)}</span>` : ''}${x.l && h > 90 && x.n < 2 ? `<span class="lug">${E(x.l)}</span>` : ''}${movil.matches || !x.id ? '' : `${x.s > HI && h > 30 ? '<i class="asa ar" data-t="a"></i>' : ''}<i class="asa" data-t="b"></i>`}</button>`; }).join('') + (k === hoy && n >= HI ? `<div class="ya" style="top:${px(n)}px"></div>` : '') + minis(k).filter(x => x.s !== undefined && (!x.d || x.dk === k)).map(x => `<button class="mn${x.d ? ' si' : ''}" data-a="miniEd" data-id="${E(x.id)}" style="top:${px(x.s)}px" aria-label="${E(x.t)}, cerca de las ${T(x.s)}. No ocupa espacio">${E(x.t)}</button>`).join('') + '</div>'; return Vi.includes(k) ? c : ''; }).join(''));
   for (const a of ['otro', 'descanso']) ar[a] ||= { p: 0, h: 0, d: 0 }; // estas dos se ven siempre
   const mx = Math.max(1, ...Object.values(ar).map(q => Math.max(q.p, q.h))), hs = m => (m / 60).toFixed(1).replace('.0', ''), dd = Object.values(ar).reduce((a, q) => a + q.d, 0);
   const W4 = [21, 14, 7, 0].map(n => { const l = add(lunes(cur), -n), L = [...Array(7)].flatMap((_, i) => { const k = add(l, i); return k > hoy ? [] : plan(k).filter(x => x.a !== 'descanso').map(x => estado(k, x).v).filter(v => v !== null); }); return { l, v: L.length ? Math.round(L.reduce((a, b) => a + b, 0) / L.length * 100) : null }; });
@@ -1388,6 +1398,17 @@ const duplicar = (x, k, s) => ensayar(pon => {
     Object.assign(arr, { k2: l.q.dataset.k, s2: s });
     l.q.append(arr.g); arr.g.style.top = px(s) + 'px'; arr.g.lastChild.textContent = T(s) + ' a ' + T(s + arr.dur);
   };
+  // Estirar: el borde de arriba cambia la hora de inicio y el de abajo la de fin, en pasos de 15 minutos
+  const estira = e => {
+    const m = Math.round((HI + (e.clientY - arr.g.parentNode.getBoundingClientRect().top) / esc) / 15) * 15;
+    if (arr.tira === 'b') arr.e2 = num(m, arr.s + 15, 1439); else arr.s2 = num(m, HI, arr.e - 15);
+    arr.g.style.top = px(arr.s2) + 'px'; arr.g.style.height = Math.max(16, (arr.e2 - Math.max(HI, arr.s2)) * esc - 2) + 'px'; arr.g.lastChild.textContent = `${T(arr.s2)} a ${T(arr.e2)} · ${H(arr.e2 - arr.s2)}`;
+  };
+  const tomaB = e => {
+    const { b } = arr, x = plan(b.dataset.k).find(z => z.id === b.dataset.id && z.s === +b.dataset.s); if (!x) return arr = null;
+    const g = document.createElement('div'); g.className = 'bk meta estira'; g.style.cssText = `--c:${cx(x)};--b:${bx(x)};left:${b.style.left};width:${b.style.width}`; g.append(x.t, document.createElement('span'));
+    b.parentNode.append(g); Object.assign(arr, { va: true, g, k: b.dataset.k, s: x.s, e: x.e, s2: x.s, e2: x.e, id: x.id, o: x.o }); b.classList.add('sale'); document.documentElement.classList.add('estirando'); estira(e);
+  };
   const toma = e => {
     const { b } = arr, x = plan(b.dataset.k).find(z => z.id === b.dataset.id && z.s === +b.dataset.s);
     if (!x) return arr = null;
@@ -1406,7 +1427,7 @@ const duplicar = (x, k, s) => ensayar(pon => {
   addEventListener('blur', cierraM); $('wkS').addEventListener('scroll', cierraM, { passive: true });
   // Eliminar: lo de un solo día se quita y se puede deshacer; lo que se repite pregunta si es solo ese día o todos
   const elimina = ({ k, id, s }) => { const x = plan(k).find(z => z.id === id && z.s === +s), it = S.items[id]; if (!x) return; if (x.o || !it?.wd) return x.o ? quitarFecha(k, x) : A.borrar({ id }); dlg('Eliminar ' + nomb(x), `<p>Se repite cada semana. ¿Lo quito solo del ${E(F(k, { weekday: 'long', day: 'numeric', month: 'long' }).toLowerCase())} o de todos?</p>`, [['Cancelar'], ['Todos los días', () => { setTimeout(() => A.borrar({ id })); }], ['Solo este día', () => { setTimeout(() => A.hoyNo({ k, id, s })); }, 1]]); };
-  const suelta = () => { clearTimeout(arr?.t); arr?.g?.remove(); arr?.b.classList.remove('sale'); arr = null; };
+  const suelta = () => { clearTimeout(arr?.t); arr?.g?.remove(); arr?.b.classList.remove('sale'); document.documentElement.classList.remove('estirando'); arr = null; };
   let solto = false; // el clic que llega justo al soltar no abre el editor
   let tq = null; // deslizar con el dedo pasa a los días siguientes
   $('wkS').addEventListener('touchstart', e => { tq = movil.matches && e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
@@ -1421,13 +1442,13 @@ const duplicar = (x, k, s) => ensayar(pon => {
   $('wk').addEventListener('pointerdown', e => {
     solto = false;
     if (arr?.libre) return; const b = e.target.closest('.bk'); if (!b || e.button || !e.isPrimary) return;
-    arr = { b, x: e.clientX, y: e.clientY };
+    arr = { b, x: e.clientX, y: e.clientY }; const ti = e.target.closest(".asa"); if (ti) return arr.tira = ti.dataset.t;
     if (e.pointerType !== 'mouse') arr.t = setTimeout(() => arr && !arr.va && toma(e), 350);
   });
   addEventListener('pointermove', e => {
     if (!arr) return;
-    if (arr.va) return pone(e);
-    if (Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
+    if (arr.va) return arr.tira ? estira(e) : pone(e);
+    if (Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < (arr.tira ? 3 : 6)) return; if (arr.tira) return tomaB(e);
     if (e.pointerType === 'mouse') e.ctrlKey || e.altKey ? copia(e, arr.b, arr.x, arr.y) : toma(e); else suelta();
   });
   addEventListener('touchmove', e => { if (arr?.va) e.preventDefault(); }, { passive: false });
@@ -1439,13 +1460,14 @@ const duplicar = (x, k, s) => ensayar(pon => {
     if (!a.va) return;
     solto = true;
     const x = a.o && plan(a.k).find(z => z.id === a.id && z.s === a.s);
+    if (a.tira) { if (a.s2 !== a.s || a.e2 !== a.e) { if (x) cambiarFecha(a.k, x, { k: a.k, s: a.s2, e: a.e2, directo: true }); else aplicar(mover(a.k, a.id, a.s, a.k, a.s2, a.e2 - a.s2), `${S.items[a.id].t.trim()}: ${T(a.s2)} a ${T(a.e2)}.`, a.k); } return draw(); }
     if (a.copia) { const x = plan(a.k).find(z => z.id === a.id && z.s === a.s); if (x && !(a.k2 === a.k && a.s2 === a.s)) aplicar(duplicar(x, a.k2, a.s2), `${x.t.trim()} duplicado: ${F(a.k2, { weekday: 'long' })}, ${T(a.s2)}.`); return draw(); }
     if (a.k2 === a.k && a.s2 === a.s) return draw();
     if (x) cambiarFecha(a.k, x, { k: a.k2, s: a.s2, e: a.s2 + a.dur });
     else aplicar(mover(a.k, a.id, a.s, a.k2, a.s2), 'Movido a ' + F(a.k2, { weekday: 'long' }) + ', ' + T(a.s2) + '.');
     draw();
   });
-  addEventListener('keydown', e => { if (e.key === 'Escape') cierraM(); if (e.key === 'Escape' && arr?.va) { suelta(); draw(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape') cierraM(); if (e.key === 'Escape' && arr?.va) { suelta(); solto = true; draw(); } });
   $('wk').addEventListener('click', e => {
     if (solto) return;
     const b = e.target.closest('.bk');

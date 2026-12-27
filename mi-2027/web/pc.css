@@ -61,3 +61,9 @@ nav{width:76px;gap:7px}nav button{min-height:60px}#jarB{left:27px}#hoy #cHero{ga
 #mCtx{position:fixed;z-index:60;display:grid;gap:2px;padding:6px;border:1px solid #6f9be066;border-radius:12px;background:#0b1f55;box-shadow:0 14px 34px #000a}#mCtx[hidden]{display:none}
 #mCtx button{min-height:38px;padding:0 14px;border:0;border-radius:8px;background:none;color:#eaf2ff;text-align:left;font-weight:600;box-shadow:none;translate:none}#mCtx button:hover,#mCtx button:focus-visible{background:#2a5cc0}
 .bk.meta.copia{outline:2px dashed #fff;outline-offset:2px}.bk.meta.copia::after{content:"+";position:absolute;top:2px;right:6px;font-weight:800;font-size:18px}
+/* Asas para estirar un bloque: al pasar el cursor, una rayita arriba y una flechita abajo */
+.asa{position:absolute;left:22%;right:22%;bottom:0;height:11px;cursor:ns-resize;touch-action:none;z-index:2}.asa.ar{top:0;bottom:auto;height:7px}.bk.min .asa{height:7px}
+.asa::after{content:"";position:absolute;left:50%;bottom:2px;width:26px;height:3px;border-radius:9px;background:#0b1f55;box-shadow:0 0 0 1px #fff;translate:-50% 0;opacity:0;transition:opacity .15s}.asa.ar::after{top:1px;bottom:auto}
+.bk:not(.min) .asa:not(.ar)::after{content:"▾";width:30px;height:13px;bottom:1px;color:#fff;font:700 13px/12px Inter,sans-serif;text-align:center}
+.bk:hover .asa::after,.bk:focus-visible .asa::after{opacity:1}@media(hover:none){.asa::after{opacity:.75}}
+.estirando,.estirando *{cursor:ns-resize!important}
