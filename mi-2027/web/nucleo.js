@@ -18,8 +18,8 @@ const colores = x => x.w ? COL.otro : (!x.cat || x.cat === 'verde') && /^alistar
 const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const REGLAS = [
   ['salida', { test: t => (/^salida\b/.test(t) || !!PRIV.salida && t.split(/[^a-z0-9]+/).includes(sig(PRIV.salida))) && !/entren|gym|gimnasio|calisten/.test(t) }], // entrenar juntos sigue contando como entreno
-  ['descanso', /^(?:descans(?:o|ar)\b|relaj|ocio\b|pausa\b|tiempo libre\b|no hacer nada)|\bsiesta\b/], ['proyectos', /proyecto|influencer|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /^(entren\w* )?(de )?(pecho|espalda|piernas?|cardio|estiramientos?)\b|gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
-  ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
+  ['descanso', /^(?:descans(?:o|ar)\b|relaj|ocio\b|pausa\b|tiempo libre\b|no hacer nada)|\bsiesta\b/], ['proyectos', /proyecto|influencer|\bia\b/], ['aseo', /^alistar|\bfacial(?:es)?\b|skin ?care|masajes?\b|\b(?:manicure?|pedicure?|unas|cejas|barba)\b|depila|afeita|barber|peluquer|\bspa\b|corte de (?:cabello|pelo)|cuidado (?:personal|de la piel)/], ['familia', /limpieza (?:dental|de dientes)/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /^(entren\w* )?(de )?(pecho|espalda|piernas?|cardio|estiramientos?)\b|gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
+  ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital|\bcitas?\b|cumple|famili|visita|\bamig[oa]s?\b|\b(?:mama|papa|abuel[oa]s?|herman[oa]s?|ti[oa]s?|prim[oa]s?|sobrin[oa]s?|madrina|padrino|novi[oa]|suegr[oa]s?)\b/], ['trabajo', /trabajo|oficina|reunion/]
 ];
 const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0] || otra;
 
@@ -27,6 +27,8 @@ const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0]
 const IAV = /influencer ia\b/gi, horasIA = t => { const m = t.match(/: (?:(\d+) h)? ?(?:(\d+) min)?$/); return m ? (+m[1] || 0) * 60 + (+m[2] || 0) : 0; };
 function unNombre(c, d) {
   let s = d && JSON.stringify(d); if (s && /\bComer\b/.test(s)) { const s1 = s.replace(/"t":"Comer\s*"/g, '"t":"Comida mediatarde"'); s = c === 'cambios' ? s1.replace(/\bComer\b/g, 'Comida mediatarde') : c === 'charla' ? s1.replace(/([a-záéíóúñ,:(] )Comer\b/g, '$1Comida mediatarde') : s1; d = JSON.parse(s); } // "Comer" ahora se llama "Comida mediatarde"
+  if (s && /"t":"(?:Las|Los) un(?:a|as|os)? /.test(s)) d = JSON.parse(s = s.replace(/"t":"(?:Las|Los) un(?:a|as|os)? (\S)/g, (_, x) => `"t":"${x.toUpperCase()}`)); // "Las una limpieza": la hora mal leída se quedó en el nombre
+  if (s && (c === 'items' || c === 'cal') && /facial/i.test(s)) { for (const x of c === 'cal' ? d.ev || [] : [d]) if (x.a === 'casa' && area(x.t) === 'aseo') x.a = 'aseo'; s = JSON.stringify(d); }
   if (!s || !/influencer ia\b|"a":"influ"/i.test(s)) return d; const dos = c === 'days' ? d.top?.findIndex(x => x?.au && x.a === 'influ') ?? -1 : -1, r = JSON.parse(s.replace(IAV, 'Proyecto IA').replace(/, Proyecto IA y Proyecto IA/g, ' y Proyecto IA').replace(/Proyecto IA y Proyecto IA/g, 'Proyecto IA').replace(/"a":"influ"/g, '"a":"proyectos"'));
   if (dos >= 0) { const i = r.top.findIndex((x, j) => j !== dos && x?.au && x.a === 'proyectos'); if (i >= 0) { r.top[i].t = 'Proyecto IA: ' + H(horasIA(r.top[i].t) + horasIA(r.top[dos].t)); r.top[dos] = { t: '', d: false }; } }
   if (r.habits) { const V = {}; for (const [id, h] of Object.entries(r.habits).sort((a, b) => a[1].n - b[1].n)) { const k = sig(h.t), y = r.habits[V[k]]; if (y && /^proyecto ia$/.test(k)) { y.days = [...new Set([...y.days, ...h.days])]; delete r.habits[id]; } else V[k] = id; } }
@@ -70,7 +72,7 @@ const plan = k => {
     .filter(([id, i]) => i.s && (i.date === k || i.wd?.includes(wd(k))) && !(O && S.rut?.[id]) && !(fer && i.a === 'trabajo'))
     .flatMap(([id, i]) => (mv[id] || [{ s: M(i.s), e: M(i.e) }]).map(g => ({
       id, t: i.t, a: S.rut?.[id] ? area(i.t, i.a) : i.a, s: g.s, e: g.e, mv: !!mv[id],
-      fix: ['trabajo', 'familia', 'salida'].includes(i.a) || !!i.date && !i.flex
+      fix: ['trabajo', 'familia', 'salida'].includes(i.a) || (!!i.date || i.a === 'otro' && !!i.wd) && !i.flex
     })))
     .concat((O || []).filter(x => !x.all).map(x => ({ id: corto(x.i), t: PRIV.salida && /^salida\s*$/i.test(x.t) ? PRIV.salida : x.t, a: x.a || area(x.t, x.w ? 'trabajo' : 'otro'), cat: x.c, w: x.w, g: x.g, f: x.f, s: x.s, e: x.e, mv: false, fix: !x.f, o: x.i, l: x.l })))
     .sort((a, b) => a.s - b.s || a.e - b.e);

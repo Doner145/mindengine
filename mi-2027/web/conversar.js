@@ -1,6 +1,6 @@
 // Conversación hablada: se toca Hablar una vez, Jarvis escucha, contesta con la voz y vuelve a escuchar.
 // Si el usuario deja de hablar, se apagan solos el micrófono y la voz. La voz es la del equipo: gratis y sin enviar textos.
-const PAUSAV = 1100, SILENCIOV = 12000;
+const PAUSAV = 1500, SILENCIOV = 12000;
 const CV = { on: false, est: '', buf: '', parte: '', finV: 0, tP: 0, tS: 0, o: null, sinVoz: false };
 const FINV = /^(?:(?:ya|bueno|ok|gracias|no)[\s,]+)*(?:eso (?:es|seria|fue) todo|nada mas|adios|chau|chao|hasta (?:luego|manana|pronto)|termina(?:r|mos)?(?: la conversacion)?|apagate|deja de escuchar(?:me)?|ya no (?:quiero|voy a) (?:hablar|conversar))(?: (?:gracias|por ahora|jarvis|senor))*$/;
 const PARAV = /^(?:jarvis )?(?:para|parate|silencio|basta|callate|calla|espera|un momento|alto|detente|ya)(?: (?:jarvis|por favor|un momento))?$/;
@@ -19,7 +19,14 @@ function oyeV(t, final) {
   if (CV.est === 'habla') { callar(); CV.finV = 0; estV('oye'); } // lo interrumpió: se calla y escucha
   if (final) { CV.buf = (CV.buf + ' ' + t.trim()).trim(); CV.parte = ''; } else CV.parte = t.trim();
   CV.o.escribe((CV.buf + ' ' + CV.parte).trim()); clearTimeout(CV.tP); if (CV.est !== 'oye') estV('oye'); else relojV();
-  if (final) CV.tP = setTimeout(mandaV, PAUSAV);
+  if (final) CV.tP = setTimeout(mandaV, faltaV(CV.buf) ? 3500 : PAUSAV);
+}
+// Una frase que se quedó en "para el…" o "a las…" no ha terminado: se le da más tiempo
+const faltaV = t => /\b(?:a|al|con|de|del|el|la|las|los|en|para|por|y|o|que|un|una|mi|mis|su|desde|hasta|este|esta|dia|entre|como|agenda|programa|agrega|pon|ponme|recuerdame|jarvis)$/.test(limpia(t));
+// De lo que el navegador cree haber oído, lo que más se parece a lo que se le dice a una agenda
+function mejorV(R) {
+  if (!R || R.length < 2) return R?.[0]?.transcript || ''; const D = new Set(('agenda agrega agregame programa pon ponme recuerdame recordatorio marca cancela mueve pasa cambia busca buscar que cual cuando hora clima toca ahora hoy manana tengo actividad reunion cita para las tarde noche ' + DIAS.join(' ') + ' ' + plan(today()).map(x => sig(x.t)).join(' ')).split(/\s+/));
+  const pt = t => { const W = sig(t).split(/[^a-z0-9]+/).filter(Boolean); return W.length ? W.filter(w => D.has(w)).length / W.length : 0; }; let b = R[0].transcript, p = pt(b) + .15; for (let i = 1; i < R.length; i++) { const q = pt(R[i].transcript); if (q > p) { p = q; b = R[i].transcript; } } return b;
 }
 function mandaV() {
   const t = CV.buf; CV.buf = CV.parte = ''; CV.o.escribe(''); if (!CV.on || !t) return; const adios = FINV.test(limpia(t));
@@ -38,8 +45,8 @@ function vozDe(m) {
 }
 // Con el reconocimiento del navegador, si no hay dictado: escucha de corrido hasta que se apague.
 function oidoV(alFallar) {
-  const r = new (reco())(); let si = true, mal = 0; Object.assign(r, { lang: 'es-PE', interimResults: true, continuous: true });
-  r.onresult = e => { mal = 0; for (let i = e.resultIndex || 0; i < e.results.length; i++) oyeV(e.results[i][0].transcript, e.results[i].isFinal !== false); };
+  const r = new (reco())(); let si = true, mal = 0; Object.assign(r, { lang: 'es-PE', interimResults: true, continuous: true, maxAlternatives: 4 });
+  r.onresult = e => { mal = 0; for (let i = e.resultIndex || 0; i < e.results.length; i++) { const fi = e.results[i].isFinal !== false; oyeV(fi ? mejorV(e.results[i]) : e.results[i][0].transcript, fi); }; };
   r.onerror = e => { if (/not-allowed|service|audio-capture/.test(e.error)) { si = false; alFallar(e.error); } else if (e.error === 'network' && ++mal > 2) { si = false; alFallar('network'); } };
   r.onend = () => { if (si && CV.on) setTimeout(() => { if (si && CV.on) try { r.start(); } catch { /* ya escuchaba */ } }, 150); };
   r.start(); return () => { si = false; try { r.abort ? r.abort() : r.stop(); } catch { /* ya había terminado */ } };

@@ -294,7 +294,7 @@ function conversa(txt) {
 const quiere = l => intencionJ(l) || intencionG(l) || intencionX(l) || intencionR(l) || intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
 function responde(txt) {
   txt = txt.replace(/influencer(?: ia\b|(?= (?:a|de|del|para|hoy|mañana|el)\b)|$)/gi, 'Proyecto IA');
-  txt = comoPersona(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').trim() || txt); if (!CH.pregunta && opina1(txt)) return HACE.cuentaH({ l: txt });
+  txt = comoPersona(aclara(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').trim() || txt)); if (!CH.pregunta && opina1(txt)) return HACE.cuentaH({ l: txt });
   const l = (reescribe(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt)), z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
   // Contesta a lo que se le preguntó
   if (ult && ult.ya === undefined && ult.b.length) {
@@ -303,6 +303,7 @@ function responde(txt) {
     const j = z.length > 2 ? ult.b.findIndex(b => limpia(b[0]) === z) : -1; if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j });
     if (CV.on && z.split(' ').length < 7) { const R = raices(z), J = R.length ? ult.b.map((b, i) => R.every(r => raices(b[0]).includes(r)) ? i : -1).filter(i => i >= 0) : []; if (J.length === 1 && R.length >= raices(ult.b[J[0]][0]).length / 2) return A.ch({ i: CH.L.indexOf(ult), n: J[0] }); } // eligió una opción hablando
   }
+  if (corrigeC(l) || horasC(l)) return;
   if (sigueEv(z) || esPreg(l) && diaP(z)) return; { const v = !CH.pregunta && intencionD(l); if (v) return HACE[v.q](v); } if (hiloResponde(l)) return; // depende de lo que venían hablando
   if (CH.pregunta && INTERR.test(z)) CH.pregunta = null; // cambió de tema con una pregunta
   { const v = (!CH.pregunta || /[¿?]/.test(l)) && !ordenRango(l) && (duraP(l) || intencionJ(l) || intencionG(l) || intencionH(l) || intencionP(l)); if (v) { CH.pregunta = null; return HACE[v.q](v); } }
@@ -320,6 +321,7 @@ function responde(txt) {
   if (/^(?:hoy |ayer )?(?:hice|corri|camine|nade|estudie|limpie|cocine|jugue|repare|arregle|compre|visite|medite|practique|lave|entregue|envie)\b/.test(z) && !/[¿?]/.test(l) && !bloqueHoy(l) && !intencionX(l)) return HACE.yaHice({ t: l.trim().replace(/^(?:hoy|ayer)\s+/i, '').replace(/[.!]+$/, ''), v: z.replace(/^(?:hoy|ayer) /, '').split(' ')[0] });
   if ((esPreg(l) || /^(?:y )?(?:eso|esto) (?:me toca|es|era)\b/.test(z)) && (diaP(z) || !quiere(l) && respondeEv(l))) return; // pregunta por algo de su agenda
   if (/^(?:estoy|ando|estaba) (?:pensando|viendo si|dudando)\b/.test(z) && !entiende(l).dicho && !entiende(l).f) return HACE.cuentaH({ l });
+  if (paraCuando(l)) return;
   if (deCorrido(l)) return;
   if (!ordenRango(l) && orden(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, ''))) return;
   const V = varias(l); if (V) { for (const x of V) { CH.pide = null; responde(x); } return; }
@@ -342,7 +344,7 @@ function responde(txt) {
   if (!pide1 && soloCuenta(l)) return HACE.cuentaH({ l });
   // Una pregunta nunca se agenda sola: se contesta o se dice que no se sabe
   if (esPreg(l) && !pide1 && !PIDEP.test(z) && S1.s === null) { if (respondeEv(l, true) || dudaH(l)) return; return dice(['No estoy seguro de haberle entendido, señor.', '¿Me lo pregunta de otra forma? No agendé nada.']); }
-  const R = []; for (const x of parte(l)) R.push(Object.assign(lee1(x.l, x.sigue && R.length && R.at(-1).s !== null && !R.at(-1).mini ? R.at(-1) : null), { sig: x.sigue }));
+  const R = []; for (const x of parte(l)) R.push(Object.assign(lee1(x.l, x.sigue && R.length && R.at(-1).s !== null && !R.at(-1).mini ? R.at(-1) : null), { sig: x.sigue, hereda: x.hereda })); for (let i = 1; i < R.length; i++) if (R[i].hereda && !R[i].f && !R[i].wd && R[i - 1].f) Object.assign(R[i], { k: R[i - 1].k, f: true });
   // Lo que va antes de algo con hora o con día, se acomoda a eso.
   for (let i = R.length - 2; i >= 0; i--) { const a = R[i], b = R[i + 1]; if (a.dicho || a.mini || a.wd || a.nota || b.mini || b.wd || b.nota) continue; if (b.f && !a.f) Object.assign(a, { k: b.k, f: true }, a.s === null ? {} : { s: null }); if (b.dicho && b.s !== null && a.k === b.k) Object.assign(a, { s: Math.max(0, b.s - a.dur), f: true, dicho: true, por: `Justo antes de ${b.t}.` }); }
   comidaLuego(R);
@@ -428,6 +430,7 @@ function enLugar(quita, r, o) {
   const saca1 = () => { for (const [p, , v] of D) set(p, v); }, m = CH.L.length > n && CH.L.at(-1); if (m?.b) m.b = m.b.map(([t, f, c]) => f === NO1 || /^(?:No|Dejar)/.test(t) ? [t, f, c] : [t, () => { saca1(); f(); }, c]); if (CH.pide) CH.pide.cam = saca1; dCharla();
 }
 function ajusta(r, o) {
+  if (r.mini && (o.a || o.dur > 20)) Object.assign(r, { mini: false, dur: Math.max(30, o.dur || r.dur) }); // con categoría o duración propia ya no es un pendiente corto
   Object.assign(r, { por: '', sug: false, atras: false, rep: 0 }, o); if (o.k && o.s === undefined && r.s !== null && r.sug) r.s = null;
   if (o.rato) { r.s = null; buscaHora(r); } if (o.s !== undefined) { r.dicho = true; r.nota = r.pend = false; if (r.k === today() && r.s + r.dur <= nowM()) r.k = add(r.k, 1); }
   propon([r], di('aj', 'Entendido, señor.', 'Hecho, lo ajusté.', 'Como prefiera, señor.'));
@@ -467,6 +470,7 @@ function aplica1(R) {
 // Propone en la conversación. Lo que no ocupa espacio se anota de una vez; lo demás espera un "sí".
 const mismo0 = mismo;
 function propon(R, intro = '') {
+  for (const x of R) if (x.t && !x.nota) x.t = tituloC(x.t);
   { const B = R.filter(x => x.nota || !raroV(x.t)); if (!B.length) return noEntendi(); R = B; }
   const r = R[0], una1 = R.length === 1, L = [intro], k0 = r.k;
   for (const x of R) if (x.s === null && !x.wd && !x.nota && !x.mini && !x.pend) { const a = x.sig && R[R.indexOf(x) - 1]; if (a && a.s !== null && !a.mini && !a.wd) { Object.assign(x, { k: a.k, s: a.s + a.dur, sug: true, por: `Después de ${a.t}.` }); continue; } const g = sugerencias(x.t, x.dur, x.k < today() ? today() : x.k, x.f ? 1 : 14, R.filter(y => y !== x && y.s !== null && !y.wd).map(y => ({ k: y.k, s: y.s, e: y.s + y.dur }))).sort((a, b) => !!a.x - !!b.x && !lugar(x.t) ? !!a.x - !!b.x : 0)[0]; if (g) Object.assign(x, { k: g.k, s: g.s, sug: true, por: g.x ? 'Usa un rato de ' + g.x + '.' : 'Es el primer espacio libre que encuentro.' }); else x.sin = true; }
@@ -1093,7 +1097,7 @@ const A = {
   seguido: () => conf(b => b.seguido = !b.seguido),
   directo: () => conf(b => b.directo = !b.directo),
   lsDel: d => guardar({ ['lista/' + d.id]: null }, 'Borrado.'),
-  lsVer: d => { const x = S.lista[d.id]; agendar([{ t: x.t, k: x.k > today() ? x.k : today(), s: null, dur: x.dur || 30, f: false, a: area(x.t, 'familia'), lista: d.id }]); }, aMini: d => { const x = S.lista[d.id]; guardar({ ['lista/' + d.id]: { ...x, mini: true, k: today(), ...ratoMini(x.t, today()), por: undefined } }, x.t + ' pasó a tus pequeños pendientes.'); },
+  lsVer: d => { const x = S.lista[d.id]; agendar([{ t: x.t, k: x.k > today() ? x.k : today(), s: null, dur: x.dur || 30, f: false, a: area(x.t), lista: d.id }]); }, aMini: d => { const x = S.lista[d.id]; guardar({ ['lista/' + d.id]: { ...x, mini: true, k: today(), ...ratoMini(x.t, today()), por: undefined } }, x.t + ' pasó a tus pequeños pendientes.'); },
   // Recuperar lo que no se cumplió
   recu: d => { const p = pendientesDe().find(p => p.k === d.k && p.x.id + p.x.s === d.c); if (p?.g) guardar({ ['items/' + nid()]: { t: p.x.t, a: p.x.a, date: p.g.k, s: T(p.g.s), e: T(p.g.e) }, ['days/' + d.k]: { ...S.days[d.k], rep: { ...S.days[d.k]?.rep, [d.c]: 1 } } }, p.x.t + ' quedó el ' + F(p.g.k, { weekday: 'long' }) + ' a las ' + T(p.g.s) + '.'); },
   recuVer: d => { const p = pendientesDe().find(p => p.k === d.k && p.x.id + p.x.s === d.c); if (p) agendar([{ t: p.x.t, k: today(), s: null, dur: p.x.e - p.x.s, f: false, a: p.x.a, rec: [d.k, d.c] }]); },
@@ -1364,6 +1368,13 @@ function dSemana() {
 }
 const alDia = () => { const c = $('wk').querySelector('.col.t'), s = $('wkS'); if (view !== 'semana') return; if (c) s.scrollLeft = c.offsetLeft - 44; if (s.scrollHeight > s.clientHeight + 4) s.scrollTop = (c ? Math.max(0, nowM() - 150 - HI) : 60) * esc; };
 
+// La copia de un bloque en otro día u hora, con su mismo nombre, categoría y duración
+const duplicar = (x, k, s) => ensayar(pon => {
+  const e = Math.min(s + x.e - x.s, 1439), q = redistribuye(k, { s, e }), ev = x.o && calDe(x.o)?.ev; aplicaR(pon, k, q);
+  if (ev) { const { t, c, l, a, w } = ev; meteCal(pon, { i: 'mio' + nid(), k, t, s, e, c: c || '', ...l ? { l } : {}, ...a ? { a } : {}, ...w ? { w } : {} }); } else pon('items/' + nid(), { t: x.t.trim(), a: x.a, date: k, s: T(s), e: T(e) });
+  return { ev: [{ t: x.t, k, s, e }], ch: q.ch, warn: q.warn };
+});
+
 // Arrastrar: con ratón al mover; con el dedo, tras mantener presionado.
 {
   const lugar = e => {
@@ -1384,6 +1395,14 @@ const alDia = () => { const c = $('wk').querySelector('.col.t'), s = $('wkS'); i
     Object.assign(arr, { va: true, g, dur: x.e - x.s, off: lugar({ clientX: arr.x, clientY: arr.y }).m - x.s, k: b.dataset.k, s: x.s, id: x.id, o: x.o }); b.classList.add('sale'); pone(e);
     if (e.pointerType !== 'mouse') navigator.vibrate?.(15);
   };
+  // Duplicar: clic derecho y Duplicar, o arrastrar con Ctrl o Alt. La copia sigue al cursor y queda donde se suelta; el original no se toca
+  const menu = document.createElement('div'); menu.id = 'mCtx'; menu.setAttribute('role', 'menu'); menu.hidden = true; document.body.append(menu); let deQ = null;
+  const cierraM = () => { if (menu.hidden) return; menu.hidden = true; deQ = null; };
+  const abreM = (b, X, Y) => { deQ = { b, X, Y }; menu.innerHTML = [['dup', 'Duplicar y arrastrar'], ['ver', 'Abrir y cambiar']].map(([m, t]) => `<button role="menuitem" data-m="${m}">${t}</button>`).join(''); menu.hidden = false; const q = menu.getBoundingClientRect(); menu.style.left = Math.max(6, Math.min(X, innerWidth - q.width - 6)) + 'px'; menu.style.top = Math.max(6, Math.min(Y, innerHeight - q.height - 6)) + 'px'; menu.firstChild.focus({ preventScroll: true }); };
+  const copia = (e, b, X, Y) => { const q = b.getBoundingClientRect(); arr = { b, x: num(X, q.left, q.right), y: num(Y, q.top, q.bottom), copia: true }; toma(e); if (!arr) return; b.classList.remove('sale'); arr.g.classList.add('copia'); arr.libre = true; };
+  menu.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m, d = deQ; if (!m || !d) return; e.stopPropagation(); cierraM(); if (m === 'ver') return editor(d.b.dataset.k, d.b.dataset.id, +d.b.dataset.s); copia({ clientX: d.X, clientY: d.Y, pointerType: 'mouse' }, d.b, d.X, d.Y); avisar('Lleve la copia al día y la hora, y haga clic para dejarla. Esc la cancela.', null, 6000); });
+  addEventListener('pointerdown', e => { if (!e.target.closest?.('#mCtx')) cierraM(); if (arr?.libre && e.button) { suelta(); draw(); } }, true);
+  addEventListener('blur', cierraM); $('wkS').addEventListener('scroll', cierraM, { passive: true });
   const suelta = () => { clearTimeout(arr?.t); arr?.g?.remove(); arr?.b.classList.remove('sale'); arr = null; };
   let solto = false; // el clic que llega justo al soltar no abre el editor
   let tq = null; // deslizar con el dedo pasa a los días siguientes
@@ -1398,7 +1417,7 @@ const alDia = () => { const c = $('wk').querySelector('.col.t'), s = $('wkS'); i
   movil.addEventListener('change', () => draw());
   $('wk').addEventListener('pointerdown', e => {
     solto = false;
-    const b = e.target.closest('.bk'); if (!b || e.button || !e.isPrimary) return;
+    if (arr?.libre) return; const b = e.target.closest('.bk'); if (!b || e.button || !e.isPrimary) return;
     arr = { b, x: e.clientX, y: e.clientY };
     if (e.pointerType !== 'mouse') arr.t = setTimeout(() => arr && !arr.va && toma(e), 350);
   });
@@ -1406,23 +1425,24 @@ const alDia = () => { const c = $('wk').querySelector('.col.t'), s = $('wkS'); i
     if (!arr) return;
     if (arr.va) return pone(e);
     if (Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 6) return;
-    if (e.pointerType === 'mouse') toma(e); else suelta();
+    if (e.pointerType === 'mouse') e.ctrlKey || e.altKey ? copia(e, arr.b, arr.x, arr.y) : toma(e); else suelta();
   });
   addEventListener('touchmove', e => { if (arr?.va) e.preventDefault(); }, { passive: false });
-  addEventListener('contextmenu', e => { if (e.target.closest?.('.bk')) e.preventDefault(); });
+  addEventListener('contextmenu', e => { const b = e.target.closest?.('.bk'); if (b || arr?.libre) e.preventDefault(); if (!b || arr || e.pointerType === 'touch' || e.pointerType === 'pen' || !b.closest('#wk') || movil.matches) return; const q = b.getBoundingClientRect(); abreM(b, e.clientX || q.left + 12, e.clientY || q.top + 12); });
   addEventListener('pointercancel', () => arr && suelta());
-  addEventListener('pointerup', () => {
-    if (!arr) return;
+  addEventListener('pointerup', e => {
+    if (!arr || arr.libre && (e.button || e.target.closest?.('#mCtx'))) return; if (arr.libre && !e.target.closest?.('#wk')) { suelta(); solto = true; avisar('No dupliqué nada: la copia se soltó fuera de la semana.'); return draw(); }
     const a = arr; suelta();
     if (!a.va) return;
     solto = true;
     const x = a.o && plan(a.k).find(z => z.id === a.id && z.s === a.s);
+    if (a.copia) { const x = plan(a.k).find(z => z.id === a.id && z.s === a.s); if (x && !(a.k2 === a.k && a.s2 === a.s)) aplicar(duplicar(x, a.k2, a.s2), `${x.t.trim()} duplicado: ${F(a.k2, { weekday: 'long' })}, ${T(a.s2)}.`); return draw(); }
     if (a.k2 === a.k && a.s2 === a.s) return draw();
     if (x) cambiarFecha(a.k, x, { k: a.k2, s: a.s2, e: a.s2 + a.dur });
     else aplicar(mover(a.k, a.id, a.s, a.k2, a.s2), 'Movido a ' + F(a.k2, { weekday: 'long' }) + ', ' + T(a.s2) + '.');
     draw();
   });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && arr?.va) { suelta(); draw(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape') cierraM(); if (e.key === 'Escape' && arr?.va) { suelta(); draw(); } });
   $('wk').addEventListener('click', e => {
     if (solto) return;
     const b = e.target.closest('.bk');

@@ -130,7 +130,7 @@ function hiloResponde(l) {
   if (t.id === 'cruces') { const q = p || (st?.id === 'cruces' && st.per && Date.now() - st.v < 9e5 ? st.per : null); return q && q.u !== 'dia' && q.u !== 'cerca' ? hacePor('cruces', q) : false; }
   if (t.id === 'cambios') { if (/\b(?:sugier\w+|recomiend\w+|harias|deberia|puedo|conviene\w*)\b/.test(z)) return hacePor('cruces', p || CERCAH()); return hacePor('cambios', p || { a: today(), b: today(), n: 'hoy', en: 'hoy', u: 'dia' }); }
   if (!p || p.u === 'dia' || /\b(?:fue|hice|cumpli|como voy|sugier\w+|conviene|recomiend\w+|podria|puedo|deberia|opinas|parece)\b/.test(z)) return false;
-  if (['agenda', 'libre'].includes(t.id) && ['semana', 'finde'].includes(p.u)) return false; if (t.id === 'entreno' && p.b >= today() && p.a <= today() && p.u === 'semana') return false;
+  if (['agenda', 'libre'].includes(t.id) && ['semana', 'finde'].includes(p.u) && !(t.id === 'agenda' && p.u === 'semana' && /\bque (?:hay|tengo|viene|toca|me)\b/.test(z))) return false; if (t.id === 'entreno' && p.b >= today() && p.a <= today() && p.u === 'semana') return false;
   if (t.id === 'agenda' && !/\b(?:tengo|hay|toca|viene|actividades|eventos|planes|agenda|horario|calendario|pendientes?)\b/.test(z)) return false; return hacePor(t.id, p);
 }
 const ideasH = ({ k, dur }) => [...new Set([...topDe(k).filter(x => x.t && !x.d).map(x => x.t.replace(/: \d.*$/, '')), ...Object.values(S.lista).filter(x => x.t && !x.d && !x.mini).map(x => x.t), ...k === today() && lectura().ritmo && S.yo.main?.libro ? ['Leer'] : [], ...minis().filter(x => !x.d).map(x => x.t)])].filter(t => t.length > 2).slice(0, 4).concat(dur >= 30 ? ['Descansar'] : []);

@@ -82,7 +82,7 @@ function mejora() {
   if (Q) { const c = cuantos(Q, 'actividad', 'actividades'); return di('m3', `Tiene ${c} por confirmar. Con eso podré ser más preciso.`, `Me faltan datos: hay ${c} por confirmar.`, `Cuando pueda, confirme ${c}; así no tengo que adivinar.`); }
   return '';
 }
-const conHora = L => lista3([...new Map(L.map(x => [sig(x.t), x])).values()].slice(0, 5).map(x => nomb(x) + ' a las ' + T(x.s)));
+const conHora = L => lista3([...new Map(L.map(x => [sig(x.t), x])).values()].slice(0, 5).sort((a, b) => a.s - b.s).map(x => nomb(x) + ' a las ' + T(x.s)));
 const tiene = (t, w) => w === 'entren' ? /entren|\bgym|gimnas/.test(sig(t)) : sig(t).includes(w); // "gym" y "entrenamiento" son lo mismo
 const DIARIO = ['comida', 'aseo', 'ruta', 'casa', 'trabajo'];
 const sinFecha = () => Object.values(S.lista).filter(x => !x.d && !x.mini).sort((a, b) => a.n - b.n).map(x => x.t);

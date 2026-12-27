@@ -11,7 +11,7 @@ const nombra = (t, R) => { const L = raices(t); return R.length > 0 && R.every(r
 const mismo = (a, b) => { const x = raices(a), y = raices(b); return x.length > 0 && x.length === y.length && x.every(r => y.includes(r)); };
 
 // ---------- Cuánto dura y a qué hora suele ser ----------
-const DURA = [[/\bban(o|ar\w*)\b|duch/, 30], [/^alist/, 30], [/entren|\bgym\b|gimnasio/, 90], [/almuerz|almorz|\bcena|cenar/, 60], [/desayun/, 30], [/^ver (?!a )/, 120], [/\bcine\b|pelicula|concierto|partido/, 150], [/reunion|entrevista|clase/, 60], [/siesta/, 30], [/dentista|doctor|medic|terapia|clinica|hospital|cita\b/, 60], [/cabello|\bpelo\b|peluquer|barber/, 60], [/estudi|curso|investig|disen/, 60], [/limpi|lavar|cocin/, 60], [/correr|caminar|bici|yoga/, 45], [/fiesta|cumple|visita/, 120], [/^salida\b/, 90]];
+const DURA = [[/\bban(o|ar\w*)\b|duch/, 30], [/^alist/, 30], [/entren|\bgym\b|gimnasio/, 90], [/almuerz|almorz|\bcena|cenar/, 60], [/desayun/, 30], [/^ver (?!a )/, 120], [/\bcine\b|pelicula|concierto|partido/, 150], [/reunion|entrevista|clase/, 60], [/siesta/, 30], [/dentista|doctor|medic|terapia|clinica|hospital|cita\b/, 60], [/cabello|\bpelo\b|peluquer|barber|facial|manicure?|pedicure?|\bspa\b|masaje|depila/, 60], [/estudi|curso|investig|disen/, 60], [/limpi|lavar|cocin/, 60], [/correr|caminar|bici|yoga/, 45], [/fiesta|cumple|visita/, 120], [/^salida\b/, 90]];
 const costumbre = t => { // lo que ya hizo o planeó con ese nombre
   const R = raices(t), o = { n: 0, s: {}, d: {} }; if (!R.length) return o;
   for (const w in S.cal) for (const x of S.cal[w].ev || []) if (!x.all && mismo(x.t, t)) { o.n++; (o.L ||= []).push(x); }
@@ -43,7 +43,7 @@ const INICIO = [
   /^(?:quiero|quisiera|me gustaria|necesito|deseo|tengo que|debo|hay que|me toca|toca|tendria que|voy a)\s+(?=\w*(?:ar|er|ir)(?:me|lo|la|los|las|le|les)?\b)/,
   /^(?:tengo|hay|quiero|necesito|me salio|me surgio)\s+(?:un|una|unos|unas|el|la)\s+/, /^(?:pon|ponme|mete|incluye)\s+(?:(?:un|una|el|la)\s+)?(?=[^\s\d]{3})(?!(?:en|a|de)\b)/, /^tengo\s+(?!que\b)(?=\S)/,
   new RegExp('^(?:un |una |el |la )?' + COSA + '\\b\\s*(?=(?:de|del|para|llamad[oa]|que|con el nombre|:)\\b)'),
-  /^(?:que (?:sea|diga|se llame)|llamad[oa]|con el nombre(?: de)?|titulad[oa]|sobre|para|de|que|a)\s+(?=\S)/
+  /^(?:que (?:sea|diga|se llame)|llamad[oa](?! (?:con|a|al|de|del|por)\b)|con el nombre(?: de)?|titulad[oa]|sobre|para|de|que|a)\s+(?=\S)/
 ];
 const FINAL = /[\s,.]*(?:por favor|porfa|gracias|en (?:mi|la|el) (?:agenda|calendario|horario)|a mi (?:agenda|calendario|horario))[\s.!]*$/;
 const ANTES = /\bantes de(?:l| la| el| mi| los| las| que empiece(?: el| la| mi)?)?\s+|\bprevio al?\s+/, LUEGO = /\b(?:justo |inmediatamente |apenas )?(?:(?:luego|despues|enseguida|seguido|posterior)(?: de que (?:termine|acabe|salga)(?: de)?| de| del| a| al)|al (?:terminar|acabar|finalizar|salir)(?: de| del| con)?|(?:cuando|apenas|ni bien) (?:termine|acabe|salga|llegue|regrese)(?: de| del| con| a)?|terminando|saliendo de|saliendo del|al (?:llegar|regresar|volver)(?: a| de)?)(?: el| la| mi| los| las)?\s+/, CAMBIO = /\b(?:en (?:lugar|vez) de|reemplazando)(?: el| la| mi| l)?\s+/;
@@ -120,13 +120,14 @@ function entiende(txt, base = today(), previo1 = null) {
   if (previo1 && s === null) { k = previo1.k; s = previo1.s + previo1.dur; f = dicho = true; por = `Después de ${previo1.t}.`; }
   if (hasta !== null && s === null) { s = Math.max(0, hasta - dur); dicho = true; atras = true; por = `Para terminar antes de las ${T(hasta)}.`; if (k === nw && s < nowM()) k = f ? k : add(k, 1); }
   if (dicho && !r.wd && !f && k === nw && s !== null && s + dur <= nowM() && !ahora) k = add(k, 1); // esa hora ya pasó hoy
-  if (fin1 !== null && !r.wd) { if (s === null && (k === nw)) { s = Math.min(Math.ceil(nowM() / 5) * 5, 1420); if (!ahora && fin1 - s > 300) s = fin1 - Math.max(60, duraDe(t)); dicho = f = true; por = `Hasta las ${T(fin1)}, como dijo.`; } if (s !== null && fin1 > s) return { t, k, s, dur: fin1 - s, wd: null, f: true, a: area(t, 'familia'), por: por || `Hasta las ${T(fin1)}, como dijo.`, dicho: true, rato: null, mini: false, falta, atras, quita: quita && { k, id: quita.id, s: quita.s }, hd: true }; }
+  if (fin1 !== null && !r.wd) { if (s === null && (k === nw)) { s = Math.min(Math.ceil(nowM() / 5) * 5, 1420); if (!ahora && fin1 - s > 300) s = fin1 - Math.max(60, duraDe(t)); dicho = f = true; por = `Hasta las ${T(fin1)}, como dijo.`; } if (s !== null && fin1 > s) return { t, k, s, dur: fin1 - s, wd: null, f: true, a: area(t), por: por || `Hasta las ${T(fin1)}, como dijo.`, dicho: true, rato: null, mini: false, falta, atras, quita: quita && { k, id: quita.id, s: quita.s }, hd: true }; }
   const mini = !r.wd && modo !== 'cambio' && !(dicho && d > 15) && esMini(t, d);
-  return { t, k, s, dur: mini && !d ? 10 : dur, wd: r.wd, f, a: area(t, 'familia'), por, dicho, rato, mini, falta, atras, quita: quita && { k, id: quita.id, s: quita.s }, hd: !!d };
+  return { t, k, s, dur: mini && !d ? 10 : dur, wd: r.wd, f, a: area(t), por, dicho, rato, mini, falta, atras, quita: quita && { k, id: quita.id, s: quita.s }, hd: !!d };
 }
 // "Bañarme y luego desayunar", "comprar flores y pagar el recibo": varias cosas en una frase.
 function parte(l) {
   const VERBO = '(?:\\w+(?:ar|er|ir)(?:me|lo|la|los|las|le|les)?)', z = sig(l).length === l.length ? sig(l) : l.toLowerCase(), o = []; let i = 0, m;
+  { const HP = '(?:(?:a|de|desde) las? \\d|de \\d{1,2}(?::\\d\\d)?(?: [ap]m)? a )', g = z.match(new RegExp('^(.*?' + HP + '.*?),? y (?!(?:media|cuarto|diez|veinte|cinco)\\b)(?=.{3,60}? ' + HP + ')')); if (g) { const n = g[0].length, cab = g[1].match(/(?:agenda|agregar?|programar?|pon|crea)\w* (?:un[ao]? )?(\w{4,})/)?.[1]; return [{ l: l.slice(0, g[1].length) }, ...parte(l.slice(n).replace(/^otr[oa](?= )/i, x => cab || x)).map(x => ({ ...x, hereda: true }))]; } } // "dentista el lunes a las 5 y cine el sábado a las 8"
   const re = new RegExp('(?:,| y|, y)? (?:luego|despues|de ahi|a continuacion),? (?!de\\b|del\\b|a\\b|al\\b)|(?:,| y|, y) (?=' + VERBO + '\\b)', 'g');
   while (m = re.exec(z)) { const antes = z.slice(i, m.index), sigue = /luego|despues|de ahi|continuacion/.test(m[0]); if (raices(antes).length && (sigue || new RegExp('\\b' + VERBO + '\\b').test(antes) && !/\bentre\b/.test(antes))) { o.push({ l: l.slice(i, m.index), sigue: o.at(-1)?.va || false, va: sigue }); i = m.index + m[0].length; } }
   o.push({ l: l.slice(i), sigue: o.at(-1)?.va || false }); return o.filter(x => x.l.trim());

@@ -102,7 +102,7 @@ function proponOrden(L, txt, f, { html = '', extra = [] } = {}) {
   return true;
 }
 const poneEv = (pon, k, t, s, e, o = {}) => { const i = 'mio' + nid(); meteCal(pon, { i, k, t, s, e, c: '', ...o }); return { k, i }; };
-const cambiaEv = (pon, k, x, o) => { if (x.o) { const ev = sacaCal(pon, x.o); meteCal(pon, { ...ev, ...o }); return { k, i: x.o }; } const it = S.items[x.id]; if (o.t || o.c !== undefined) pon('items/' + x.id, { ...it, ...o.t ? { t: o.t } : {} }); else aplicaR(pon, k, { V: [{ x, s: o.s, e: o.e }], mas: [], otro: [] }); return { k, i: null }; };
+const cambiaEv = (pon, k, x, o) => { if (x.o) { const ev = sacaCal(pon, x.o); meteCal(pon, { ...ev, ...o }); return { k, i: x.o }; } const it = S.items[x.id]; if (o.t || o.a || o.c !== undefined) pon('items/' + x.id, { ...it, ...o.t ? { t: o.t } : {}, ...o.a ? { a: o.a } : {} }); else aplicaR(pon, k, { V: [{ x, s: o.s, e: o.e }], mas: [], otro: [] }); return { k, i: null }; };
 
 // ---------- Series ----------
 const cadaTx = a => a.mes ? `cada mes, el día ${a.mes}` : a.cada > 1 ? a.cada === 2 ? 'un día sí y un día no' : `cada ${a.cada} días` : a.wd ? a.wd.length === 5 && !a.wd.includes(0) && !a.wd.includes(6) ? 'de lunes a viernes' : `los ${lista3(a.wd.map(d => NOM[d] + (/s$/.test(NOM[d]) ? '' : 's')))}${a.sem > 1 ? `, cada ${a.sem} semanas` : ''}` : a.sem > 1 ? `cada ${a.sem} semanas` : a.sem1 ? 'cada semana' : 'todos los días';
