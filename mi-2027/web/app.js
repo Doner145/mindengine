@@ -293,7 +293,7 @@ function conversa(txt) {
 }
 const quiere = l => intencionJ(l) || intencionG(l) || intencionX(l) || intencionR(l) || intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
 function responde(txt) {
-  txt = txt.replace(/influencer(?: ia\b|(?= (?:a|de|del|para|hoy|mañana|el)\b)|$)/gi, 'Proyecto IA');
+  txt = txt.replace(/influencer(?: ia\b|(?= (?:a|de|del|para|hoy|mañana|el)\b)|$)/gi, 'Proyecto IA'); if (refiereC(txt)) return;
   txt = comoPersona(aclara(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').trim() || txt)); if (!CH.pregunta && opina1(txt)) return HACE.cuentaH({ l: txt });
   const l = (reescribe(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt)), z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
   // Contesta a lo que se le preguntó
@@ -1398,11 +1398,13 @@ const duplicar = (x, k, s) => ensayar(pon => {
   // Duplicar: clic derecho y Duplicar, o arrastrar con Ctrl o Alt. La copia sigue al cursor y queda donde se suelta; el original no se toca
   const menu = document.createElement('div'); menu.id = 'mCtx'; menu.setAttribute('role', 'menu'); menu.hidden = true; document.body.append(menu); let deQ = null;
   const cierraM = () => { if (menu.hidden) return; menu.hidden = true; deQ = null; };
-  const abreM = (b, X, Y) => { deQ = { b, X, Y }; menu.innerHTML = [['dup', 'Duplicar y arrastrar'], ['ver', 'Abrir y cambiar']].map(([m, t]) => `<button role="menuitem" data-m="${m}">${t}</button>`).join(''); menu.hidden = false; const q = menu.getBoundingClientRect(); menu.style.left = Math.max(6, Math.min(X, innerWidth - q.width - 6)) + 'px'; menu.style.top = Math.max(6, Math.min(Y, innerHeight - q.height - 6)) + 'px'; menu.firstChild.focus({ preventScroll: true }); };
+  const abreM = (b, X, Y) => { deQ = { b, X, Y }; menu.innerHTML = [['dup', 'Duplicar y arrastrar'], ['ver', 'Abrir y cambiar'], ...b.dataset.id ? [['del', 'Eliminar']] : []].map(([m, t]) => `<button role="menuitem" data-m="${m}">${t}</button>`).join(''); menu.hidden = false; const q = menu.getBoundingClientRect(); menu.style.left = Math.max(6, Math.min(X, innerWidth - q.width - 6)) + 'px'; menu.style.top = Math.max(6, Math.min(Y, innerHeight - q.height - 6)) + 'px'; menu.firstChild.focus({ preventScroll: true }); };
   const copia = (e, b, X, Y) => { const q = b.getBoundingClientRect(); arr = { b, x: num(X, q.left, q.right), y: num(Y, q.top, q.bottom), copia: true }; toma(e); if (!arr) return; b.classList.remove('sale'); arr.g.classList.add('copia'); arr.libre = true; };
-  menu.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m, d = deQ; if (!m || !d) return; e.stopPropagation(); cierraM(); if (m === 'ver') return editor(d.b.dataset.k, d.b.dataset.id, +d.b.dataset.s); copia({ clientX: d.X, clientY: d.Y, pointerType: 'mouse' }, d.b, d.X, d.Y); avisar('Lleve la copia al día y la hora, y haga clic para dejarla. Esc la cancela.', null, 6000); });
+  menu.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m, d = deQ; if (!m || !d) return; e.stopPropagation(); cierraM(); if (m === 'ver') return editor(d.b.dataset.k, d.b.dataset.id, +d.b.dataset.s); if (m === 'del') return elimina(d.b.dataset); copia({ clientX: d.X, clientY: d.Y, pointerType: 'mouse' }, d.b, d.X, d.Y); avisar('Lleve la copia al día y la hora, y haga clic para dejarla. Esc la cancela.', null, 6000); });
   addEventListener('pointerdown', e => { if (!e.target.closest?.('#mCtx')) cierraM(); if (arr?.libre && e.button) { suelta(); draw(); } }, true);
   addEventListener('blur', cierraM); $('wkS').addEventListener('scroll', cierraM, { passive: true });
+  // Eliminar: lo de un solo día se quita y se puede deshacer; lo que se repite pregunta si es solo ese día o todos
+  const elimina = ({ k, id, s }) => { const x = plan(k).find(z => z.id === id && z.s === +s), it = S.items[id]; if (!x) return; if (x.o || !it?.wd) return x.o ? quitarFecha(k, x) : A.borrar({ id }); dlg('Eliminar ' + nomb(x), `<p>Se repite cada semana. ¿Lo quito solo del ${E(F(k, { weekday: 'long', day: 'numeric', month: 'long' }).toLowerCase())} o de todos?</p>`, [['Cancelar'], ['Todos los días', () => { setTimeout(() => A.borrar({ id })); }], ['Solo este día', () => { setTimeout(() => A.hoyNo({ k, id, s })); }, 1]]); };
   const suelta = () => { clearTimeout(arr?.t); arr?.g?.remove(); arr?.b.classList.remove('sale'); arr = null; };
   let solto = false; // el clic que llega justo al soltar no abre el editor
   let tq = null; // deslizar con el dedo pasa a los días siguientes
