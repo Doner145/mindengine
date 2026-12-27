@@ -134,7 +134,7 @@ function contesta(que) {
   return [saluda(), ...(L.length ? [di('bien', 'Esto es lo que está haciendo bien.', 'Va por buen camino.', 'Tengo buenas noticias.', 'Le resumo lo bueno.', 'Hay motivos para estar conforme.', 'Vamos bien, y tengo pruebas.'), ...L.slice(0, 4)] : [di('nobien', 'Todavía no tengo actividades confirmadas para decirle qué va bien.', 'Aún no hay nada confirmado, y no quisiera felicitarlo por suposiciones.', 'Me faltan actividades confirmadas para contarle sus avances.')]), m, proximo(), !m && Math.random() < .5 ? remate() : Math.random() < .5 ? ofrecer('manana', 'semana') : ''];
 }
 function informeDia(k) {
-  const n = Math.round((P(k) - P(today())) / 864e5), cual = cualDia(k), L = plan(k).filter(x => !x.f), t = tipoDia(k), I = n === 1 ? ideal(k) : null, c = fechas(k).map(f => f.t), O = L.filter(x => !DIARIO.includes(x.a) || x.g);
+  const n = Math.round((P(k) - P(today())) / 864e5), cual = cualDia(k), L = plan(k).filter(x => !x.f), t = tipoDia(k), I = n === 1 ? ideal(k) : null, c = fechas(k).map(f => f.t), O = L.filter(x => !DIARIO.includes(x.a) || x.g || x.a === 'trabajo' && !/^(?:trabajo|ir al trabajo)\b/.test(sig(x.t)));
   if (n < 0) return ['Señor, ese día ya pasó. Puede verlo en la vista Hoy, con las flechas.'];
   if (!L.length && !c.length) return [di('vacio', `Señor, ${cual} no tiene nada agendado.`, `${Mayu(cual)} está libre, señor. Un lujo.`, `Nada agendado para ${cual.replace(/,$/, '')}, señor.`)];
   const q = t ? (t.ofi ? 'va a la oficina' : 'trabaja desde casa') + (t.ent ? ' y entrena.' : ', sin entrenamiento.') : L.some(x => x.a === 'salud') ? 'no trabaja, pero entrena.' : 'no trabaja.';

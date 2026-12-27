@@ -112,7 +112,7 @@ function ordenSerie(l) {
   const a = alcance(f); if (f2) { const b = alcance(f2); if (!a.rep && b.rep) Object.assign(a, { cada: b.cada, wd: b.wd, rep: true }); if (!a.fin && b.fin) Object.assign(a, { hasta: b.hasta, fin: b.fin }); }
   const nuevo = a.cada > 1 || a.mes || a.sem > 1 || f2 || a.tramo || a.rep && (a.fin || a.tot || a.mom); if (!a.rep) return false;
   const q = cuando2(f); if (a.mom && !q.anc && q.s === null) q.anc = a.mom; if (!nuevo && !q.anc) return false; // lo semanal simple ya lo hace la agenda de siempre
-  const t = titulo(f.o); if (t.length < 2) return pregunta2('¿Qué agendo en esa serie, señor?', l, x => x + ' ' + l);
+  const t0 = titulo(f.o), t = t0.length < 2 ? t0 : suyo(t0) || breve(t0); if (t.length < 2) return pregunta2('¿Qué agendo en esa serie, señor?', l, x => x + ' ' + l);
   if (q.s === null && !q.anc) return pregunta2(`¿A qué hora, señor? También puede ser "al despertar", "antes de dormir" o "después de" algo.`, l, x => l + ' ' + (/^\d/.test(sig(x)) ? 'a las ' : '') + x);
   let c2 = null; if (f2) { const q2 = cuando2(f2); if (q2.s === null && !q2.anc) q2.anc = 'ini'; c2 = { t: titulo(f2.o), q: q2, dur: q2.dur || q.dur || 30 }; if (c2.t.length < 2) c2 = null; }
   const dur = q.e ? q.e - q.s : q.dur || c2?.dur || duraDe(t); if (a.desde === today() && (q.s !== null && q.s <= nowM() || q.anc === 'ini' && nowM() > 480)) a.desde = add(a.desde, a.cada > 1 || !a.rep ? 1 : 1);

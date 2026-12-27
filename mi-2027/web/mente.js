@@ -61,7 +61,7 @@ function bloqueDe(R, k, f, modo) {
 }
 // Texto a { t, k, s, dur, wd, f, a, por: cómo se decidió la hora, mini, dicho: si la hora la dijo el usuario }
 function entiende(txt, base = today(), previo1 = null) {
-  let o = hablado(txt.normalize('NFC').replace(/[¿?¡!]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[.,;:]+$/, '')), z;
+  let o = hablado(txt.normalize('NFC').replace(/\b(?:el |este )?(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo),? (?:el )?(?=\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre))/i, 'el ').replace(/[¿?¡!]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[.,;:]+$/, '')), z;
   const pasa = () => { z = o.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); if (z.length !== o.length) o = z; };
   const saca = (re, pone = ' ') => { pasa(); const m = z.match(re); if (m) { o = (o.slice(0, m.index) + (pone.call ? pone(m) : pone) + o.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(); pasa(); } return m; };
   saca(FINAL, ''); for (let i = 0, si = true; si && i < 8; i++) si = INICIO.some(re => { pasa(); const m = z.match(re); if (!m || m[0].length >= z.length) return false; return !!saca(re, ''); });
@@ -71,7 +71,8 @@ function entiende(txt, base = today(), previo1 = null) {
   saca(/\b(lun|mie|jue|vie|sab|dom)\.?(?= \d| a las?\b|$)/, m => ' ' + DIAS.find(d => d.startsWith(m[1]))); saca(/\bmar(?= \d)/, ' martes');
   { const g = z.match(/\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo),? (\d{1,2})\b(?!:|,?\d| ?(?:am|pm|h|hrs?|horas?|min|minutos|a(?! las?)|-|de la|paginas)\b| de [a-z]+)/); if (g && !/\ba las $/.test(z.slice(0, g.index))) for (let i = 0; i < 62; i++) { const d = add(today(), i); if (P(d).getDate() === +g[2] && wd(d) === DIAS.indexOf(g[1])) { o = (o.slice(0, g.index) + ' ' + F(d, { day: 'numeric', month: 'long' }) + ' ' + o.slice(g.index + g[0].length)).replace(/\bel\s+(?=\d)/, 'el ').replace(/\s+/g, ' ').trim(); pasa(); break; } } }
   let k0 = base, s = null, por = '', f0 = false, rato = null, m, hasta = null;
-  const ahora = /\bahora(?: mismo)?\b/.test((pasa(), z)), nw = today();
+  // Acostarse temprano es de noche; cenar a las 10, también
+  const noct = /\b(?:acostar|dormir)(?:me|se)?\b/.test((pasa(), z)) && saca(/\btemprano\b/), ahora = /\bahora(?: mismo)?\b/.test((pasa(), z)), nw = today();
   if (m = saca(/\b(?:en|dentro de) (\d+(?:\.\d+)?) ?(min|minutos|h|horas?)\b/)) { const n = Math.round(+m[1] * (m[2][0] === 'h' ? 60 : 1)); s = Math.ceil((nowM() + n) / 5) * 5; k0 = nw; f0 = true; por = 'En ' + H(n) + ', como pidió.'; if (s > 1424) s = null; }
   else if (m = saca(/\b(?:en|dentro de) (\d+|una?|dos|tres|cuatro|cinco) (dias?|semanas?)\b/)) { const n = +m[1] || { un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5 }[m[1]]; k0 = add(nw, n * (m[2][0] === 's' ? 7 : 1)); f0 = true; }
   if (m = saca(/\b(?:el |este |proximo )*(lunes|martes|miercoles|jueves|viernes|sabado|domingo)s? (?:de la (?:proxima|otra) semana|de la semana que viene)\b/)) { k0 = add(lunes(nw), 7 + (DIAS.indexOf(m[1]) + 6) % 7); f0 = true; }
@@ -80,6 +81,8 @@ function entiende(txt, base = today(), previo1 = null) {
   else if (saca(/\b(?:la )?(?:proxima semana|semana que viene|otra semana)\b/)) k0 = add(lunes(nw), 7);
   if (m = saca(/\bantes de las? (\d{1,2})(?::(\d\d))?(?: (am|pm))?\b/)) { const h = +m[1] + (m[3] === 'pm' && +m[1] < 12 || !m[3] && +m[1] < 7 ? 12 : 0); hasta = h * 60 + +(m[2] || 0); }
   saca(/\b(?:desde|de) las? (\d{1,2}(?::\d\d)?(?: (?:am|pm))?) (?:hasta|a) las? (?=\d)/, m => ' ' + m[1] + ' a ');
+  // "Avanzar hasta las 5": empieza ahora, o donde diga, y termina a esa hora
+  let fin1 = null; if (!/\b(?:a|desde|de) las? \d|\d ?(?:a|-) ?\d/.test(z.replace(/hasta las? \S+/, '')) && (m = saca(/\bhasta las? (\d{1,2})(?::(\d\d))?(?: (am|pm))?\b/))) { fin1 = (+m[1] % 24) * 60 + +(m[2] || 0); if (m[3] === 'pm' && +m[1] < 12 || !m[3] && fin1 < 720 && fin1 <= nowM()) fin1 += 720; if (fin1 > 1439) fin1 = 1439; }
   saca(/\b(\d{1,2}(?::\d\d)?) ?(?:a|-) ?(?:las? )?(\d{1,2}(?::\d\d)?) (?:de|en|por) la (manana|tarde|noche)\b/, m => m[1] + ' a ' + m[2] + (m[3] === 'manana' ? ' am' : ' pm')); saca(/\b(?:esta|durante la|en la) semana\b/);
   saca(/\b(?:a partir de las?|despues de las?|luego de las?|desde las?|como a las?|a eso de las?|sobre las?|tipo|cerca de las?|hacia las?|maso a las?) (?=\d)/, ' a las ');
   for (const [re, a, b, n] of RATOS) if (!/\b(?:a las? )?\d{1,2}(?::\d\d)? de la (?:manana|tarde|noche)/.test(z) && saca(re)) { rato = { a, b, n }; break; }
@@ -104,10 +107,12 @@ function entiende(txt, base = today(), previo1 = null) {
   if (hora) { s = r.s; dicho = true; if (!/am|pm|:|de la/.test(sig(o).match(/\ba las? \d.*$/)?.[0] || 'am') && s >= 780 && s < 1140) { const c = costumbre(t), h = c.n > 2 ? comun(c.L.map(x => x.s)) : null; if (h !== null && Math.abs(h - (s - 720)) <= 90) s -= 720; } } // "entrenar a las 6": si siempre es de mañana, es de mañana
   else if (s !== null) dicho = true;
   else if (ahora) { s = Math.min(Math.ceil(nowM() / 5) * 5, 1420); k = nw; dicho = true; por = 'Desde ahora.'; }
+  const zt = sig(t); if (s !== null && dicho && s < 720 && !/\b(?:am|de la manana)\b/.test(sig(txt)) && (/^cen(?:a|ar)\b/.test(zt) && s >= 300 || /^(?:almuerzo|almorzar)\b/.test(zt) && s < 300)) s += 720; if (noct && s === null) { s = Math.min(1410, Math.max(1290, ...plan(k).filter(x => !x.f && x.s >= 1080).map(x => x.e))); f = dicho = true; por = s === 1290 ? 'Media hora antes de las 22:00.' : 'Apenas termine lo último del día.'; }
   let atras = false, quita = null;
   if (ref && s === null) {
     const x = ref.x, n = x.t.trim(); k = ref.k; f = true; dicho = true;
     if (modo === 'luego') { s = Math.max(x.e, k === nw && x.e < nowM() ? Math.ceil(nowM() / 5) * 5 : 0); por = `Justo después de ${n}, que termina a las ${T(x.e)}.`; }
+    else if (modo === 'antes' && x.t === 'dormir') { s = Math.min(1439 - dur, Math.max(1320 - dur, ...plan(k).filter(y => !y.f && y.s >= 1020).map(y => y.e))); por = 'Antes de dormir.'; }
     else if (modo === 'antes') { const libre = x.s - dur >= (k === nw ? nowM() : 0) && !plan(k).some(y => y !== x && !firme(y) && y.s < x.s && y.e > x.s - dur); if (libre || firme(x) || x.t === 'dormir') { s = Math.max(240, x.s - dur); atras = !libre; } else s = x.s; por = x.t === 'dormir' ? 'Antes de dormir.' : `Justo antes de ${n}.`; }
     else if (modo === 'durante') { s = x.s; por = `Durante ${n}.`; }
     else { s = x.s; quita = x; por = `En lugar de ${n}.`; }
@@ -115,6 +120,7 @@ function entiende(txt, base = today(), previo1 = null) {
   if (previo1 && s === null) { k = previo1.k; s = previo1.s + previo1.dur; f = dicho = true; por = `Después de ${previo1.t}.`; }
   if (hasta !== null && s === null) { s = Math.max(0, hasta - dur); dicho = true; atras = true; por = `Para terminar antes de las ${T(hasta)}.`; if (k === nw && s < nowM()) k = f ? k : add(k, 1); }
   if (dicho && !r.wd && !f && k === nw && s !== null && s + dur <= nowM() && !ahora) k = add(k, 1); // esa hora ya pasó hoy
+  if (fin1 !== null && !r.wd) { if (s === null && (k === nw)) { s = Math.min(Math.ceil(nowM() / 5) * 5, 1420); if (!ahora && fin1 - s > 300) s = fin1 - Math.max(60, duraDe(t)); dicho = f = true; por = `Hasta las ${T(fin1)}, como dijo.`; } if (s !== null && fin1 > s) return { t, k, s, dur: fin1 - s, wd: null, f: true, a: area(t, 'familia'), por: por || `Hasta las ${T(fin1)}, como dijo.`, dicho: true, rato: null, mini: false, falta, atras, quita: quita && { k, id: quita.id, s: quita.s }, hd: true }; }
   const mini = !r.wd && modo !== 'cambio' && !(dicho && d > 15) && esMini(t, d);
   return { t, k, s, dur: mini && !d ? 10 : dur, wd: r.wd, f, a: area(t, 'familia'), por, dicho, rato, mini, falta, atras, quita: quita && { k, id: quita.id, s: quita.s }, hd: !!d };
 }
@@ -163,7 +169,7 @@ function redistribuye(k, nw, menos = null, atras = false, abre = false, todo = 0
       prev = null; continue;
     }
     const junto = prev && b.s < prev.eo, pega = junto ? Math.max(b.s, prev.s1 + b.s - prev.s) : 0; let s1 = junto ? pega : Math.max(b.s + todo, c), e1 = s1 + b.d;
-    const ob = F1.filter(f => !(f.s < b.e && f.e > b.s)).concat({ s: N0, e: N1 }), tope = b.x.a === 'comida' && !atras ? 1410 : tope1;
+    const ob = F1.filter(f => !(f.s < b.e && f.e > b.s)).concat({ s: N0, e: N1 }), tope = (b.x.a === 'comida' || esTrat(b.x)) && !atras ? 1410 : tope1;
     if (s1 === b.s && !ob.some(f => f.s < e1 && f.e > s1)) { c = Math.max(c, b.e); prev = { s: b.s, s1, eo: b.e }; continue; }
     if (!todo && b.elas && b.e - s1 >= Math.max(30, b.d / 2) && !ob.some(f => f.s < b.e && f.e > s1)) { pon(b, s1, b.e); c = Math.max(c, b.e); prev = { s: b.s, s1, eo: b.e }; continue; }
     for (let i = 0; i < 12; i++) { const f = ob.filter(f => f.s < e1 && f.e > s1).sort((p, q) => p.s - q.s)[0]; if (!f) break; if (f.s - s1 >= Math.max(15, b.elas ? 30 : b.d * .6)) { e1 = f.s; break; } s1 = f.e; e1 = s1 + b.d; }
@@ -256,11 +262,12 @@ function intencion(txt) {
   if (/\b(foco|pomodoro|concentrarme|modo concentracion)\b/.test(z) && !preg) { m = z.match(/(\d+(?:\.\d+)?) ?(min|minutos|h|horas?)\b/); return { q: 'foco', no: /^(para|deten|pausa|termina|acaba|quita|cancela)/.test(z), m: m ? Math.round(+m[1] * (m[2][0] === 'h' ? 60 : 1)) : 0 }; }
   // Preguntas
   if (m = z.match(/^(?:que tan |que |como (?:va|esta|voy (?:con|de|en)) (?:mi |la )?|cual es mi |cuanta |mi )?(?:nivel de )?(productiv\w*|rendimiento)\b/) || z.match(/^como (?:va mi dia|voy hoy|va el dia)$/)) return { q: 'productividad' };
-  if (/^(?:que (?:me )?(?:recomiendas|sugieres|aconsejas|conviene|deberia hacer|puedo hacer|hago con)|no se que hacer|recomiendame|sugiereme|en que (?:avanzo|aprovecho))|^(?:estoy|ando) (?:aburrid\w*|libre)$|^(?:tengo|me (?:quedan|sobran)) (?:(\d+) (?:min|minutos|h|horas?)|un rato|tiempo)(?: libres?)?$/.test(z) && !/que puedes/.test(z)) { m = z.match(/(\d+) ?(min|h)/); return { q: 'recomienda', m: m ? +m[1] * (m[2] === 'h' ? 60 : 1) : 0 }; }
+  if (/^(?:que (?:me )?(?:recomiendas|sugieres|aconsejas|conviene|deberia hacer|puedo hacer|hago con)|no se que hacer|recomiendame|sugiereme|en que (?:avanzo|aprovecho))|^(?:estoy|ando) (?:aburrid\w*\b.*|libre)$|^(?:tengo|me (?:quedan|sobran)) (?:(\d+) (?:min|minutos|h|horas?)|un rato|tiempo)(?: libres?)?$/.test(z) && !/que puedes/.test(z)) { m = z.match(/(\d+) ?(min|h)/); return { q: 'recomienda', m: m ? +m[1] * (m[2] === 'h' ? 60 : 1) : 0 }; }
   if (preg && (m = z.match(/^(?:estoy|estare|tengo (?:algo|libre|tiempo|planes)|puedo)\b.*/)) || /^(?:estoy|estare) libre (?!hoy$)/.test(z)) { const r = leer(z.replace(/^\S+/, 'x')); if (r.s !== null) return { q: 'libreA', k: r.k, s: r.s }; }
   if (/^cuanto (?:tiempo )?(?:me )?(?:queda|falta|quedan)(?: para (?:terminar|acabar|que termine).*)?$/.test(z)) return { q: 'queda' };
   if (m = z.match(/^(?:cuanto (?:tiempo )?(?:me )?falta (?:para|hasta)|en cuanto(?: tiempo)?) (.+)$/)) { const L = plan(today()).filter(x => x.s > nowM() && nombra(x.t, raices(m[1]))), x = L.find(x => x.a !== 'ruta') || L[0]; if (x) return { q: 'falta', x }; }
   if (m = z.match(/^a que hora (?:es |son |me toca |tengo |empiezo |empieza |debo |tengo que )?(?:el |la |mi |a |que )*(.+)$/)) { const fin = /\b(termin|acab|salg|sale)/.test(z), t = m[1].replace(/\b(?:termino|termina|acabo|acaba|salgo|sale)\b(?: de(?:l)?)?/g, ' '), R = raices(t), b = !fin && bloqueDe(R, today(), false, 'antes') || bloqueDe(R, today(), false, 'luego'); if (b) return { q: 'hora1', fin, ...b, x: fin ? plan(b.k).filter(y => nombra(y.t, R)).at(-1) : b.x }; }
+  if (/\b(?:radiacion|rayos (?:uv|ultravioleta)|indice uv|uv|ultravioleta)\b/.test(z) && z.split(' ').length < 12 && !/\b(?:recuerda\w*|anota|agenda|reunion|estudiar|informe)\b/.test(z)) return { q: 'uv', k: diaDe(z) || today() };
   if (/^(?:va a llover|llovera|llueve|que (?:tiempo|clima|temperatura) (?:hace|hara|hay|habra)|como (?:esta|estara) el (?:clima|tiempo)|(?:el )?clima|necesito (?:paraguas|casaca|abrigo)|(?:llevo|debo llevar) (?:paraguas|casaca|abrigo|bloqueador))\b/.test(z)) return { q: 'clima', k: diaDe(z) || today() };
   if (/^(?:cuales son |que hay en |dime |muestrame )?(?:mis |los )?pendientes(?: pequenos| de hoy)?$|^que pendientes (?:tengo|hay|me quedan)|^que tengo pendiente$/.test(z)) return { q: 'pendientes' };
   if (m = z.match(/^(?:mi prioridad(?: de)?|lo mas importante(?: de| para)?|la prioridad)(?: hoy)? es (.+)$/)) return { q: 'prioridad', t: txt.slice(sig(txt).search(/\bes\b/) + 3).trim().replace(/[.]+$/, '') };

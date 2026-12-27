@@ -135,3 +135,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{font-size:calc(14p
 @media(max-width:759px){#cCaptura,#cCambios{grid-column:1/-1}#cCaptura{height:calc(100dvh - 158px - var(--sab))}#habT{display:flex}#cCaptura h2 small{display:none}.cam #cCaptura{height:auto;min-height:0}.cam #charla,.cam #habE{display:none}#hablar:not(.cam) #cCambios{display:none}#cCambios{max-height:none}nav button{font-size:calc(11.5px*var(--l,1))}}
 .mio{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:18px}.mio>div{display:grid;gap:8px;align-content:start}.gx{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:10px;align-items:center}.gx i{height:9px;border-radius:9px;background:#04133f8c;overflow:hidden}.gx u{display:block;height:100%;border-radius:9px;background:#5ea0ff}.dos1{grid-template-columns:minmax(0,1fr) auto}
 .rc span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+/* Radiación UV: línea fina con la escala de la OMS; cada tramo mide lo que abarca */
+.uv{display:flex;align-items:center;gap:10px;margin:-2px 0 6px 26px;font-size:13px;color:#dbe8ff}.uv>span{white-space:nowrap}
+.uvB{position:relative;display:flex;gap:1px;flex:1;max-width:120px;min-width:50px;height:4px;opacity:.75}.uvB i{border-radius:2px}.uvB .uv0{flex:3}.uvB .uv1{flex:3}.uvB .uv2{flex:2}.uvB .uv3{flex:3}.uvB .uv4{flex:1}
+.uv0{background:#4fc35a}.uv1{background:#f2d21f}.uv2{background:#ff9a2e}.uv3{background:#ff6b63}.uv4{background:#c79bff}
+.uvM{position:absolute;top:-2px;width:3px;height:8px;margin-left:-2px;border-radius:2px;background:#fff}
