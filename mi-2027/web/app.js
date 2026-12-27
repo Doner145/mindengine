@@ -1,7 +1,7 @@
 {
 const angosto = matchMedia('(max-width:759px)');
 const $ = i => document.getElementById(i), E = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
-const col = a => (TIPOS[a] || TIPOS.otro)[1][0], cx = x => colores(x)[0], bx = x => colores(x)[1], nom = a => (TIPOS[a] || TIPOS.otro)[0];
+const col = a => (TIPOS[a === 'influ' ? 'proyectos' : a] || TIPOS.otro)[1][0], cx = x => colores(x)[0], bx = x => colores(x)[1], nom = a => (TIPOS[a] || TIPOS.otro)[0];
 const L7 = ['D', 'L', 'M', 'M', 'J', 'V', 'S'], ORDEN = [1, 2, 3, 4, 5, 6, 0];
 const ICO = {
   trabajo: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V4h6v3M3 13h18"/>', proyectos: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9 13v1M15 13v1M2 12v3M22 12v3"/>',
@@ -99,7 +99,7 @@ function avisar(t, deshacer, ms = 7000) {
 // Cada documento guarda de a uno y en orden. Si falla, se avisa y vuelve a verse lo que sí está guardado.
 function set(p, d) {
   if (!lista()) { avisar('Tus datos aún no cargan: ese cambio no se guardó.'); return false; }
-  anota(p, d); const yo = pend[p] = { d }, [c, i] = p.split('/');
+  const [c, i] = p.split('/'); d = unNombre(c, d); anota(p, d); const yo = pend[p] = { d };
   colas[p] = (colas[p] || Promise.resolve()).then(() => d ? db.doc(p).set(d) : db.doc(p).delete())
     .then(() => { if (d) srv[c][i] = d; else delete srv[c][i]; }, e => avisar('No se pudo guardar. Intenta otra vez. ' + (e?.message || ''), null, 12000))
     .then(() => { if (pend[p] === yo) delete pend[p]; deriva(); draw(); });
@@ -290,6 +290,7 @@ function conversa(txt) {
 }
 const quiere = l => intencionJ(l) || intencionG(l) || intencionX(l) || intencionR(l) || intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
 function responde(txt) {
+  txt = txt.replace(/influencer(?: ia\b|(?= (?:a|de|del|para|hoy|mañana|el)\b)|$)/gi, 'Proyecto IA');
   txt = comoPersona(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').trim() || txt); if (!CH.pregunta && opina1(txt)) return HACE.cuentaH({ l: txt });
   const l = (reescribe(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt)), z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
   // Contesta a lo que se le preguntó
@@ -1583,7 +1584,7 @@ function dYo() {
   pinta('cDet', tit('oja', 'Detección automática') + '<div>'
     + fila('Computadora', { activa: 'Activa. Anota qué programa usas y si hay teclado o ratón. No lee lo que escribes.', permiso: 'Falta tu permiso. Claude avisará que la app puede ejecutar programas: lo uso solo para ver qué programa está al frente.', negado: 'Le negaste el permiso.', instalar: 'Instala esta página como app para detectar tu Proyecto IA mientras trabajas.', abrir: 'Ya está instalada. Ábrela y déjala minimizada.', error: E(pc?.msg) }[f] || 'Abre esta página en la app de Claude para computadora (Windows) y elige Instalar como app.', { permiso: bot('Activar'), negado: bot('Permisos'), instalar: bot('Instalar'), abrir: bot('Abrir'), error: bot('Reintentar') }[f])
     + fila('Celular y ubicación', 'Todavía no. Una página web no puede ver tu ubicación ni qué usas en el celular: eso lo hará la app de Android. Mientras tanto te pregunto al final del día, y para tu sueño uso la última y la primera vez que tocas esta página o tu computadora.') + '</div>'
-    + (vis.length ? ['proyectos', 'influ'].map(c => `<p class="mut">Programas que cuentan para ${nom(c)}${g.apps?.[c]?.length ? '' : ' (ahora, cualquiera)'}</p><div class="seg">${vis.map(n => `<button class="chip" data-a="app1" data-c="${c}" data-n="${E(n)}" aria-pressed="${!!g.apps?.[c]?.includes(n)}">${E(n)}</button>`).join('')}</div>`).join('') : ''));
+    + (vis.length ? ['proyectos'].map(c => `<p class="mut">Programas que cuentan para ${nom(c)}${g.apps?.[c]?.length ? '' : ' (ahora, cualquiera)'}</p><div class="seg">${vis.map(n => `<button class="chip" data-a="app1" data-c="${c}" data-n="${E(n)}" aria-pressed="${!!g.apps?.[c]?.includes(n)}">${E(n)}</button>`).join('')}</div>`).join('') : ''));
   const Wc = Object.keys(S.cal).sort(), cl = S.yo.clima?.v;
   pinta('cAjustes', tit('semana', 'Tu agenda') + (trae ? nada(`Trayendo tus eventos de Outlook${trae.de ? ': ' + trae.n + ' de ' + trae.de + ' semanas' : ''}. No cierres la página.`) : (Wc.length ? nada(`${Wc.length} semanas guardadas, hasta el ${F(add(Wc.at(-1), 6), { day: 'numeric', month: 'long', year: 'numeric' })}. Es tuya: ya no depende de Outlook. Todo se cambia aquí.`) : nada('Usa tu rutina guardada.')) + (window.puente || !lector ? '' : `<div class="fila"><button data-a="oSinc">${Wc.length ? 'Traer otra vez de Outlook' : 'Traer de Outlook'}</button></div>`)) + nada(cl ? `Clima de Lima: pronóstico de hace ${H(Math.max(1, Math.round((Date.now() - cl) / 6e4)))}. Datos de Open-Meteo.` : 'Clima: uso lo normal de Lima en cada mes, no un pronóstico.')
     + `<div class="fila"><span>Tamaño de letra</span><div class="seg" role="group" aria-label="Tamaño de letra">${[['.92', 'Chica'], ['1', 'Normal'], ['1.12', 'Grande']].map(([n, t]) => `<button data-a="letra" data-n="${n}" aria-pressed="${(memoria.lee('letra') || '1') === n}">${t}</button>`).join('')}</div><small>Solo en este equipo.</small></div>`
@@ -1714,7 +1715,7 @@ avisar('Cargando…', null, 0);
   db = window.puente?.db || await window.claude?.use?.('db');
   if (!db) { clearTimeout(lento); return avisar('Abre la página con tu cuenta de Claude para ver tus datos.', null, 0); }
   for (const c in srv) db.collection(c).onSnapshot(s => {
-    srv[c] = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
+    srv[c] = Object.fromEntries(s.docs.map(d => [d.id, unNombre(c, d.data())]));
     if (!s.metadata.fromCache && !ok[c]) {
       ok[c] = 1;
       if (lista() && !armado) { armado = true; clearTimeout(lento); $('aviso').innerHTML = ''; if (!Object.keys(base.items || srv.base.main?.items || {}).length) avisar(window.puente ? 'Tu agenda está vacía. Importa tu archivo en la vista Yo.' : 'Tu agenda está vacía. Escribe lo primero que tengas.', null, 0); window.revisarImportacion(); conectar(); oidos(); tocaCierre(); setTimeout(() => { corrigeT(); saludoJ(); tocaModelo(); tocaTrat(); tocaGym(); tocaJuntos(); revisaTrat(); tocaCruce(); siembraReg(); barreCharla(); }, 400); }

@@ -204,7 +204,6 @@ function sugiereTop(k) {
   if (tot('salud')) pon('Entrenar', 'salud');
   if (viejo) pon(viejo.t, 'mini');
   if (R) pon('Recuperar ' + R.x.t.trim(), 'recu');
-  if (tot('influ')) pon('Influencer IA: ' + H(tot('influ')), 'influ');
   if (tot('trabajo')) pon('Terminar lo más importante del trabajo', 'trabajo');
   if (S.yo.main?.libro) pon('Leer ' + S.yo.main.libro, 'leer');
   for (const x of L.filter(x => x.a === 'casa')) pon(x.t.trim(), 'casa');
@@ -213,8 +212,9 @@ function sugiereTop(k) {
 // Las tres del día: lo que escribió el usuario y, en lo que dejó libre, lo sugerido. Lo sugerido se marca solo si ya se cumplió.
 function topDe(k) {
   if (k < today()) return [0, 1, 2].map(i => S.days[k]?.top?.[i] || { t: '', d: false });
-  const G = S.days[k]?.top || [], usa = new Set(G.map(x => x?.t && sig(x.t))), Su = [0, 1, 2].some(i => !G[i]?.t && !G[i]?.v) ? sugiereTop(k).filter(x => !usa.has(sig(x.t))) : [];
-  return [0, 1, 2].map(i => { const x = G[i]?.t || G[i]?.v ? G[i] : Su.shift() || { t: '', d: false }; return x.m ? x : x.au && !x.d && !['mini', 'recu', 'cumple', 'leer', 'trabajo'].includes(x.a) ? { ...x, d: cumplioArea(k, x.a) } : x.a === 'mini' && !x.d ? { ...x, d: Object.values(S.lista).some(y => y.d && y.t === x.t) } : x; });
+  const G = S.days[k]?.top || [], usa = new Set(G.map(x => x?.t && sig(x.t))), Su = [0, 1, 2].some(i => !G[i]?.t && !G[i]?.v) ? sugiereTop(k).filter(x => !usa.has(sig(x.t)) && !(x.a === 'proyectos' && G.some(y => y?.au && y.a === 'proyectos'))) : [];
+  const ia = plan(k).filter(x => !x.f && x.a === 'proyectos').reduce((n, x) => n + x.e - x.s, 0), alDia1 = x => x.au && ia && /^Proyecto IA: [\dhmin ]+$/.test(x.t) ? { ...x, t: 'Proyecto IA: ' + H(ia) } : x; // las horas, según la agenda de ahora
+  return [0, 1, 2].map(i => { const x = G[i]?.t || G[i]?.v ? alDia1(G[i]) : Su.shift() || { t: '', d: false }; return x.m ? x : x.au && !x.d && !['mini', 'recu', 'cumple', 'leer', 'trabajo'].includes(x.a) ? { ...x, d: cumplioArea(k, x.a) } : x.a === 'mini' && !x.d ? { ...x, d: Object.values(S.lista).some(y => y.d && y.t === x.t) } : x; });
 }
 const cumplioArea = (k, a) => { const L = plan(k).filter(x => x.a === a); return L.length > 0 && L.every(x => estado(k, x).v === 1); };
 

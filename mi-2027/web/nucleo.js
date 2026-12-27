@@ -10,7 +10,7 @@ const COL = {
   azul: ['#b8ecfb', '#12c1f2'], '': ['#aed4ee', '#1179c4'], otro: ['#b3d2e6', '#2c76a6'], roja: ['#f3bcc0', '#d13438'], naranja: ['#fbd5b0', '#e07a1f'], rosa: ['#f7c2e0', '#e3459b']
 };
 const TIPOS = {
-  trabajo: ['Trabajo', COL.cyan], proyectos: ['Proyecto IA', COL['']], influ: ['Influencer IA', COL['']], salud: ['Entrenamiento', COL.amarilla], comida: ['Comidas', COL.verde],
+  trabajo: ['Trabajo', COL.cyan], proyectos: ['Proyecto IA', COL['']], salud: ['Entrenamiento', COL.amarilla], comida: ['Comidas', COL.verde],
   salida: [PRIV.salida || 'Salidas', COL.rosa], ruta: ['Traslados', COL.purpura], casa: ['Casa y orden', COL['azul oscuro']], aseo: ['Cuidado personal', COL.azul], familia: ['Citas y familia', COL.roja], otro: ['Otros', COL.otro]
 };
 // w: viene de otro calendario, como el del trabajo. Sin categoría lleva el azul de siempre.
@@ -18,10 +18,19 @@ const colores = x => x.w ? COL.otro : !x.cat && /^alistar/i.test(x.t || '') ? CO
 const sig = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const REGLAS = [
   ['salida', { test: t => (/^salida\b/.test(t) || !!PRIV.salida && t.split(/[^a-z0-9]+/).includes(sig(PRIV.salida))) && !/entren|gym|gimnasio|calisten/.test(t) }], // entrenar juntos sigue contando como entreno
-  ['influ', /influencer/], ['proyectos', /proyecto|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /^(entren\w* )?(de )?(pecho|espalda|piernas?|cardio|estiramientos?)\b|gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
+  ['proyectos', /proyecto|influencer|\bia\b/], ['aseo', /^alistar/], ['ruta', /^(ir|voy|regres\w*|volver|viaj\w*|traslado)\b/], ['casa', /^(orden|prepar|limpi|lavar)/], ['salud', /^(entren\w* )?(de )?(pecho|espalda|piernas?|cardio|estiramientos?)\b|gym|gimnasio|entren|calisten|correr|yoga|futbol|nadar|caminar/],
   ['comida', /almuerzo|almorzar|cena|desayun|\bcomer\b|comida/], ['aseo', /\bban(o|arse|arme)\b|cabello|ducha|dormir|peluquer/], ['casa', /orden|limpi|lavar|^revisar|mascota|cocin|preparar|compras?\b|comprar/], ['familia', /dentista|doctor|medic|dermatolog|oculista|oftalmolog|psicolog|nutricion|odontolog|traumatolog|cardiolog|terapia|clinica|hospital|\bcitas?\b|cumple|famili|visita/], ['trabajo', /trabajo|oficina|reunion/]
 ];
 const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0] || otra;
+
+// "Influencer IA" ahora se llama "Proyecto IA". Se cambia al leer cada documento (agenda, hábitos, prioridades, historial), así vale también para lo viejo.
+const IAV = /influencer ia\b/gi, horasIA = t => { const m = t.match(/: (?:(\d+) h)? ?(?:(\d+) min)?$/); return m ? (+m[1] || 0) * 60 + (+m[2] || 0) : 0; };
+function unNombre(c, d) {
+  const s = d && JSON.stringify(d); if (!s || !/influencer ia\b|"a":"influ"/i.test(s)) return d; const dos = c === 'days' ? d.top?.findIndex(x => x?.au && x.a === 'influ') ?? -1 : -1, r = JSON.parse(s.replace(IAV, 'Proyecto IA').replace(/"a":"influ"/g, '"a":"proyectos"'));
+  if (dos >= 0) { const i = r.top.findIndex((x, j) => j !== dos && x?.au && x.a === 'proyectos'); if (i >= 0) { r.top[i].t = 'Proyecto IA: ' + H(horasIA(r.top[i].t) + horasIA(r.top[dos].t)); r.top[dos] = { t: '', d: false }; } }
+  if (r.habits) { const V = {}; for (const [id, h] of Object.entries(r.habits).sort((a, b) => a[1].n - b[1].n)) { const k = sig(h.t), y = r.habits[V[k]]; if (y && /^proyecto ia$/.test(k)) { y.days = [...new Set([...y.days, ...h.days])]; delete r.habits[id]; } else V[k] = id; } }
+  return r;
+}
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 const NOM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
