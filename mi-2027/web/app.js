@@ -289,14 +289,16 @@ function conversa(txt) {
 }
 const quiere = l => intencionX(l) || intencionR(l) || intencionT(l) || intencionE(l) || intencionC(l) || intencion(l) || intencion2(l);
 function responde(txt) {
-  const l = reescribe(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt), z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
+  txt = comoPersona(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').trim() || txt); if (!CH.pregunta && opina1(txt)) return HACE.cuentaH({ l: txt });
+  const l = (reescribe(txt.replace(/^\s*(?:(?:oye|hola|ok|bueno)[\s,]+)?jarvis\b[\s,:.]*/i, '').replace(/(\S)[\s,]+jarvis\W*$/i, '$1').trim() || txt)), z = limpia(l), aEl = NOMBRE.test(sig(txt)), ult = [...CH.L].reverse().find(m => m.b), p = CH.pide;
   // Contesta a lo que se le preguntó
   if (ult && ult.ya === undefined && ult.b.length) {
     if (SI.test(z)) { const j = ult.b.findIndex(b => b[2]); if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j }); if (p) return dice('¿Cuál prefiere, señor?', ult.b); }
     if (NOPE.test(z) && (p || ult.b.some(b => b[2]))) { const j = ult.b.findIndex(b => b[1] === NO1 || /^(No|Dejar)/.test(b[0])); if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j }); ult.ya = -1; return NO1(); }
     const j = z.length > 2 ? ult.b.findIndex(b => limpia(b[0]) === z) : -1; if (j >= 0) return A.ch({ i: CH.L.indexOf(ult), n: j });
   }
-  { const v = (!CH.pregunta || /[¿?]/.test(l)) && !ordenRango(l) && intencionP(l); if (v) { CH.pregunta = null; return HACE[v.q](v); } }
+  if (CH.pregunta && INTERR.test(z)) CH.pregunta = null; // cambió de tema con una pregunta
+  { const v = (!CH.pregunta || /[¿?]/.test(l)) && !ordenRango(l) && (intencionH(l) || intencionP(l)); if (v) { CH.pregunta = null; return HACE[v.q](v); } }
   if (p?.R.length === 1) { const o = retoque(l, p.R[0]); if (o) return p.cam ? enLugar(p.cam, p.R[0], o) : ajusta(p.R[0], o); }
   const h = CH.hecho; if (!p && h && Date.now() - h.t < 3e5) { const o = !intencionT(l) && !intencionE(l) && !intencionC(l) && !intencion(l) && retoque(l, h.r); if (o && !CH.pregunta) { CH.hecho = null; return enLugar(h.vuelve, { ...h.r }, o); } }
   if (p && /^(?:borralo|borrala|quitalo|quitala|cancelalo|cancelala|eliminalo)$/.test(z)) return NO1();
@@ -318,7 +320,7 @@ function responde(txt) {
   if (pq === 'nose' && (/[¿?]/.test(l) || /^(que|cual|como|cuando|cuanto|quien|donde|por que)\b/.test(z))) return dice([di('nose', 'Eso se me escapa, señor. Lo mío es su agenda.', 'No tengo esa respuesta, señor, y prefiero no inventarla.', 'Me temo que eso está fuera de mis funciones, señor.'), 'Si es algo por hacer, lo puedo anotar.'], [['Agendarlo', () => propon([lee1(l.replace(/[¿?]/g, ''))])], ['Guardarlo como nota', () => guardar(Object.fromEntries([comoNota(l)]), 'Guardado como nota.')]]);
   const Q = sueltas([l]); if (!Q.length) return;
   const R1 = ordenRango(l); if (R1) return sinOficina(R1);
-  const S1 = entiende(l); if (S1.s === null && !S1.wd && (S1.a === 'salida' || PRIV.salida && sig(l).includes(sig(PRIV.salida))) && S1.k > today()) return planSalida(S1.k, !/\bsin (entren|gym)/.test(sig(l)));
+  const S1 = entiende(l); if (S1.s === null && !S1.wd && (S1.a === 'salida' || PRIV.salida && sig(l).includes(sig(PRIV.salida))) && S1.k > today() && !/^(?:cen(?:a|ar)|alm[ou]\w+|desayun\w+)\b/.test(sig(S1.t))) return planSalida(S1.k, !/\bsin (entren|gym)/.test(sig(l)));
   if (/^mejor (?:a las?|el|en la|manana|pasado|por la) /.test(z)) { const a = z.slice(6), pone = (x, k) => ordenCambio(`pasa ${x}${k && desvio(k) ? ' del ' + F(k, { day: 'numeric', month: 'long' }) : ''} ${/^a /.test(a) ? a : 'a ' + a}`); if (CH.tema && pone(nomb(CH.tema.x), CH.tema.k)) return; CH.pregunta = x => pone(x.replace(/^\s*(?:el|la|los|las|mi)\s+/i, '')) || dice('No encuentro esa actividad en su agenda de hoy, señor.'); return dice('¿Qué actividad paso, señor?'); }
   if (CH.tema && /^(?:cancelalo|quitalo|borralo|pasalo|muevelo|cambialo|atrasalo|adelantalo|pasala|muevela|cancelala)\b/.test(z)) { const v = { pasalo: 'pasa', muevelo: 'mueve', cambialo: 'cambia', atrasalo: 'atrasa', adelantalo: 'adelanta' }[z.split(' ')[0].replace(/la$/, 'lo')] || 'cancela', d = desvio(CH.tema.k); return ordenCambio(`${v} ${nomb(CH.tema.x)}${d ? ' del ' + F(CH.tema.k, { day: 'numeric', month: 'long' }) : ''} ${z.split(' ').slice(1).join(' ')}`) || dice('Ya no encuentro ese bloque, señor.'); }
   const T1 = ordenTipo(l), en1 = T1?.ent === false && T1.k === today() && nowM() >= tipoDia(T1.k).ini && plan(T1.k).find(x => x.a === 'salud' && x.e > nowM()); if (en1) return HACE.noHizo({ k: T1.k, x: en1, fut: true }); if (T1) { const t = tipoDia(T1.k), q = { ...t, ...T1 }; if (q.ofi === t.ofi && q.ent === t.ent) return dice(`Ya está así, señor. ${Hoy(T1.k)}: ${nomTipo(t).toLowerCase()}.`); dice('Le muestro cómo quedaría ese día, señor. Revíselo y confírmelo en la ventana.'); return cambiarTipo(T1.k, T1); }
@@ -328,6 +330,7 @@ function responde(txt) {
   if (CAMBIA.test(z) && !((S1.f || S1.s !== null) && /^(?:quiero |necesito |debo |tengo que )?\S+(?:ar|er|ir)\b/.test(z))) { const dic1 = l; return dice(['Entendí que quiere cambiar algo, señor, pero no qué ni cuándo.', 'Dígamelo con el nombre del bloque y la fecha. Por ejemplo:'], [['Enseñarle esta frase', () => { CH.pregunta = t => ordenAjuste(`cuando diga ${dic1.replace(/[,:]/g, ' ')}, haz: ${t}`); dice('¿Qué debo hacer cuando me diga eso, señor? Dígamelo con otras palabras.'); }], ['Ver todo lo que puedo cambiar', () => HACE.ordenes()]], `<ul class="mut">${AYUDA2.slice(0, 5).map(t => `<li>${E(t)}</li>`).join('')}</ul>`); }
   // Cuenta algo, no pide nada: "el jefe está de mal humor", "ya es tarde"
   if (!pide1 && S1.s === null && !S1.f && !S1.wd && !S1.mini && CUENTA.test(z)) return HACE.charla({ h: CHARLA2.at(-1) }, l);
+  if (!pide1 && soloCuenta(l)) return HACE.cuentaH({ l });
   const R = []; for (const x of parte(l)) R.push(Object.assign(lee1(x.l, x.sigue && R.length && R.at(-1).s !== null && !R.at(-1).mini ? R.at(-1) : null), { sig: x.sigue }));
   // Lo que va antes de algo con hora o con día, se acomoda a eso.
   for (let i = R.length - 2; i >= 0; i--) { const a = R[i], b = R[i + 1]; if (a.dicho || a.mini || a.wd || a.nota || b.mini || b.wd || b.nota) continue; if (b.f && !a.f) Object.assign(a, { k: b.k, f: true }, a.s === null ? {} : { s: null }); if (b.dicho && b.s !== null && a.k === b.k) Object.assign(a, { s: Math.max(0, b.s - a.dur), f: true, dicho: true, por: `Justo antes de ${b.t}.` }); }
@@ -337,6 +340,10 @@ function responde(txt) {
 }
 // Una comida que va "después" de algo es a su hora de siempre, no pegada a lo anterior
 function comidaLuego(R) {
+  for (const x of R) { // "almorzar con mi mamá el domingo": a la hora de esa comida, no en el primer hueco
+    const c = [/^(?:alm[ou]\w+)/, /^desayun\w+/, /^cen(?:a|ar)\b/].findIndex(re => re.test(sig(x.t))); if (x.s !== null || x.mini || x.wd || x.nota || c < 0 || x.k < today()) continue; const b = plan(x.k).find(y => !y.f && y.a === 'comida' && [/^alm[ou]/, /^desayun/, /^cen/][c].test(sig(y.t))), h = b ? b.s : [780, 480, 1200][c]; if (x.k === today() && h < nowM()) continue;
+    x.s = h; x.f = x.dicho = true; x.por = b ? `En el horario de ${nomb(b)}.` : 'A su hora de siempre.'; if (b) x.quita = { k: x.k, id: b.id, s: b.s };
+  }
   for (const x of R) if (x.sig && x.a === 'comida' && !/\d/.test(x.t)) { const b = plan(x.k).find(y => !y.f && y.a === 'comida' && (nombra(y.t, raices(x.t)) || /^alm[ou]/.test(sig(x.t)) && /^alm[ou]/.test(sig(y.t)) || /^cen/.test(sig(x.t)) && /^cen/.test(sig(y.t)) || /^desayun/.test(sig(x.t)) && /^desayun/.test(sig(y.t)))), h = b ? b.s : /^almorz|^almuerz/.test(sig(x.t)) ? 780 : null; if (h > x.s) { x.s = h; x.por = b ? `En el horario de ${nomb(b)}.` : 'A la hora de almuerzo.'; if (b) x.quita = { k: x.k, id: b.id, s: b.s }; } }
 }
 // Varias oraciones dichas de corrido: marca lo hecho, agenda solo lo que hará y contesta todo junto, como una persona.

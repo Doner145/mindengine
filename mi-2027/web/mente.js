@@ -252,7 +252,7 @@ function bloqueHoy(t, k = today()) {
 const lejos = (x, n) => n >= x.s && n < x.e ? 0 : n < x.s ? x.s - n : n - x.e;
 const SENTIR = [
   [/enferm|gripe|resfri|fiebre|me duele|mal del estomago/, { a: 2, e: 2 }, 'enfermo'], [/estresad|abrumad|ansios|nervios|\btens[oa]\b|preocupad|saturad/, { t: 4 }, 'estres'], [/cansad|agotad|sin energia|con sueno|molid|fatigad|sin ganas|sin fuerzas/, { e: 2 }, 'cansado'],
-  [/triste|deprimid|desanimad|bajonead|\bmal\b|frustrad|decepcionad|no estoy bien|no me siento bien/, { a: 2 }, 'triste'], [/genial|increible|excelente|feliz|content[oa]|emocionad|de maravilla/, { a: 5 }, 'feliz'], [/motivad|con energia|con pilas|activ[oa]\b|recargad|llen[oa] de energia/, { e: 4, a: 4 }, 'motivado'], [/tranquil|relajad|en paz|calmad/, { t: 1, a: 4 }, 'tranquilo'], [/muy bien/, { a: 4 }, 'bien'], [/\bbien\b/, { a: 3 }, 'bien']
+  [/triste|deprimid|desanimad|desmotivad|sin (?:motivacion|animos?)|harto|hartad|solo y |bajonead|\bmal\b|frustrad|decepcionad|no estoy bien|no me siento bien/, { a: 2 }, 'triste'], [/genial|increible|excelente|feliz|content[oa]|emocionad|de maravilla/, { a: 5 }, 'feliz'], [/motivad|con energia|con pilas|activ[oa]\b|recargad|llen[oa] de energia/, { e: 4, a: 4 }, 'motivado'], [/tranquil|relajad|en paz|calmad/, { t: 1, a: 4 }, 'tranquilo'], [/muy bien/, { a: 4 }, 'bien'], [/\bbien\b/, { a: 3 }, 'bien']
 ];
 const PARTES = [[/\b(manana|temprano)\b/, 300, 720, 'la mañana'], [/\btarde\b/, 720, 1140, 'la tarde'], [/\bnoche\b/, 1110, 1440, 'la noche']];
 function intencion(txt) {
