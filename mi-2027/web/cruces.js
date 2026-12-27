@@ -55,6 +55,7 @@ function intencionC(txt) {
   if (/^(?:me adelante|termine antes|acabe antes|termine temprano|ya me desocupe|me desocupe|ya estoy libre)$/.test(z)) { const x = enHora(today(), nowM()); return x ? { q: 'termina', k: today(), x } : { q: 'recomienda' }; }
   if (/^(?:estoy |voy )?(?:manejando|conduciendo|en (?:el )?(?:camino|carro|auto|bus|taxi|trafico|metro|tren))$/.test(z)) return { q: 'enRuta' };
   if (/^(?:a que hora|cuando) (?:tengo que |debo |debería |me toca |hay que )?(?:salir|salgo de casa|partir|irme)\b/.test(z)) return { q: 'salir', k: diaDe(z) || today() };
+  if (/^(?:y )?(?:que|cual(?:es)?)(?: (?:cosas?|actividad(?:es)?|bloques?|tareas?))?(?: (?:puedo|podria|deberia|me conviene|conviene))? ?(?:dejar|dejo|pasar|paso|mover|muevo|posponer|pospongo|aplazar|aplazo)\b/.test(z)) { const d = dejarPara(z); if (d) return d; }
   if (/\b(?:menos importante|menos urgente)\b|^que (?:puedo|podria|deberia) (?:cancelar|mover|posponer|dejar|quitar|saltarme|sacrificar)\b/.test(z)) return { q: 'sobra', k: diaDe(z) || today() };
   if (/^(?:ponme al dia|al dia|que hay de nuevo|resumen|dame un resumen|un resumen|que me perdi|actualizame|como vamos)$/.test(z)) return { q: 'queFalta' };
   if (/\bmeta\b.*\bentren|cuantos entren\w+ (?:me )?(?:faltan|llevo|quedan)/.test(z)) return { q: 'metaEnt' };

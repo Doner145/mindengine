@@ -35,7 +35,7 @@ function intencion2(txt) {
   if (preg && (m = z.match(/^(?:que|que cosa) (?:tengo|hay|me toca|hago|estoy haciendo)\b.*\ba las? \d/))) { const r = leer('x ' + z.replace(/^\S+ \S+/, '')); if (r.s !== null) return { q: 'rango', k: r.k, a: r.s, b: r.s + 1 }; }
   if (/^(?:organiza|planifica|planea|arma|ordena|acomoda|programa)(?:me)? (?:mi |el |la |todo(?: el| mi)? )?(?:dia|tarde|manana|noche|agenda|semana|horario|pendientes)\b/.test(z)) return { q: 'organiza', k: /\bmi manana\b|\bla manana\b/.test(z) ? today() : diaDe(z) || today(), sem: /semana/.test(z) };
   // Seguir el hilo
-  if (/^(?:y )?(?:eso )?por que(?: (?:a esa hora|ahi|eso|ese dia|no))?$/.test(z)) return { q: 'porque' };
+  if (/^(?:y )?(?:eso )?por que(?: (?:a esa hora|ahi|eso|ese dia|no|(?:me toca|tengo|esta|pusiste) (?:eso|esto)(?: \S+){0,3}))?$/.test(z)) return { q: 'porque' };
   if (/^(?:repite|repitelo|repiteme|otra vez|como dijiste|que dijiste|no te (?:oi|escuche|entendi)|como)(?: eso| lo ultimo)?$/.test(z)) return { q: 'repite' };
   if (/^(?:y )?(?:despues|luego|que mas|que sigue despues|mas tarde)$/.test(z)) return { q: 'luego' };
   if (m = z.match(/^(?:y|pero y|y que tal|y que hay|que tal) (?:que (?:hay|tengo) )?(.+)$/)) return { q: 'sigue', t: m[1] };

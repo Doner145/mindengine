@@ -10,6 +10,8 @@ const INTERR = /^(?:y )?(?:que|cual|cuales|cuando|cuant[oa]s?|como|donde|quien|a
 const SOCIAL = /\b(?:cumpleanos|fiesta|boda|matrimonio|reunion|parrilla\w*|asado|concierto|bautizo|graduacion|quinceanero|despedida|almuerzo|cena|salida)\b/;
 // Frases de todos los días, dichas como una orden que ya se sabe cumplir
 function comoPersona(l) {
+  l = ordenaP(l);
+  l = l.replace(/^(\s*¿?\s*)puedo (?=(?:pasar|mover|cambiar|adelantar|atrasar|cancelar|quitar) (?:el|la|los|las|mi|mis)\s)/i, '$1puedes ');
   l = sinRodeo(l).replace(/^\s*(c[aá]mbia|mu[eé]ve|qu[ií]ta|canc[eé]la|al[aá]rga|adel[aá]nta|atr[aá]sa)me (?=(?:el|la|los|las|mi|mis)\s)/i, (_, v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + ' ');
   l = l.replace(/^\s*(?:(?:me )?surgi[oó] (?:algo|un imprevisto)|(?:ay|uy|oh|caramba|rayos)(?=,| no\b| se me\b)|mira|f[ií]jate|oye|bueno|a ver)[\s,:.]+(?=\S+\s)/i, '').replace(/^no,\s*(?=se me |me )/i, ''); const z = limpia(l); let m;
   if (m = l.match(/^\s*(?:me|nos) (?:han )?invit(?:aron|ado|[oó]) (?:a |al )(?:la |el |una? |su )?(.+)$/i)) { const s = sig(m[1]), e = entiende(m[1]); if (SOCIAL.test(s) && (e.f || e.dicho)) return `agenda ${m[1].trim()}${/\b(?:hora|horas|hasta|min)\b/.test(s) || e.s === null ? '' : ' por 3 horas'}`; }

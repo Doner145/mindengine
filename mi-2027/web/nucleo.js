@@ -26,7 +26,7 @@ const area = (t, otra = 'otro') => REGLAS.find(([, re]) => re.test(sig(t)))?.[0]
 // "Influencer IA" ahora se llama "Proyecto IA". Se cambia al leer cada documento (agenda, hábitos, prioridades, historial), así vale también para lo viejo.
 const IAV = /influencer ia\b/gi, horasIA = t => { const m = t.match(/: (?:(\d+) h)? ?(?:(\d+) min)?$/); return m ? (+m[1] || 0) * 60 + (+m[2] || 0) : 0; };
 function unNombre(c, d) {
-  const s = d && JSON.stringify(d); if (!s || !/influencer ia\b|"a":"influ"/i.test(s)) return d; const dos = c === 'days' ? d.top?.findIndex(x => x?.au && x.a === 'influ') ?? -1 : -1, r = JSON.parse(s.replace(IAV, 'Proyecto IA').replace(/"a":"influ"/g, '"a":"proyectos"'));
+  const s = d && JSON.stringify(d); if (!s || !/influencer ia\b|"a":"influ"/i.test(s)) return d; const dos = c === 'days' ? d.top?.findIndex(x => x?.au && x.a === 'influ') ?? -1 : -1, r = JSON.parse(s.replace(IAV, 'Proyecto IA').replace(/, Proyecto IA y Proyecto IA/g, ' y Proyecto IA').replace(/Proyecto IA y Proyecto IA/g, 'Proyecto IA').replace(/"a":"influ"/g, '"a":"proyectos"'));
   if (dos >= 0) { const i = r.top.findIndex((x, j) => j !== dos && x?.au && x.a === 'proyectos'); if (i >= 0) { r.top[i].t = 'Proyecto IA: ' + H(horasIA(r.top[i].t) + horasIA(r.top[dos].t)); r.top[dos] = { t: '', d: false }; } }
   if (r.habits) { const V = {}; for (const [id, h] of Object.entries(r.habits).sort((a, b) => a[1].n - b[1].n)) { const k = sig(h.t), y = r.habits[V[k]]; if (y && /^proyecto ia$/.test(k)) { y.days = [...new Set([...y.days, ...h.days])]; delete r.habits[id]; } else V[k] = id; } }
   return r;

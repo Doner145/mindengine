@@ -1159,3 +1159,16 @@ test('"Influencer IA" pasa a llamarse "Proyecto IA" en todo: agenda, hábitos, p
   for (const v of ['hoy', 'hablar', 'semana', 'anio', 'yo']) { await p.click(`[data-v=${v}]`); assert.ok(!/influencer ia/i.test(await p.evaluate(v => document.getElementById(v).textContent.replace('agenda influencer ia', ''), v)), v); }
   assert.equal(await p.evaluate(() => area('Influencer IA')), 'proyectos'); assert.deepEqual(p.errores, []);
 });
+test('Una pregunta sobre la agenda se contesta y nunca crea un evento; "dejar para mañana" habla de lo de hoy', async () => {
+  const cal = { '2027-01-04': { n: 1, v: 1, ev: [['Regar las plantas', 1, 1140, 1170], ['Ordenar cuarto', 0, 960, 1020], ['Ordenar cuarto', 0, 1080, 1140]].map(([t, d, s, e], i) => ({ i: 'z' + i, t, k: '2027-01-0' + (5 + d), s, e, c: '' })) } };
+  const p = await abrir({ rutina: null, ahora: new Date('2027-01-05T11:40:00-05:00'), extra: { ...TIA, cal } }), n = () => p.evaluate(() => JSON.stringify([S.items, S.cal, S.lista])), n0 = await n();
+  const r1 = await digo(p, '¿Qué puedo dejar para mañana?'); assert.match(r1, /De hoy puede dejar para mañana/); assert.match(r1, /Ordenar cuarto, de 16:00 a 17:00/); assert.ok(!/Regar/.test(r1));
+  for (const f of ['eso me toca hoy "regar las plantas"?', '¿eso me toca hoy?', '¿me toca regar las plantas hoy?']) assert.match(await digo(p, f), /No, señor\. Hoy no le toca Regar las plantas\.[^]*mañana, de 19:00 a 19:30/, f);
+  assert.match(await digo(p, '¿me toca regar las plantas mañana?'), /Sí, señor/); assert.match(await digo(p, '¿hasta qué hora es ordenar cuarto?'), /termina hoy a las 19:00/); assert.match(await digo(p, '¿ya pasó ordenar cuarto?'), /Todavía no/);
+  await digo(p, '¿me toca regar las plantas hoy?'); assert.match(await digo(p, '¿y mañana?'), /Sí, señor\. Regar las plantas le toca mañana/, 'sigue hablando de lo mismo');
+  assert.match(await digo(p, 'no entendiste, te pregunté si regar las plantas es hoy'), /No, señor/); assert.match(await digo(p, '¿mañana qué puedo mover?'), /(?:flexible mañana|Mañana no le queda nada que pueda soltar)/);
+  assert.match(await digo(p, '¿hoy tengo dentista?'), /No encuentro "Dentista"/); assert.match(await digo(p, '¿hoy es domingo?'), /No, señor\. Hoy es martes/); assert.match(await digo(p, '¿esto combina con lo otro?'), /señor/);
+  assert.equal(await n(), n0, 'ninguna pregunta cambió nada'); assert.equal(await p.evaluate(() => !!CH.pide), false);
+  await digo(p, '¿me puedes agendar dentista el jueves a las 4 de la tarde?'); assert.equal(await p.evaluate(() => !!CH.pide), true, 'pedirlo con signos sí lo propone');
+  assert.deepEqual(p.errores, []);
+});
