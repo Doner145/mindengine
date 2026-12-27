@@ -1723,6 +1723,7 @@ function ponLetra() { document.documentElement.style.setProperty('--l', +((memor
 function crece() { const q = $('q'); if (!angosto.matches || CSS.supports('field-sizing', 'content')) return q.style.height = ''; q.style.height = '42px'; q.style.height = Math.min(120, q.scrollHeight) + 'px'; }
 angosto.addEventListener('change', () => { ponLetra(); crece(); }); $('q').addEventListener('input', crece);
 ponLetra();
+if (matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) <= 500) try { screen.orientation?.lock?.('portrait')?.catch(() => {}); } catch { /* el navegador no deja: queda el aviso de estilo.css */ }
 draw();
 avisar('Cargando…', null, 0);
 (async () => {
