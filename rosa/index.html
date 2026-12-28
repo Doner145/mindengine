@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rosa de código</title>
-<meta name="claude:search" content="Una rosa 3D formada por decenas de miles de letras de código que crece y florece en directo en el navegador. Se gira arrastrando, se sopla con un toque y se puede cambiar de color. Fondo negro, letras de neón rosa y verde, y un editor que muestra el código que la dibuja. También: flor de código, arte generativo, creative coding, WebGL.">
+<meta name="claude:search" content="Una rosa 3D formada por decenas de miles de letras de código que crece y florece en directo en el navegador. Se gira arrastrando, se sopla con un toque y se elige roja o rosada. Fondo negro, letras de neón rojas, rosas y verdes, y un editor que muestra el código que la dibuja. También: flor de código, arte generativo, creative coding, WebGL.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
 <style>
@@ -83,15 +83,13 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8
 <script id="fuente">
 /* ============ Personaliza aquí ============ */
 const MENSAJE = "";            // texto que aparece cuando la rosa se abre
-const COLOR = "carmesí";       // carmesí, azul, dorada o violeta
+const COLOR = "roja";          // roja o rosada
 
 /* sombra, medio y luz de los pétalos; luego, de los verdes */
 const VERDE = [[0, .11, .08], [.05, .52, .31], [.38, .95, .66]];
 const PALETAS = {
-  "carmesí": [[.26, 0, .05], [.92, .03, .2], [1, .2, .42], ...VERDE],
-  "azul": [[.03, .02, .36], [.08, .2, 1], [.4, .72, 1], ...VERDE],
-  "dorada": [[.34, .07, 0], [1, .36, .03], [1, .74, .28], ...VERDE],
-  "violeta": [[.15, 0, .32], [.5, .09, .98], [.8, .48, 1], ...VERDE],
+  "roja": [[.2, 0, .012], [.8, .002, .035], [1, .055, .1], ...VERDE],
+  "rosada": [[.26, 0, .05], [.92, .03, .2], [1, .2, .42], ...VERDE],
 };
 
 /* ============ La flor ============
@@ -447,7 +445,7 @@ function editor(dt) {
 /* ---------- motor ---------- */
 let programas, texPos, texNor, texAtlas, vaoLamina, vaoLetra, vacio, nIndices, P, N, bases = [], inicio = [];
 let sombraSol, sombraCielo, capas = [], msaa, escala = 1, hdr;
-let paleta = PALETAS[COLOR] ? COLOR : "carmesí";
+let paleta = PALETAS[COLOR] ? COLOR : "roja";
 
 function programa(v, f) {
   const p = gl.createProgram();
