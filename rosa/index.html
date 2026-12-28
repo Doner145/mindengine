@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rosa de código</title>
+<meta name="claude:search" content="Una rosa 3D formada por decenas de miles de letras de código que crece y florece en directo en el navegador. Se gira arrastrando, se sopla con un toque y se puede cambiar de color. Fondo negro, letras de neón rosa y verde, y un editor que muestra el código que la dibuja. También: flor de código, arte generativo, creative coding, WebGL.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--fondo:#000;--panel:#05070b;--barra:#080b10;--raya:#1b242b;--texto:#d6dee6;--gris:#8c98a4;--vivo:#78f0aa}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--fondo);color:var(--texto);font:16px/1.4 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) minmax(210px,31%)}
+#arte{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{outline:2px solid var(--vivo);outline-offset:-2px}
+h1{position:absolute;left:20px;top:16px;margin:0;font-size:17px;font-weight:700;pointer-events:none}
+#pista{position:absolute;left:20px;top:40px;margin:0;font-size:13px;color:var(--gris);pointer-events:none;transition:opacity .8s}
+#mensaje{position:absolute;inset:auto 20px 76px;margin:0;text-align:center;font-size:clamp(20px,4.6vw,32px);font-weight:700;text-wrap:balance;opacity:0;transition:opacity 1.6s;pointer-events:none;text-shadow:0 0 18px #000,0 0 6px #000}
+#mandos{position:absolute;left:0;right:0;bottom:12px;padding:0 14px;display:flex;align-items:center;justify-content:space-between}
+#mandos div{display:flex}
+button{min-width:44px;height:44px;padding:0;border:0;background:none;color:var(--texto);font:inherit;font-size:13px;cursor:pointer;display:grid;place-items:center;border-radius:8px}
+button:focus-visible{outline:2px solid var(--vivo)}
+#colores button::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--c);transition:transform .2s,box-shadow .2s}
+#colores button[aria-pressed=true]::before{transform:scale(1.2);box-shadow:0 0 0 3px #000,0 0 0 5px var(--c)}
+button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sonido[aria-pressed=false] .onda{display:none}
+#sonido[aria-pressed=true] .mudo{display:none}
+#sonido[aria-pressed=true]{color:var(--vivo)}
+#editor{background:var(--panel);border-top:2px solid #2e3a42;display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-size:clamp(10.5px,2.2vw,14px)}
+#editor header,#editor footer{background:var(--barra);display:flex;justify-content:space-between;gap:12px;padding:9px 18px;font-size:13px;white-space:nowrap;border:solid var(--raya);border-width:0 0 1px}
+#editor footer{border-width:1px 0 0;padding-block:7px;color:var(--gris)}
+#funcion{color:#76d0e4}
+#estado{color:var(--vivo)}
+#estado::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:9px;animation:late 1.3s infinite alternate}
+@keyframes late{to{opacity:.3}}
+#ventana{position:relative;overflow:hidden;-webkit-mask:linear-gradient(#0000,#000 28%,#000 72%,#0000);mask:linear-gradient(#0000,#000 28%,#000 72%,#0000)}
+#activa{position:absolute;left:0;right:0;top:var(--c,50%);height:1.7em;margin-top:-.85em;background:#0a201c;border-left:4px solid var(--vivo)}
+#codigo{position:absolute;left:0;top:var(--c,50%);margin-top:-.85em;white-space:pre}
+#codigo div{height:1.7em;line-height:1.7em;opacity:.42}
+#codigo .hecha{opacity:1}
+#codigo i{display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#5c6672;font-style:normal}
+#codigo .ahora i{color:var(--vivo)}
+#codigo span{display:inline-block}
+#codigo .ahora span{-webkit-mask:linear-gradient(90deg,#000 var(--n),#0006 0);mask:linear-gradient(90deg,#000 var(--n),#0006 0)}
+#codigo b{font-weight:400}
+#codigo u{text-decoration:none;color:#5fbd86;padding-left:1.4em;visibility:hidden}
+#codigo .hecha u{visibility:visible}
+.k{color:#b48ef0}.f{color:#76d0e4}.n{color:#96e2c4}.c{color:#80909c}
+#cursor{position:absolute;left:0;top:var(--c,50%);width:.6em;height:1.3em;margin-top:-.65em;background:var(--vivo)}
+#barra{color:#b48ef0}
+#fallo{position:absolute;inset:0;display:grid;place-content:center;padding:24px;text-align:center;background:#000}
+[hidden]{display:none!important}
+@media(min-width:900px) and (min-aspect-ratio:11/10){
+ body{grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(420px,38%)}
+ #editor{--c:36%;border-top:0;border-left:2px solid #2e3a42}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="arte">
+ <canvas id="lienzo" tabindex="0" role="img" aria-label="Rosa tridimensional hecha de letras. Flechas para girarla, espacio para soplar."></canvas>
+ <h1>Rosa de código</h1>
+ <p id="pista">Arrástrala para girarla. Tócala para soplar.</p>
+ <p id="mensaje"></p>
+ <div id="mandos">
+  <div id="colores" role="group" aria-label="Color de la rosa"></div>
+  <div>
+   <button id="sonido" aria-pressed="false" aria-label="Sonido"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.500 9.500z"/><path class="onda" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="mudo" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+   <button id="otra" aria-label="Florecer otra vez"><svg viewBox="0 0 24 24"><path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500M4.500 4v4h4"/></svg></button>
+  </div>
+ </div>
+ <p id="fallo" hidden>Este navegador no puede dibujar en 3D (necesita WebGL 2). Prueba a abrir el enlace en Chrome, Safari o Firefox actualizados.</p>
+</main>
+<section id="editor" aria-label="Código que dibuja la rosa">
+ <header><span id="funcion"></span><span id="estado"></span></header>
+ <div id="ventana" aria-hidden="true"><div id="activa"></div><div id="codigo"></div><div id="cursor"></div></div>
+ <footer><span id="ritmo"></span><span id="barra"></span><span id="cuenta"></span></footer>
+</section>
+
+<script id="fuente">
+/* ============ Personaliza aquí ============ */
+const MENSAJE = "";            // texto que aparece cuando la rosa se abre
+const COLOR = "carmesí";       // carmesí, azul, dorada o violeta
+
+/* sombra, medio y luz de los pétalos; luego, de los verdes */
+const VERDE = [[0, .11, .08], [.05, .52, .31], [.38, .95, .66]];
+const PALETAS = {
+  "carmesí": [[.26, 0, .05], [.92, .03, .2], [1, .2, .42], ...VERDE],
+  "azul": [[.03, .02, .36], [.08, .2, 1], [.4, .72, 1], ...VERDE],
+  "dorada": [[.34, .07, 0], [1, .36, .03], [1, .74, .28], ...VERDE],
+  "violeta": [[.15, 0, .32], [.5, .09, .98], [.8, .48, 1], ...VERDE],
+};
+
+/* ============ La flor ============
+   Lo que va detrás de la marca vacía de comentario anota valores
+   para el editor; el editor no lo enseña. */
+const PETALOS = 48, AUREO = Math.PI * (3 - Math.sqrt(5));
+const TALLO = 2.75, FIN = 16;
+const { sin, cos, exp, abs, PI, floor, min, max, hypot } = Math;
+const V = {};
+const mezcla = (a, b, x) => a + (b - a) * x;
+const suave = (a, b, x) => {
+  x = min(max((x - a) / (b - a), 0), 1);
+  return x * x * x * (x * (6 * x - 15) + 10);
+};
+const curva = y => -.1 * sin(1.15 * y) - .004 * y * y;
+
+// [láminas, pasos a lo largo del renglón, pasos hacia arriba, letra]
+const FORMAS = [
+  { n: PETALOS, nu: 25, nv: 25, letra: .0355, crece: petalo },
+  { n: 3, nu: 45, nv: 11, letra: .036, crece: hoja },
+  { n: 5, nu: 11, nv: 19, letra: .034, crece: sepalo },
+  { n: 1, nu: 61, nv: 13, letra: .034, crece: tallo },
+];
+
+// un tubo curvo: renglones que trepan hacia la flor
+function tallo(n, flor, poner) {
+  for (let i = 0; i < 61; i++) {
+    const y = mezcla(-TALLO, .02, i / 60); /**/V.y = y
+    const x = curva(y); /**/V.x = x
+    const z = .05 * sin(1.4 * y); /**/V.z = z
+    const grosor = .052 + .045 * suave(-.25, .02, y); /**/V.grosor = grosor
+    for (let j = 0; j < 13; j++) {
+      const a = j / 12 * 2 * PI; /**/V.a = a
+      poner(i, j, x + grosor * sin(a), y, z + grosor * cos(a));
+    }
+  }
+}
+
+// tres hojas: suben, se arquean y caen por su peso
+function hoja(n, flor, poner) {
+  const nace = [-1.02, -1.42, -2.02][n]; /**/V.nace = nace
+  const rumbo = [1.15, -1.3, .75][n]; /**/V.rumbo = rumbo
+  const largo = [1.18, 1.3, .92][n]; /**/V.largo = largo
+  let lejos = .04, sube = nace;
+  for (let i = 0; i < 45; i++) {
+    const u = i / 44; /**/V.u = u
+    // el nervio pasa de subir a caer
+    const cae = .95 - 2.35 * u ** 1.15; /**/V.cae = cae
+    lejos += cos(cae) * largo / 45;
+    sube += sin(cae) * largo / 45;
+    const sierra = 1 + .09 * abs(u * 13 % 1 - .5); /**/V.sierra = sierra
+    const panza = sin(PI * u ** .8 * .999) ** .85; /**/V.panza = panza
+    const ancho = .25 * largo * panza * sierra + .012; /**/V.ancho = ancho
+    for (let j = 0; j < 11; j++) {
+      const s = j / 5 - 1; /**/V.s = s
+      const x = lejos * sin(rumbo) + s * ancho * cos(rumbo); /**/V.x = x
+      const z = lejos * cos(rumbo) - s * ancho * sin(rumbo); /**/V.z = z
+      // un pliegue en V a lo largo del nervio
+      poner(i, j, x + curva(nace), sube + .42 * abs(s) * ancho, z);
+    }
+  }
+}
+
+// pétalos en espiral áurea, del capullo a la flor abierta
+function petalo(n, flor, poner) {
+  const k = n / (PETALOS - 1); /**/V.k = k
+  const fuera = sin(k * PI / 2); /**/V.fuera = fuera
+  // ningún pétalo es igual a otro
+  const capricho = sin(n * 12.9898) * cos(n * 4.1414); /**/V.capricho = capricho
+  // los de fuera se abren antes que los del corazón
+  const abre = suave(0, .62, flor - .38 * (1 - k)); /**/V.abre = abre
+  const base = mezcla(15, 6.2 - 1.2 * abre, fuera); /**/V.base = base
+  const cae = fuera ** 1.6 * (.8 + .06 * capricho); /**/V.cae = cae
+  const riza = mezcla(.25, 1.25, fuera ** 1.6) * abre; /**/V.riza = riza
+  const abrazo = mezcla(1.6, .78, k ** .6); /**/V.abrazo = abrazo
+  const talla = mezcla(.78, 1.34, fuera) * (1 + .06 * capricho); /**/V.talla = talla
+  for (let i = 0; i < 25; i++) {
+    const s = i / 12 - 1; /**/V.s = s
+    // borde redondeado, con una punta leve en el centro
+    const punta = .05 * exp(-((s / .2) ** 2)); /**/V.punta = punta
+    const largo = talla * (1 - .36 * abs(s) ** 2.4 + punta); /**/V.largo = largo
+    const labio = riza * (1 - .35 * s * s); /**/V.labio = labio
+    let radio = .015, alto = .05 * (1 - k);
+    // caminar por el pétalo: integrar su inclinación
+    for (let j = 0; j < 25; j++) {
+      const v = j / 24; /**/V.v = v
+      const copa = 1.5 * exp(-v * base); /**/V.copa = copa
+      const cierra = -.62 * (1 - abre) * suave(.25, 1, v); /**/V.cierra = cierra
+      const vuelta = labio * suave(.6, 1.1, v); /**/V.vuelta = vuelta
+      const angulo = copa + cae * abre + cierra + vuelta; /**/V.angulo = angulo
+      radio += sin(angulo) * largo / 25; /**/V.radio = radio
+      alto += cos(angulo) * largo / 25; /**/V.alto = alto
+      // cada uno mete un lado bajo su vecino
+      const r = radio + .075 * s * v * (.25 + k); /**/V.r = r
+      const onda = sin(3.4 * s + 7 * capricho) * v ** 3; /**/V.onda = onda
+      const giro = n * AUREO + .4 + s * abrazo * (1 - .15 * v * v); /**/V.giro = giro
+      const y = alto + .055 * k * abre * onda; /**/V.y = y
+      poner(i, j, r * sin(giro), y, r * cos(giro));
+    }
+  }
+}
+
+// cinco sépalos que se rinden cuando la rosa se abre
+function sepalo(n, flor, poner) {
+  const giro = n * 2 * PI / 5 + .5;
+  for (let i = 0; i < 11; i++) {
+    const s = i / 5 - 1;
+    let r = .05, y = -.02;
+    for (let j = 0; j < 19; j++) {
+      const v = j / 18;
+      const angulo = mezcla(.95, 1.75, flor) + .85 * v * v - .5 * exp(-9 * v);
+      r += sin(angulo) * .66 / 19;
+      y += cos(angulo) * .66 / 19;
+      const ancho = .17 * sin(PI * v ** .62 * .999) ** .8 + .004;
+      poner(i, j, r * sin(giro) + s * ancho * cos(giro),
+        y + .25 * ancho * s * s, r * cos(giro) - s * ancho * sin(giro));
+    }
+  }
+}
+
+// cuándo brota cada punto: de abajo arriba, de dentro afuera
+function nacer(grupo, n, u, v) {
+  if (grupo === 3) return -.45 + 2.2 * u;
+  if (grupo === 1) return 1.5 + .35 * (2 - n) + 1.3 * u;
+  if (grupo === 2) return 2.8 + .8 * v + .05 * n;
+  return 2.8 + 2 * v + n / PETALOS;
+}
+
+// reparte renglones de texto sobre una lámina curva
+function componer(P, base, nu, nv, letra, alReves, desde) {
+  const lejos = (a, b) => hypot(P[a * 4] - P[b * 4],
+    P[a * 4 + 1] - P[b * 4 + 1], P[a * 4 + 2] - P[b * 4 + 2]);
+  const medio = base + (nu >> 1) * nv; /**/V.medio = medio
+  const alzada = [0], letras = [];
+  for (let j = 1; j < nv; j++)
+    alzada.push(alzada[j - 1] + lejos(medio + j, medio + j - 1));
+  const renglones = max(floor(alzada[nv - 1] / letra), 2); /**/V.renglones = renglones
+  const paso = alzada[nv - 1] / renglones; /**/V.paso = paso
+  let j = 0;
+  for (let r = 0; r < renglones; r++) {
+    const altura = (r + .5) * paso; /**/V.altura = altura
+    while (j < nv - 2 && alzada[j + 1] < altura) j++;
+    const tramo = alzada[j + 1] - alzada[j]; /**/V.tramo = tramo
+    const fila = j + (altura - alzada[j]) / tramo; /**/V.fila = fila
+    if (fila < desde * (nv - 1)) continue;
+    // avanzar por el renglón, letra a letra
+    let falta = .5;
+    for (let i = 0; i < nu - 1; i++) {
+      const a = base + i * nv + j; /**/V.a = a
+      // donde el pétalo se estrecha, la letra encoge
+      const cabe = paso * lejos(a, a + 1) / tramo; /**/V.cabe = cabe
+      const alto = min(max(cabe, .45 * letra), 1.15 * letra); /**/V.alto = alto
+      const caben = lejos(a, a + nv) / (alto * .56); /**/V.caben = caben
+      let x = falta;
+      for (; x < caben; x++) letras.push(i + x / caben, fila, alto);
+      falta = x - caben;
+    }
+  }
+  if (alReves) letras.alReves = true;
+  return letras;
+}
+</script>
+<script type="x-shader" id="comun">#version 300 es
+precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow; precision highp sampler2DArray;
+uniform sampler2D uPos, uNor;
+uniform sampler2DShadow uSol, uCielo;
+uniform vec3 uOjo, uR[3], uBase[30], uTono[6];
+uniform vec2 uF;
+uniform float uT, uVaiven, uSoplo;
+float suave(float a, float b, float x) { x = clamp((x - a) / (b - a), 0., 1.); return x*x*x*(x*(6.*x - 15.) + 10.); }
+ivec2 celda(int i) { return ivec2(i & 1023, i >> 10); }
+vec3 punto(int i) { vec3 p = texelFetch(uPos, celda(i), 0).xyz; p.x += uVaiven * suave(-2.75, .8, p.y); return p; }
+vec4 proyectar(vec3 p, float sesgo) {
+  p -= uOjo;
+  float w = -dot(p, uR[2]), c = w * (1. - sesgo);
+  return vec4(dot(p, uR[0]) * uF.x, dot(p, uR[1]) * uF.y, w * (1.5 - 60. / (8. * c)), w);
+}
+vec3 desdeLuz(int l, vec3 p) {
+  p -= vec3(0, -.75, 0);
+  return vec3(dot(p, uBase[l*3]) / 4.6 + .5, dot(p, uBase[l*3 + 1]) / 4.6 + .5, .5 - dot(p, uBase[l*3 + 2]) / 8.);
+}
+float sol(vec3 p) {
+  vec3 q = desdeLuz(0, p); q.z -= .0032; float s = 0.;
+  for (int i = 0; i < 4; i++) s += texture(uSol, q + vec3(float(i & 1) - .5, float(i >> 1) - .5, 0) * .0032);
+  return s * .25;
+}
+float cielo(vec3 p) {
+  float s = 0., m = 0.;
+  for (int l = 1; l < 10; l++) {
+    vec3 q = desdeLuz(l, p); q.z -= .0055;
+    float w = .4 + .6 * max(uBase[l*3 + 2].y, 0.);
+    s += w * texture(uCielo, vec3((q.xy + vec2((l-1) % 3, (l-1) / 3)) / 3., q.z)); m += w;
+  }
+  return s / m;
+}
+/* terciopelo: oscuro en los pliegues, encendido en los bordes */
+vec3 tinte(float grupo, float k, float v, vec3 n, vec3 p) {
+  vec3 vista = normalize(uOjo - p), luz = uBase[2];
+  n *= sign(dot(n, vista));
+  float d = dot(n, luz), s = sol(p), c = pow(cielo(p), 1.5);
+  float canto = pow(1. - abs(dot(n, vista)), 2.);
+  float e = .03 + .3*c + .78*max(d*.85 + .15, 0.)*s + .3*max(-d, 0.)*s + .3*canto*c;
+  int b = grupo < .5 ? 0 : 3;
+  if (b == 0) e *= (.5 + .7*suave(.62, 1., v)) * mix(.8, 1., suave(0., .4, k)); else e *= .95;
+  return mix(mix(uTono[b], uTono[b+1], suave(0., .42, e)), uTono[b+2], suave(.34, 1.1, e)) * (.1 + 1.15*e);
+}
+vec3 remolino(vec3 p, float t) {
+  return vec3(sin(2.1*p.y + .7*t) + cos(1.7*p.z - .4*t), sin(1.9*p.z + .5*t) + cos(2.3*p.x + .6*t), sin(2.2*p.x - .6*t) + cos(1.8*p.y + .3*t));
+}
+</script>
+<script type="x-shader" id="laminaV">
+in vec4 aDato; uniform int uLuz; out vec3 vColor; out float vForma;
+void main() {
+  vec3 p = punto(gl_VertexID);
+  vForma = suave(.75, 1.5, uT - aDato.w);
+  vColor = vec3(0);
+  if (uLuz >= 0) { gl_Position = vec4(desdeLuz(uLuz, p) * 2. - 1., 1); return; }
+  vColor = tinte(aDato.x, aDato.y, aDato.z, texelFetch(uNor, celda(gl_VertexID), 0).xyz, p) * .085;
+  gl_Position = proyectar(p, 0.);
+}
+</script>
+<script type="x-shader" id="laminaF">#version 300 es
+precision highp float; in vec3 vColor; in float vForma; out vec4 o;
+void main() { if (vForma < .5) discard; o = vec4(vColor, 1); }
+</script>
+<script type="x-shader" id="letraV">
+in vec4 a0, a1, a2, a3; out vec3 vUV; out vec4 vColor;
+// suelta letras: se despegan, suben y se disuelven
+vec3 deriva(vec3 casa, vec3 normal, vec4 azar, float edad) {
+  float a = max(edad, 0.);
+  vec3 empuje = normal * (.2 + .25 * azar.y) * a;
+  vec3 subida = vec3(0, .1, 0) * pow(a, 1.4);
+  vec3 lugar = casa * 1.4 + azar.xyz * 3.;
+  vec3 viento = .09 * a * remolino(lugar, .6 * uT);
+  return casa + empuje + subida + viento;
+}
+void main() {
+  int i = int(a0.x), st = int(a0.y); float g = a1.z;
+  vec3 A = punto(i), B = punto(i + st), C = punto(i + 1), D = punto(i + st + 1);
+  vec3 casa = mix(mix(A, B, a0.z), mix(C, D, a0.z), a0.w);
+  vec3 nor = normalize(mix(mix(texelFetch(uNor, celda(i), 0).xyz, texelFetch(uNor, celda(i + st), 0).xyz, a0.z),
+    mix(texelFetch(uNor, celda(i + 1), 0).xyz, texelFetch(uNor, celda(i + st + 1), 0).xyz, a0.z), a0.w));
+  vec3 du = mix(B - A, D - C, a0.w);
+  vec3 der = normalize(du - nor * dot(du, nor)), arr = cross(nor, der);
+  der *= a1.w;
+  float edad = uT - a2.z, falta = 1. - suave(0., 1.5, edad), alfa = suave(0., .5, edad);
+  vec3 color = tinte(g, a2.x, a2.y, nor, casa) * (.72 + .46 * a3.w);
+  // llegada: suben en espiral por el tallo hasta su sitio
+  float lejos = g < .5 ? 1. : g < 1.5 ? .45 : g < 2.5 ? .4 : .3;
+  float giro = 6.28*a3.x + 2.6*falta, radio = .1 + .55*a3.y*a3.y;
+  vec3 desvio = vec3(radio*cos(giro), -.25 - 1.5*a3.z, radio*sin(giro)) - casa * vec3(.55, 0, .55);
+  vec3 lugar = casa + falta * lejos * (desvio + .1 * remolino(casa * 1.5, uT));
+  // unas pocas se sueltan, se disuelven y vuelven a brotar
+  float suelta = uT > a2.w ? mod(uT - a2.w, 15.) : 0., vuelo = suave(0., 1.2, suelta);
+  if (suelta > 5.) { vuelo = 0.; alfa *= suave(5., 6.5, suelta); }
+  else { lugar = deriva(lugar, nor, a3, suelta); alfa *= suave(3.6, 1.4, suelta); }
+  // soplido: todo se levanta un momento y vuelve
+  float b = uT - uSoplo - .7*a3.y; b = suave(0., .9, b) * (1. - suave(1.1, 3.2, b)) * (g < .5 ? 1. : .35) * step(.25, a3.x);
+  lugar += b * (nor * (.1 + .5*a3.z*a3.z) + vec3(0, .18*a3.w, 0) + .16 * remolino(casa * 1.6 + a3.xyz, uT));
+  float gira = 5.*falta*(a3.x - .5) + 4.*vuelo*(a3.z - .3) + 3.*b*(a3.w - .5), c = cos(gira), s = sin(gira);
+  vec3 d2 = der*c + arr*s; arr = arr*c - der*s;
+  float libre = clamp(falta*2. + vuelo*1.5 + b*1.2, 0., 1.);
+  der = normalize(mix(d2, uR[0]*c + uR[1]*s, libre));
+  arr = normalize(mix(arr, uR[1]*c - uR[0]*s, libre));
+  vec3 chispa = uTono[g < .5 ? 1 : 4] * (.08 + .85*pow(a3.w, 2.2));
+  color = mix(color, chispa, libre * mix(.8, .35, b));
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
+  vUV = vec3(q.x*.5 + .5, .5 - q.y*.5, a1.y);
+  vColor = vec4(color, alfa);
+  gl_Position = alfa < .004 ? vec4(2, 2, 2, 1) : proyectar(lugar + a1.x * (der*q.x*.36 + arr*q.y*.6), .0026);
+}
+</script>
+<script type="x-shader" id="letraF">#version 300 es
+precision highp float; precision highp sampler2DArray; uniform sampler2DArray uAtlas; in vec3 vUV; in vec4 vColor; out vec4 o;
+void main() { float a = min(texture(uAtlas, vUV, -.6).r * 1.15, 1.) * vColor.a; if (a < .01) discard; o = vec4(vColor.rgb, a); }
+</script>
+<script type="x-shader" id="planoV">#version 300 es
+out vec2 uv; void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(uv * 2. - 1., 0, 1); }
+</script>
+<script type="x-shader" id="mediaF">#version 300 es
+precision highp float; uniform sampler2D uA; uniform vec2 uP; uniform float uPeso; in vec2 uv; out vec4 o;
+void main() { vec3 s = texture(uA, uv).rgb * 4.; for (int i = 0; i < 4; i++) { vec2 d = vec2(i & 1, i >> 1) * 2. - 1.;
+  s += texture(uA, uv + d * uP).rgb * 2. + texture(uA, uv + vec2(d.x * float(i < 2), d.x * float(i > 1)) * uP * 2.).rgb; } o = vec4(s / 16. * uPeso, 1); }
+</script>
+<script type="x-shader" id="finalF">#version 300 es
+precision highp float; uniform sampler2D uA, uB; in vec2 uv; out vec4 o;
+void main() { vec3 x = (texture(uA, uv).rgb * 1.12 + texture(uB, uv).rgb) * 1.1; x = pow(1. - exp(-1.35 * x), vec3(.8));
+  o = vec4(x + fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) / 255. - .5 / 255., 1); }
+</script>
+
+<script id="motor">
+{
+const $ = id => document.getElementById(id);
+const lienzo = $("lienzo");
+const gl = lienzo.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+const quieto = matchMedia("(prefers-reduced-motion:reduce)").matches;
+let t = 0, soplo = -99, total = 0;
+
+/* ---------- editor ---------- */
+const textos = [$("fuente"), $("letraV"), $("motor")].map(e => e.textContent);
+const paginas = [];
+function pagina(nombre, estado, dura, cabecera) {
+  const todo = textos.find(x => x.includes("\n" + cabecera)), ini = todo.indexOf("\n" + cabecera) + 1;
+  const lineas = todo.slice(ini, todo.indexOf("\n}", ini) + 2).split("\n");
+  // el número de línea es el real dentro de su bloque
+  const n0 = todo.slice(0, ini).split("\n").length;
+  paginas.push({ nombre, estado, dura, filas: lineas.map((l, i) => {
+    const limpia = l.replace(/ *\/\*\*\/.*$/, "");
+    return { n: n0 + i, largo: limpia.length, texto: limpia, ve: (l.match(/\/\*\*\/V\.(\w+)/) || [])[1] };
+  }) });
+}
+pagina("tallo", "crece el tallo", 1.7, "function tallo");
+pagina("hoja", "brotan las hojas", 1.9, "function hoja");
+pagina("petalo", "nacen los pétalos", 3.6, "function petalo");
+pagina("componer", "componiendo texto", 2.4, "function componer");
+pagina("deriva", "soltando letras", 2, "vec3 deriva");
+pagina("cuadro", "dibujando en directo", 5, "function cuadro");
+
+const seguro = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const pintar = l => seguro(l).replace(/(\/\/.*)|\b(const|let|function|for|if|else|return|while|continue|float|vec3|vec4|void)\b|\b([a-zA-Z_]\w*)(?=\()|(?<![\w#])(\d*\.?\d+)\b/g,
+  (m, c, k, f, n) => c ? `<b class=c>${m}</b>` : k ? `<b class=k>${m}</b>` : f ? `<b class=f>${m}</b>` : n ? `<b class=n>${m}</b>` : m);
+let paginaVista = -1, lineaVista = -1, divs = [], reloj = 0;
+function editor(dt) {
+  reloj += dt;
+  // la primera vuelta cuenta cómo nace; después, solo lo que sigue ocurriendo
+  const nace = 7.2, sigue = paginas.slice(3).reduce((s, p) => s + p.dura, 0);
+  let r = reloj < nace ? reloj : nace + (reloj - nace) % sigue, p = 0;
+  while (r >= paginas[p].dura) r -= paginas[p++].dura;
+  const pag = paginas[p], x = min(r / pag.dura * 1.04, .9999) * pag.filas.length, i = floor(x), f = pag.filas[i];
+  if (p !== paginaVista) {
+    paginaVista = p; lineaVista = -1;
+    $("funcion").textContent = pag.nombre + "()"; $("estado").textContent = pag.estado;
+    $("codigo").innerHTML = pag.filas.map(f => `<div><i>${f.n}</i><span>${pintar(f.texto) || " "}</span><u></u></div>`).join("");
+    divs = [...$("codigo").children];
+  }
+  if (i !== lineaVista) {
+    if (i < lineaVista) divs.forEach(d => d.className = "");
+    for (let j = max(lineaVista, 0); j < i; j++) {
+      divs[j].className = "hecha";
+      const v = V[pag.filas[j].ve];
+      if (v !== undefined) divs[j].lastChild.textContent = "→ " + (Number.isInteger(v) ? v : v.toFixed(3));
+    }
+    divs[i].className = "ahora"; divs[i].style.opacity = 1;
+    lineaVista = i;
+  }
+  const n = Math.ceil(f.largo * min((x - i) * 1.7, 1));
+  divs[i].style.setProperty("--n", n + "ch");
+  const baja = i ? 1.7 * (1 - min((x - i) * 3.5, 1)) : 0;
+  $("codigo").style.transform = `translateY(${baja - 1.7 * i}em)`;
+  $("cursor").style.transform = `translate(calc(3.4em + ${n}ch + 2px),${baja}em)`;
+}
+
+/* ---------- motor ---------- */
+let programas, texPos, texNor, texAtlas, vaoLamina, vaoLetra, vacio, nIndices, P, N, bases = [], inicio = [];
+let sombraSol, sombraCielo, capas = [], msaa, escala = 1, hdr;
+let paleta = PALETAS[COLOR] ? COLOR : "carmesí";
+
+function programa(v, f) {
+  const p = gl.createProgram();
+  for (const [tipo, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+    const s = gl.createShader(tipo);
+    gl.shaderSource(s, src.trim()); gl.compileShader(s); gl.attachShader(p, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+  }
+  ["a0", "a1", "a2", "a3"].forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.bindAttribLocation(p, 0, "aDato");
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  const u = {}, cuantos = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < cuantos; i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace("[0]", "")] = gl.getUniformLocation(p, n); }
+  return { p, u };
+}
+function textura(tipo, filtro, borde = gl.CLAMP_TO_EDGE) {
+  const x = gl.createTexture(); gl.bindTexture(tipo, x);
+  gl.texParameteri(tipo, gl.TEXTURE_MIN_FILTER, filtro); gl.texParameteri(tipo, gl.TEXTURE_MAG_FILTER, filtro === gl.LINEAR_MIPMAP_LINEAR ? gl.LINEAR : filtro);
+  gl.texParameteri(tipo, gl.TEXTURE_WRAP_S, borde); gl.texParameteri(tipo, gl.TEXTURE_WRAP_T, borde);
+  return x;
+}
+
+/* evalúa la flor entera y sus normales */
+let filas;
+function modelar(flor, soloFlor) {
+  FORMAS.forEach((f, g) => {
+    if (soloFlor && (g === 1 || g === 3)) return;
+    const { n, nu, nv } = f;
+    for (let h = 0; h < n; h++) {
+      const b = inicio[g] + h * nu * nv;
+      f.crece(h, flor, (i, j, x, y, z) => { const q = (b + i * nv + j) * 4; P[q] = x; P[q + 1] = y; P[q + 2] = z; });
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+        const q = (b + i * nv + j) * 4;
+        const a = i ? q - nv * 4 : q, c = i < nu - 1 ? q + nv * 4 : q, d = j ? q - 4 : q, e = j < nv - 1 ? q + 4 : q;
+        const ux = P[c] - P[a], uy = P[c + 1] - P[a + 1], uz = P[c + 2] - P[a + 2];
+        const vx = P[e] - P[d], vy = P[e + 1] - P[d + 1], vz = P[e + 2] - P[d + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        N[q] = nx * l; N[q + 1] = ny * l; N[q + 2] = nz * l;
+      }
+    }
+  });
+}
+function subir() {
+  for (const [x, d] of [[texPos, P], [texNor, N]]) {
+    gl.bindTexture(gl.TEXTURE_2D, x);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, filas, gl.RGBA, gl.FLOAT, d);
+  }
+}
+
+function preparar() {
+  const comun = $("comun").textContent, T = id => $(id).textContent;
+  programas = {
+    lamina: programa(comun + T("laminaV"), T("laminaF")), letra: programa(comun + T("letraV"), T("letraF")),
+    media: programa(T("planoV"), T("mediaF")), final: programa(T("planoV"), T("finalF")),
+  };
+  let puntos = 0;
+  FORMAS.forEach((f, g) => { inicio[g] = puntos; puntos += f.n * f.nu * f.nv; });
+  filas = Math.ceil(puntos / 1024);
+  P = new Float32Array(filas * 4096); N = new Float32Array(filas * 4096);
+  modelar(1);
+  /* con la flor ya abierta, decide dónde vive cada letra */
+  const indices = [], dato = new Float32Array(puntos * 4), L = [];
+  let semilla = 7;
+  const azar = () => { semilla = semilla + 0x6D2B79F5 | 0; let x = Math.imul(semilla ^ semilla >>> 15, 1 | semilla); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+  const tinta = textos[0].replace(/\/\*\*\/.*/g, "").replace(/[^!-~]/g, "");
+  FORMAS.forEach((f, g) => {
+    const { n, nu, nv } = f;
+    for (let h = 0; h < n; h++) {
+      const b = inicio[g] + h * nu * nv, k = h / max(n - 1, 1), dentro = g === 0 && k > .35;
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+        const q = b + i * nv + j;
+        dato.set([g, k, j / (nv - 1), nacer(g, h, i / (nu - 1), j / (nv - 1))], q * 4);
+        if (i < nu - 1 && j < nv - 1) indices.push(q, q + nv, q + nv + 1, q, q + nv + 1, q + 1);
+      }
+      const m = componer(P, b, nu, nv, f.letra, dentro, g ? 0 : .1), cuantas = m.length / 3;
+      for (let c = 0; c < cuantas; c++) {
+        const u = m[c * 3], v = m[c * 3 + 1], i = min(floor(u), nu - 2), j = min(floor(v), nv - 2);
+        const a = [azar(), azar(), azar(), azar()];
+        // en los pétalos abiertos el texto se lee desde dentro
+        const orden = dentro ? 1e6 - c : c, letra = tinta.charCodeAt(((orden + total) % tinta.length + tinta.length) % tinta.length) - 33;
+        const suelta = a[0] < .1 && (g === 0 || a[1] < .25) ? 9 + 15 * azar() : 1e9;
+        L.push(b + i * nv + j, nv, u - i, v - j, m[c * 3 + 2], letra, g, dentro ? -1 : 1,
+          k, v / (nv - 1), nacer(g, h, u / (nu - 1), v / (nv - 1)) + .45 * a[3] ** 2, suelta, ...a);
+      }
+      total += cuantas;
+    }
+  });
+  const bufer = (tipo, d) => { gl.bindBuffer(tipo, gl.createBuffer()); gl.bufferData(tipo, d, gl.STATIC_DRAW); };
+  nIndices = indices.length;
+  nacimientos = Float32Array.from({ length: total }, (_, i) => L[i * 16 + 10]).sort();
+  vaoLamina = gl.createVertexArray(); gl.bindVertexArray(vaoLamina);
+  bufer(gl.ARRAY_BUFFER, dato); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+  bufer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(indices));
+  vaoLetra = gl.createVertexArray(); gl.bindVertexArray(vaoLetra);
+  bufer(gl.ARRAY_BUFFER, new Float32Array(L));
+  for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(i, 1); }
+  vacio = gl.createVertexArray(); gl.bindVertexArray(vacio);
+  texPos = textura(gl.TEXTURE_2D, gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 1024, filas);
+  texNor = textura(gl.TEXTURE_2D, gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 1024, filas);
+  /* una lámina por cada letra visible del teclado */
+  const c = document.createElement("canvas"); c.width = 48; c.height = 80 * 94;
+  const d = c.getContext("2d", { willReadFrequently: true });
+  d.font = '700 64px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace'; d.textAlign = "center"; d.fillStyle = "#fff";
+  for (let i = 0; i < 94; i++) d.fillText(String.fromCharCode(33 + i), 24, i * 80 + 60);
+  const px = d.getImageData(0, 0, 48, c.height).data, gris = new Uint8Array(px.length / 4);
+  for (let i = 0; i < gris.length; i++) gris[i] = px[i * 4 + 3];
+  texAtlas = textura(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.R8, 48, 80, 94);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 48, 80, 94, gl.RED, gl.UNSIGNED_BYTE, gris);
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  /* una luz principal y nueve repartidas por el cielo */
+  const luces = [[-.55, .95, .75]];
+  for (let i = .5; i < 9; i++) { const y = 1 - 1.15 * i / 9, r = Math.sqrt(1 - y * y); luces.push([r * cos(i * AUREO), y, r * sin(i * AUREO)]); }
+  const uni = v => { const l = hypot(...v); return v.map(x => x / l); }, cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (const l of luces) { const z = uni(l), x = uni(cruz([.01, 1, .02], z)); bases.push(...x, ...cruz(z, x), ...z); }
+  const mapa = lado => {
+    const tex = textura(gl.TEXTURE_2D, gl.LINEAR);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, lado, lado);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.NONE]); gl.clear(gl.DEPTH_BUFFER_BIT);
+    return { tex, fbo, lado };
+  };
+  sombraSol = mapa(1024); sombraCielo = mapa(768);
+  hdr = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+}
+
+/* lienzos intermedios: el grande con suavizado y cinco más para el halo */
+function medir() {
+  porMedir = false;
+  const r = $("arte").getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const d = min(devicePixelRatio || 1, 3, Math.sqrt(2.6e6 / (r.width * r.height))) * escala;
+  const w = max(floor(r.width * d), 16), h = max(floor(r.height * d), 16);
+  if (capas[0] && lienzo.width === w && lienzo.height === h) return;
+  lienzo.width = w; lienzo.height = h;
+  for (const c of capas) { gl.deleteTexture(c.tex); gl.deleteFramebuffer(c.fbo); }
+  if (msaa) { gl.deleteFramebuffer(msaa.fbo); msaa.r.forEach(x => gl.deleteRenderbuffer(x)); }
+  const formato = hdr ? gl.RGBA16F : gl.RGBA8;
+  capas = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const cw = max(w >> i, 2), ch = max(h >> i, 2), tex = textura(gl.TEXTURE_2D, gl.LINEAR), fbo = gl.createFramebuffer();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, formato, cw, ch);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fbo, w: cw, h: ch };
+  });
+  const fbo = gl.createFramebuffer(), rs = [gl.createRenderbuffer(), gl.createRenderbuffer()];
+  const muestras = min(4, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, formato, gl.SAMPLES) || [0]).slice(0, 1));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  [[formato, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([f, a], i) => {
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rs[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, muestras, f, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, a, gl.RENDERBUFFER, rs[i]);
+  });
+  msaa = { fbo, r: rs };
+}
+
+/* ---------- cámara y gestos ---------- */
+let giro = 0, alza = 0, impulso = 0, R, ojo;
+function camara() {
+  const sube = suave(.5, 5, t), asoma = suave(5.2, 11.5, t);
+  const mira = [0, mezcla(-1.7, -.72, sube) + .2 * asoma, 0];
+  const a = -.42 + .052 * t + giro, c = min(max(mezcla(.08, .5, asoma) + alza, -.5), 1.35);
+  const lejos = mezcla(7.6, 9.3, sube) - .75 * asoma;
+  const z = [sin(a) * cos(c), sin(c), cos(a) * cos(c)], x = [cos(a), 0, -sin(a)];
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  R = [...x, ...y, ...z]; ojo = z.map((q, i) => mira[i] + q * lejos);
+}
+const dedos = new Map();
+let recorrido = 0, usado = false;
+const usar = () => { if (!usado) { usado = true; $("pista").style.opacity = 0; } };
+const soplar = () => { if (t > 6.5) { soplo = t; susurro(); usar(); } };
+lienzo.addEventListener("pointerdown", e => { lienzo.setPointerCapture(e.pointerId); dedos.set(e.pointerId, e); recorrido = 0; impulso = 0; });
+lienzo.addEventListener("pointermove", e => {
+  const a = dedos.get(e.pointerId); if (!a) return;
+  const dx = e.clientX - a.clientX, dy = e.clientY - a.clientY; dedos.set(e.pointerId, e);
+  recorrido += abs(dx) + abs(dy);
+  if (recorrido > 8) { giro -= dx * .007; alza = min(max(alza + dy * .005, -1), .9); impulso = -dx * .007; usar(); }
+});
+const soltar = e => { if (dedos.delete(e.pointerId) && e.type === "pointerup" && recorrido < 8) soplar(); };
+lienzo.addEventListener("pointerup", soltar); lienzo.addEventListener("pointercancel", soltar);
+lienzo.addEventListener("keydown", e => {
+  const m = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08] }[e.key];
+  if (m) { giro += m[0]; alza = min(max(alza + m[1], -1), .9); usar(); e.preventDefault(); }
+  if (e.key === " ") { soplar(); e.preventDefault(); }
+});
+
+/* ---------- dibujo ---------- */
+function comunes(pr) {
+  const u = pr.u;
+  gl.useProgram(pr.p);
+  [[texPos, "uPos"], [texNor, "uNor"], [sombraSol.tex, "uSol"], [sombraCielo.tex, "uCielo"]].forEach(([x, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(u[n], i); });
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY, texAtlas); if (u.uAtlas) gl.uniform1i(u.uAtlas, 4);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform3fv(u.uR, R); gl.uniform3fv(u.uOjo, ojo); gl.uniform3fv(u.uBase, bases); gl.uniform3fv(u.uTono, PALETAS[paleta].flat());
+  const f = 2720 * min(lienzo.width / 1080, lienzo.height / 1308);
+  gl.uniform2f(u.uF, 2 * f / lienzo.width, 2 * f / lienzo.height);
+  gl.uniform1f(u.uT, t); gl.uniform1f(u.uSoplo, soplo); gl.uniform1f(u.uVaiven, .03 * sin(.9 * t) + .012 * sin(2.1 * t));
+}
+function sombra(m, luz, x, y, lado) {
+  const pr = programas.lamina;
+  comunes(pr);
+  // una textura no puede leerse mientras se escribe
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(pr.u.uLuz, luz);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo); gl.viewport(x, y, lado, lado);
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, lado, lado); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.bindVertexArray(vaoLamina); gl.drawElements(gl.TRIANGLES, nIndices, gl.UNSIGNED_INT, 0);
+  gl.disable(gl.SCISSOR_TEST);
+}
+let turno = 0;
+function iluminar(todo) {
+  sombra(sombraSol, 0, 0, 0, 1024);
+  // el cielo se renueva por turnos: una luz en cada cuadro
+  for (let i = 0; i < (todo ? 9 : 1); i++, turno = (turno + 1) % 9)
+    sombra(sombraCielo, turno + 1, turno % 3 * 256, floor(turno / 3) * 256, 256);
+}
+function laminas() {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.fbo); gl.viewport(0, 0, lienzo.width, lienzo.height);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  comunes(programas.lamina); gl.uniform1i(programas.lamina.u.uLuz, -1);
+  gl.bindVertexArray(vaoLamina); gl.drawElements(gl.TRIANGLES, nIndices, gl.UNSIGNED_INT, 0);
+}
+function escribir() {
+  comunes(programas.letra);
+  gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindVertexArray(vaoLetra); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, total);
+  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
+}
+function pase(pr, origen, destino, peso) {
+  gl.useProgram(pr.p); gl.bindVertexArray(vacio);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, destino ? destino.fbo : null);
+  gl.viewport(0, 0, destino ? destino.w : lienzo.width, destino ? destino.h : lienzo.height);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, origen.tex); gl.uniform1i(pr.u.uA, 0);
+  if (pr.u.uP) { gl.uniform2f(pr.u.uP, 1 / origen.w, 1 / origen.h); gl.uniform1f(pr.u.uPeso, peso); }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function halo() {
+  const [c0] = capas;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, c0.fbo);
+  gl.blitFramebuffer(0, 0, c0.w, c0.h, 0, 0, c0.w, c0.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  for (let i = 1; i < 7; i++) pase(programas.media, capas[i - 1], capas[i], i === 1 ? .62 : 1);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  for (let i = 6; i > 1; i--) pase(programas.media, capas[i], capas[i - 1], .62);
+  gl.disable(gl.BLEND);
+}
+function revelar() {
+  const pr = programas.final;
+  gl.useProgram(pr.p); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, capas[1].tex); gl.uniform1i(pr.u.uB, 1);
+  pase(pr, capas[0], null);
+}
+
+let florPuesta = -1, visto = 0, lento = 0, cuadros = 0, fps = 60;
+// esto se ejecuta sesenta veces por segundo
+function cuadro(ahora) {
+  const dt = min(max(ahora - visto, 0) / 1000, .1); /**/V.dt = dt
+  visto = ahora;
+  if (!quieto) t += dt;
+  const flor = suave(5.4, 11.6, t); /**/V.flor = flor
+  if (flor !== florPuesta) {
+    modelar(flor, florPuesta >= 0);
+    subir();
+    florPuesta = flor;
+  }
+  // cambiar el tamaño borra el lienzo: solo justo antes de dibujar
+  if (porMedir) medir();
+  camara();
+  iluminar();
+  laminas();
+  escribir();
+  halo();
+  revelar();
+  vigilar(dt);
+  editor(quieto ? 0 : dt);
+  requestAnimationFrame(cuadro);
+}
+
+/* si el equipo va justo, baja la resolución antes que el ritmo */
+let nacimientos, porMedir = false;
+function vigilar(dt) {
+  if (!dedos.size && abs(impulso) > 1e-4) { giro += impulso; impulso *= .94; }
+  fps = mezcla(fps, 1 / max(dt, .004), .05);
+  lento = dt > .03 ? lento + 1 : max(lento - 1, 0);
+  if (lento > 30 && escala > .5) { escala *= .82; lento = 0; porMedir = true; }
+  $("mensaje").style.opacity = MENSAJE && t > 12 ? 1 : 0;
+  if (cuadros++ % 6) return;
+  let a = 0, b = nacimientos.length;
+  while (a < b) { const m = a + b >> 1; nacimientos[m] < t - .8 ? a = m + 1 : b = m; }
+  const n = floor(min(t / 11.6, 1) * 14), miles = x => String(x).replace(/\B(?=(\d{3})+$)/g, ".");
+  $("ritmo").textContent = Math.round(fps) + " fps";
+  $("barra").textContent = "[" + "#".repeat(n) + "·".repeat(14 - n) + "]";
+  $("cuenta").textContent = miles(a) + " letras";
+}
+
+/* ---------- sonido: acordes y tecleo, sintetizados aquí ---------- */
+let audio, salida, sala, siguiente = 0, compas = 0, tecla = 0, pulso;
+const nota = m => 440 * 2 ** ((m - 69) / 12);
+function tono(f, cuando, dura, vol, tipo, ataque, destino) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = tipo; o.frequency.value = f; g.gain.setValueAtTime(0, cuando);
+  g.gain.linearRampToValueAtTime(vol, cuando + ataque); g.gain.setTargetAtTime(0, cuando + ataque + dura * .35, dura * .25);
+  o.connect(g).connect(destino); o.start(cuando); o.stop(cuando + dura * 1.8);
+}
+function componerSonido() {
+  const acordes = [[45, 57, 64, 67, 71], [41, 57, 60, 64, 67], [48, 55, 64, 67, 74], [43, 55, 62, 66, 69]];
+  const a = audio.currentTime;
+  while (siguiente < a + .4) {
+    const c = acordes[compas++ % 4];
+    c.forEach(m => [-6, 6].forEach(d => tono(nota(m) * 2 ** (d / 1200), siguiente, 3.4, .022, "triangle", 1, sala)));
+    if (t > 5.4) tono(nota(c[0] - 12), siguiente, 3, .13, "sine", .5, salida);
+    for (let i = 0; i < 8; i++) if (Math.random() < .5) tono(nota(c[1 + i * 3 % 4] + 12 * (1 + (i % 3 === 0))), siguiente + i * .35, .9, .035, "sine", .005, sala);
+    siguiente += 2.8;
+  }
+  tecla = max(tecla, a);
+  while (tecla < a + .2) {
+    if (t < 11) tono(1500 + 1200 * Math.random(), tecla, .012, .012, "square", .001, salida);
+    tecla += [.07, .09, .12, .2, .34][floor(Math.random() * 5)];
+  }
+}
+function susurro() {
+  if (!audio || audio.state !== "running") return;
+  [76, 79, 83, 88].forEach((m, i) => tono(nota(m), audio.currentTime + i * .07, 1.4, .04, "sine", .01, sala));
+}
+$("sonido").onclick = async () => {
+  try {
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      salida = audio.createGain(); salida.gain.value = .8; salida.connect(audio.destination);
+      const n = audio.sampleRate * 2.6 | 0, b = audio.createBuffer(2, n, audio.sampleRate), r = audio.createConvolver();
+      for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * exp(-i / n * 6); }
+      r.buffer = b; sala = audio.createBiquadFilter(); sala.type = "lowpass"; sala.frequency.value = 2600;
+      sala.connect(salida); sala.connect(r); r.connect(salida);
+      siguiente = audio.currentTime + .05; pulso = setInterval(() => audio.state === "running" && componerSonido(), 100);
+    } else await (audio.state === "running" ? audio.suspend() : audio.resume());
+    if (audio.state === "suspended" && $("sonido").ariaPressed !== "true") await audio.resume();
+  } catch { return; }
+  $("sonido").setAttribute("aria-pressed", audio.state === "running");
+};
+
+/* ---------- mandos ---------- */
+$("mensaje").textContent = MENSAJE;
+const css = c => `rgb(${c.map(x => Math.round(255 * x ** .6)).join()})`;
+$("colores").innerHTML = Object.entries(PALETAS).map(([n, p]) => `<button data-n="${n}" aria-label="Rosa ${n}" style="--c:${css(p[1])}"></button>`).join("");
+const marcar = () => document.querySelectorAll("#colores button").forEach(b => b.setAttribute("aria-pressed", b.dataset.n === paleta));
+$("colores").onclick = e => { const n = e.target.closest("button")?.dataset.n; if (n) { paleta = n; marcar(); } };
+marcar();
+$("otra").onclick = () => { t = quieto ? 15 : 0; soplo = -99; reloj = quieto ? 14.6 : 0; giro = alza = impulso = 0; };
+
+async function empezar() {
+  if (!gl) { $("fallo").hidden = false; return; }
+  await Promise.race([document.fonts.load('700 64px "JetBrains Mono"').catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+  try { preparar(); } catch (e) { console.error(e); $("fallo").hidden = false; return; }
+  medir();
+  const vigia = new ResizeObserver(() => { porMedir = true; }); vigia.observe($("arte"));
+  lienzo.addEventListener("webglcontextlost", e => { e.preventDefault(); location.reload(); });
+  if (quieto) { $("pista").textContent = "Arrástrala para girarla."; t = 15; reloj = 14.6; camara(); modelar(1); subir(); for (let i = 0; i < 9; i++) iluminar(); }
+  window.rosa = { ir(x) { t = x; camara(); modelar(suave(5.4, 11.6, t)); subir(); iluminar(true); } };
+  visto = performance.now(); requestAnimationFrame(cuadro);
+}
+empezar();
+}
+</script>
+</body>
+</html>
