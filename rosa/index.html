@@ -15,8 +15,7 @@ body{margin:0;background:var(--fondo);color:var(--texto);font:16px/1.4 "JetBrain
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
 canvas:active{cursor:grabbing}
 canvas:focus-visible{outline:2px solid var(--vivo);outline-offset:-2px}
-h1{position:absolute;left:20px;top:16px;margin:0;font-size:17px;font-weight:700;pointer-events:none}
-#pista{position:absolute;left:20px;top:40px;margin:0;font-size:13px;color:var(--gris);pointer-events:none;transition:opacity .8s}
+#pista{position:absolute;left:20px;top:16px;margin:0;font-size:13px;color:var(--gris);pointer-events:none;transition:opacity .8s}
 #mensaje{position:absolute;inset:auto 20px 76px;margin:0;text-align:center;font-size:clamp(20px,4.6vw,32px);font-weight:700;text-wrap:balance;opacity:0;transition:opacity 1.6s;pointer-events:none;text-shadow:0 0 18px #000,0 0 6px #000}
 #mandos{position:absolute;left:0;right:0;bottom:12px;padding:0 14px;display:flex;align-items:center;justify-content:space-between}
 #mandos div{display:flex}
@@ -63,7 +62,6 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8
 <body>
 <main id="arte">
  <canvas id="lienzo" tabindex="0" role="img" aria-label="Rosa tridimensional hecha de letras. Flechas para girarla, espacio para soplar."></canvas>
- <h1>Inmaculada</h1>
  <p id="pista">Arrástrala para girarla. Tócala para soplar.</p>
  <p id="mensaje"></p>
  <div id="mandos">
@@ -117,7 +115,7 @@ const FORMAS = [
 
 // un tubo curvo: renglones que trepan hacia la flor
 function tallo(n, flor, poner) {
-  // para LeYa
+  // Para LeYa
   for (let i = 0; i < 61; i++) {
     const y = mezcla(-TALLO, .02, i / 60); /**/V.y = y
     const x = curva(y); /**/V.x = x
@@ -132,7 +130,7 @@ function tallo(n, flor, poner) {
 
 // tres hojas: suben, se arquean y caen por su peso
 function hoja(n, flor, poner) {
-  // para LeYa
+  // Para LeYa
   const nace = [-1.02, -1.42, -2.02][n]; /**/V.nace = nace
   const rumbo = [1.15, -1.3, .75][n]; /**/V.rumbo = rumbo
   const largo = [1.18, 1.3, .92][n]; /**/V.largo = largo
@@ -158,7 +156,7 @@ function hoja(n, flor, poner) {
 
 // pétalos en espiral áurea, del capullo a la flor abierta
 function petalo(n, flor, poner) {
-  // para LeYa
+  // Para LeYa
   const k = n / (PETALOS - 1); /**/V.k = k
   const fuera = sin(k * PI / 2); /**/V.fuera = fuera
   // ningún pétalo es igual a otro
@@ -414,7 +412,7 @@ pagina("cuadro", "dibujando en directo", 5, "function cuadro");
 
 const seguro = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const pintar = l => seguro(l).replace(/(\/\/.*)|\b(const|let|function|for|if|else|return|while|continue|float|vec3|vec4|void)\b|\b([a-zA-Z_]\w*)(?=\()|(?<![\w#])(\d*\.?\d+)\b/g,
-  (m, c, k, f, n) => c ? `<b class="c${m.includes("para LeYa") ? " para" : ""}">${m}</b>` : k ? `<b class=k>${m}</b>` : f ? `<b class=f>${m}</b>` : n ? `<b class=n>${m}</b>` : m);
+  (m, c, k, f, n) => c ? `<b class="c${m.includes("Para LeYa") ? " para" : ""}">${m}</b>` : k ? `<b class=k>${m}</b>` : f ? `<b class=f>${m}</b>` : n ? `<b class=n>${m}</b>` : m);
 let paginaVista = -1, lineaVista = -1, divs = [], reloj = 0;
 function editor(dt) {
   reloj += dt;
@@ -720,7 +718,7 @@ function cuadro(ahora) {
   camara();
   iluminar();
   laminas();
-  // para LeYa
+  // Para LeYa
   escribir();
   halo();
   revelar();
