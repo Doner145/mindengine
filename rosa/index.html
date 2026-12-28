@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Rosa de código</title>
+<title>Inmaculada</title>
 <meta name="claude:search" content="Una rosa 3D formada por decenas de miles de letras de código que crece y florece en directo en el navegador. Se gira arrastrando, se sopla con un toque y se elige roja o rosada. Fondo negro, letras de neón rojas, rosas y verdes, y un editor que muestra el código que la dibuja. También: flor de código, arte generativo, creative coding, WebGL.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
@@ -48,6 +48,7 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8
 #codigo u{text-decoration:none;color:#5fbd86;padding-left:1.4em;visibility:hidden}
 #codigo .hecha u{visibility:visible}
 .k{color:#b48ef0}.f{color:#76d0e4}.n{color:#96e2c4}.c{color:#80909c}
+#codigo .para{color:#ff7d9c;font-weight:700}
 #cursor{position:absolute;left:0;top:var(--c,50%);width:.6em;height:1.3em;margin-top:-.65em;background:var(--vivo)}
 #barra{color:#b48ef0}
 #fallo{position:absolute;inset:0;display:grid;place-content:center;padding:24px;text-align:center;background:#000}
@@ -62,7 +63,7 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8
 <body>
 <main id="arte">
  <canvas id="lienzo" tabindex="0" role="img" aria-label="Rosa tridimensional hecha de letras. Flechas para girarla, espacio para soplar."></canvas>
- <h1>Rosa de código</h1>
+ <h1>Inmaculada</h1>
  <p id="pista">Arrástrala para girarla. Tócala para soplar.</p>
  <p id="mensaje"></p>
  <div id="mandos">
@@ -116,6 +117,7 @@ const FORMAS = [
 
 // un tubo curvo: renglones que trepan hacia la flor
 function tallo(n, flor, poner) {
+  // para LeYa
   for (let i = 0; i < 61; i++) {
     const y = mezcla(-TALLO, .02, i / 60); /**/V.y = y
     const x = curva(y); /**/V.x = x
@@ -130,6 +132,7 @@ function tallo(n, flor, poner) {
 
 // tres hojas: suben, se arquean y caen por su peso
 function hoja(n, flor, poner) {
+  // para LeYa
   const nace = [-1.02, -1.42, -2.02][n]; /**/V.nace = nace
   const rumbo = [1.15, -1.3, .75][n]; /**/V.rumbo = rumbo
   const largo = [1.18, 1.3, .92][n]; /**/V.largo = largo
@@ -155,6 +158,7 @@ function hoja(n, flor, poner) {
 
 // pétalos en espiral áurea, del capullo a la flor abierta
 function petalo(n, flor, poner) {
+  // para LeYa
   const k = n / (PETALOS - 1); /**/V.k = k
   const fuera = sin(k * PI / 2); /**/V.fuera = fuera
   // ningún pétalo es igual a otro
@@ -410,7 +414,7 @@ pagina("cuadro", "dibujando en directo", 5, "function cuadro");
 
 const seguro = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const pintar = l => seguro(l).replace(/(\/\/.*)|\b(const|let|function|for|if|else|return|while|continue|float|vec3|vec4|void)\b|\b([a-zA-Z_]\w*)(?=\()|(?<![\w#])(\d*\.?\d+)\b/g,
-  (m, c, k, f, n) => c ? `<b class=c>${m}</b>` : k ? `<b class=k>${m}</b>` : f ? `<b class=f>${m}</b>` : n ? `<b class=n>${m}</b>` : m);
+  (m, c, k, f, n) => c ? `<b class="c${m.includes("para LeYa") ? " para" : ""}">${m}</b>` : k ? `<b class=k>${m}</b>` : f ? `<b class=f>${m}</b>` : n ? `<b class=n>${m}</b>` : m);
 let paginaVista = -1, lineaVista = -1, divs = [], reloj = 0;
 function editor(dt) {
   reloj += dt;
@@ -716,6 +720,7 @@ function cuadro(ahora) {
   camara();
   iluminar();
   laminas();
+  // para LeYa
   escribir();
   halo();
   revelar();
