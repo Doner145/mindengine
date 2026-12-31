@@ -48,9 +48,12 @@ ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"
 2. **Tabla de revisiones**: en la revisión más reciente, en las columnas POR, REV, ING y APRO:
    - si encima de esa revisión hay una fila vacía (`.`), la firma va dentro de esa fila;
    - si la revisión ocupa la primera fila, la firma va encima del borde de la tabla.
-3. **Sellos (opcionales)**, justo encima del cajetín, en el primer lugar libre de texto y dibujo:
-   el sello de revisión del cliente (~101 × 74 mm) buscando desde la izquierda y el sello CIP
-   buscando desde la derecha.
+3. **Sellos (opcionales)**, siempre juntos: el sello de revisión del cliente (~101 × 74 mm) y
+   debajo el sello CIP, en la columna derecha **debajo de las NOTAS** (si no hay notas, debajo de
+   la LEYENDA), centrados y fijos. Si no caben ahí, van juntos sobre el cajetín como sellos movibles.
+4. **Iniciales de la tabla de revisiones**: se buscan en el cajetín, en `equivalencias.txt` y en los
+   nombres de los archivos de firma (`Firma Giovanna chumpitaz.jpg` → GC), así firma también a quien
+   no figura en el cajetín.
 
 ## Sellos
 
@@ -65,12 +68,16 @@ El sello CIP se limpia conservando sus colores y con fondo transparente. El sell
 cliente (el formulario Aprobado / Atender comentarios) se coloca con su fondo blanco, para que se
 pueda llenar sin que el dibujo de abajo estorbe.
 
-Como casi nunca hay un espacio en blanco, revise el sello al abrir el PDF: va como **sello
-movible** (anotación tipo sello). En Adobe Acrobat/Reader, Bluebeam o Foxit basta con hacer clic
-sobre él y arrastrarlo; también se puede agrandar desde las esquinas o borrar. Se ve e imprime como
-parte del plano. Para dejarlo fijo, aplane el PDF (p. ej. Imprimir > Microsoft Print to PDF, o
-*Flatten* en Bluebeam), o cambie `SELLOS_MOVIBLES = False` en `firmar.bat`. Su tamaño se ajusta en `SELLOS`, al inicio de la
-sección Python de `firmar.bat`.
+**Ubicación.** Los dos sellos van juntos en la columna derecha del plano, debajo de las notas (o
+de la leyenda): el del cliente arriba y el CIP debajo. Ahí quedan **fijos** y no se pueden mover.
+Si no hay espacio libre suficiente, se reorganizan juntos sobre el cajetín como **sellos movibles**
+(anotación tipo sello): en Adobe Acrobat/Reader, Bluebeam o Foxit se arrastran con el mouse. La
+ventana avisa en qué planos pasó eso. El tamaño se ajusta en `SELLOS`, al inicio de la sección
+Python de `firmar.bat`.
+
+**Planos que ya traen sello.** Antes de sellar, el programa revisa si el plano ya tiene el sello
+(como texto, como imagen insertada desde CAD o como sello agregado antes por el firmador). Si ya lo
+tiene, no agrega otro: solo firma, y lo indica en la ventana y en el informe (`ya tenía ...`).
 
 El plano no se modifica: la firma se agrega como una capa encima. El PDF debe conservar el texto:
 en AutoCAD use *Capture fonts used in the drawing*, no *Convert all text to geometry*.

@@ -180,13 +180,20 @@ SELLOS = {    # tipo: (palabras en el nombre, alto pt, ancho máx pt, fondo blan
     "CIP": (("CIP", "YERIC"), 55.0, 170.0, False, "derecha"),        # transparente: se ve el plano debajo
     "CLIENTE": (("CLIENTE",), 211.0, 290.0, True, "izquierda"),      # ~101 x 74 mm, formulario a llenar
 }
-ORDEN_SELLOS = ("CLIENTE", "CIP")    # orden en que se ubican
+ORDEN_SELLOS = ("CLIENTE", "CIP")    # orden: el del cliente arriba y el CIP debajo
+TITULOS_PANEL_SELLOS = ("NOTAS", "LEYENDA")   # los sellos van debajo de las notas; si no hay, de la leyenda
+SEPARACION_ENTRE_SELLOS = 6.0
+TEXTO_SELLO_EXISTENTE = {            # texto que indica que el plano ya trae el sello
+    "CLIENTE": ("SELLO DE REVISION DEL CLIENTE",),
+    "CIP": ("YERIC YOLANDO", "SILVA ESPINOZA", "108147"),
+}
+DIFERENCIA_MAXIMA_SELLO = 45         # 0-255: imagen del plano parecida al sello = ya lo tiene
 SEPARACION_SELLO = 8.0               # sobre la línea superior del cajetín
 MARGEN_SELLO = 8.0                   # con el marco y entre sellos
 PASO_BUSQUEDA_SELLO = 5.0
 ANCHO_MAXIMO_SELLO_PX = 1200
-SELLOS_MOVIBLES = True               # True: el sello se puede arrastrar al abrir el PDF (anotación tipo sello)
-                                     # False: queda fijo en el plano, como las firmas
+SELLOS_MOVIBLES = True               # sellos que no caben en su lugar (debajo de notas/leyenda) quedan
+                                     # movibles para acomodarlos al abrir el PDF; en su lugar quedan fijos
 
 
 # -----------------------------------------------------------------------------
@@ -433,6 +440,16 @@ class RegistroFirmas:
                     datos[normalizar(clave)] = valor
         return datos
 
+    def iniciales_de_archivos(self) -> dict[str, str]:
+        """Iniciales sacadas de los nombres de archivo, solo si no se repiten:
+        'Firma Giovanna chumpitaz.jpg' -> GC. Sirve para personas que no están en el cajetín."""
+        vistos: dict[str, set[str]] = {}
+        for p in self.archivos:
+            clave = clave_persona(p.stem)
+            if clave:
+                vistos.setdefault(clave[0] + clave[1][0], set()).add(f"{clave[0]}. {clave[1]}")
+        return {ini: next(iter(nombres)) for ini, nombres in vistos.items() if len(nombres) == 1}
+
     def personas_por_iniciales(self) -> dict[str, str]:
         """Equivalencias del tipo 'JQ = J. QUISPE' (claves de 2-3 letras)."""
         return {k: normalizar(v) for k, v in self.equivalencias.items() if re.fullmatch(r"[A-ZÑ]{2,3}", k)}
@@ -515,6 +532,7 @@ class Casilla:
     hueco: Caja           # espacio disponible
     alto_max: float
     anclar_abajo: bool = False   # True: la firma se apoya en el borde inferior del hueco
+    movible: bool = False        # sello que el usuario puede arrastrar en el PDF
 
     def ubicar(self, ancho_img: int, alto_img: int) -> Caja:
         """Caja final de la firma, conservando proporción, dentro del hueco."""
@@ -650,8 +668,8 @@ def casillas_revision(pag: Pagina, por_iniciales: dict[str, str]) -> tuple[list[
             avisos.append(f"columna {nombre_col} no encontrada")
             continue
         celda = [p for p in pag.en_linea(ultima.caja.cy) if col.x0 < p.caja.cx < col.x1]
-        iniciales = celda[0].texto if celda else ""
-        if iniciales in CELDA_VACIA:
+        iniciales = re.sub(r"[^A-ZÑ]", "", sin_tildes(celda[0].texto)) if celda else ""
+        if not iniciales:
             continue
         persona = por_iniciales.get(iniciales)
         etiqueta = f"{nombre_col} rev {ultima.texto}"
@@ -700,48 +718,205 @@ def _choques(caja: Caja, obst) -> float:
     return total
 
 
-def ubicar_sellos(pag: Pagina, pedidos: list[tuple[str, Path, Image.Image]]) -> list[tuple[str, Path, Caja]]:
-    """Sellos en la franja sobre el cajetín.
+def _tamano_sello(tipo: str, img: Image.Image, ancho_disponible: float | None = None) -> tuple[float, float]:
+    _, alto, ancho_max, _, _ = SELLOS[tipo]
+    if ancho_disponible is not None:
+        ancho_max = min(ancho_max, ancho_disponible)
+    ancho = alto * img.width / img.height
+    if ancho > ancho_max:
+        ancho, alto = ancho_max, ancho_max * img.height / img.width
+    return ancho, alto
 
-    Cada sello se prueba desde su lado preferido (SELLOS) y se usa la primera
-    posición sin texto ni dibujo debajo; si no hay ninguna libre, la que menos tapa.
-    """
+
+def _tope_cajetin(pag: Pagina) -> float | None:
     referencia = next((p for cargo in CARGOS for p in pag.buscar(cargo)), None)
-    if referencia is None or not pedidos:
-        return []
+    if referencia is None:
+        return None
     tope, _ = pag.limites_fila(referencia.caja.x0, referencia.caja.cy, alto_defecto=28.35)
+    return tope
+
+
+def _sellos_en_panel(pag: Pagina, pedidos, tope: float | None) -> list[tuple[str, Path, Caja]] | None:
+    """Columna derecha del plano: debajo de las NOTAS (o, si no hay, de la LEYENDA),
+    el sello del cliente y debajo el sello CIP, centrados. None si no caben."""
+    for titulo_buscado in TITULOS_PANEL_SELLOS:
+        titulos = [p for p in pag.palabras if p.texto.rstrip(":") == titulo_buscado
+                   and p.caja.cx > float(pag.pdf.width) * 0.55]
+        if not titulos:
+            continue
+        titulo = min(titulos, key=lambda p: p.caja.top)
+        celda = pag.columna(titulo.caja.cx, titulo.caja.cy)
+        if celda is None:
+            continue
+        x0, x1 = celda.x0 + MARGEN_SELLO, celda.x1 - MARGEN_SELLO
+        limite = celda.bottom if tope is None else min(celda.bottom, tope)
+        limite -= MARGEN_SELLO
+        tamanos = [_tamano_sello(t, img, x1 - x0) for t, _, img in pedidos]
+        alto_total = sum(a for _, a in tamanos) + SEPARACION_ENTRE_SELLOS * (len(tamanos) - 1)
+        cx = (x0 + x1) / 2
+        ancho_grupo = max(w for w, _ in tamanos)
+        obst = [o for o in _obstaculos(pag, titulo.caja.bottom, limite)
+                if o[2] > cx - ancho_grupo / 2 and o[0] < cx + ancho_grupo / 2]
+        y = titulo.caja.bottom + SEPARACION_SELLO
+        while y + alto_total <= limite:
+            cajas, yy = [], y
+            for w, a in tamanos:
+                cajas.append(Caja(cx - w / 2, yy, cx + w / 2, yy + a))
+                yy += a + SEPARACION_ENTRE_SELLOS
+            choque = next((c for c in cajas if _choques(c, obst) > 0), None)
+            if choque is None:
+                return [(t, archivo, caja) for (t, archivo, _), caja in zip(pedidos, cajas)]
+            # saltar justo debajo del objeto que estorba
+            debajo = [o[3] for o in obst if o[2] > choque.x0 and o[0] < choque.x1
+                      and o[3] > choque.top and o[1] < choque.bottom]
+            y = max(y + 2, max(debajo, default=y + 2) + SEPARACION_SELLO - (choque.top - y))
+    return None
+
+
+def _sellos_sobre_cajetin(pag: Pagina, pedidos, tope: float) -> list[tuple[str, Path, Caja]]:
+    """Plan B: los sellos juntos (lado a lado) en la franja sobre el cajetín,
+    en el primer lugar sin texto ni dibujo; si no hay, donde menos tapan."""
     linea = max((e for e in pag.horizontales if abs(e["top"] - tope) < 1),
                 key=lambda e: e["x1"] - e["x0"], default=None)
     izquierda, derecha = (linea["x0"], linea["x1"]) if linea else (0.0, float(pag.pdf.width))
-    alto_max = max(SELLOS[t][1] for t, _, _ in pedidos)
-    obst = _obstaculos(pag, tope - SEPARACION_SELLO - alto_max, tope - SEPARACION_SELLO)
-    colocados = []
-    for tipo, archivo, img in pedidos:
-        _, alto, ancho_max, _, desde = SELLOS[tipo]
-        ancho = alto * img.width / img.height
-        if ancho > ancho_max:
-            ancho, alto = ancho_max, ancho_max * img.height / img.width
-        y1 = tope - SEPARACION_SELLO
-        mejor = None
-        xs, x_fin = izquierda + MARGEN_SELLO, derecha - MARGEN_SELLO - ancho
-        paso = PASO_BUSQUEDA_SELLO
-        if desde == "derecha":
-            xs, x_fin, paso = x_fin, xs, -paso
-        x = xs
-        while (x <= x_fin) if paso > 0 else (x >= x_fin):
-            caja = Caja(x, y1 - alto, x + ancho, y1)
-            puntos = _choques(caja, obst)
-            if mejor is None or puntos < mejor[0]:
-                mejor = (puntos, caja)
-            if puntos == 0:
-                break
-            x += paso
-        if mejor is None:
-            continue
-        caja = mejor[1]
-        colocados.append((tipo, archivo, caja))
-        obst.append((caja.x0 - MARGEN_SELLO, caja.top, caja.x1 + MARGEN_SELLO, caja.bottom, 1000.0))
+    tamanos = [_tamano_sello(t, img) for t, _, img in pedidos]
+    ancho = sum(w for w, _ in tamanos) + SEPARACION_ENTRE_SELLOS * (len(tamanos) - 1)
+    alto = max(a for _, a in tamanos)
+    y1 = tope - SEPARACION_SELLO
+    obst = _obstaculos(pag, y1 - alto, y1)
+    mejor = None
+    x = izquierda + MARGEN_SELLO
+    while x + ancho <= derecha - MARGEN_SELLO:
+        puntos = _choques(Caja(x, y1 - alto, x + ancho, y1), obst)
+        if mejor is None or puntos < mejor[0]:
+            mejor = (puntos, x)
+        if puntos == 0:
+            break
+        x += PASO_BUSQUEDA_SELLO
+    if mejor is None:
+        return []
+    colocados, x = [], mejor[1]
+    for (t, archivo, _), (w, a) in zip(pedidos, tamanos):
+        colocados.append((t, archivo, Caja(x, y1 - a, x + w, y1)))
+        x += w + SEPARACION_ENTRE_SELLOS
     return colocados
+
+
+def ubicar_sellos(pag: Pagina, pedidos: list[tuple[str, Path, Image.Image]]) -> tuple[list[tuple[str, Path, Caja]], bool]:
+    """Ubica los sellos juntos. Devuelve (colocados, en_su_lugar).
+
+    1. Columna derecha, debajo de las notas o de la leyenda (en_su_lugar=True).
+    2. Si no caben: juntos sobre el cajetín (en_su_lugar=False: quedan movibles).
+    """
+    if not pedidos:
+        return [], True
+    tope = _tope_cajetin(pag)
+    en_panel = _sellos_en_panel(pag, pedidos, tope)
+    if en_panel:
+        return en_panel, True
+    if tope is None:
+        return [], False
+    return _sellos_sobre_cajetin(pag, pedidos, tope), False
+
+
+def _huella(img: Image.Image) -> list[int]:
+    """Miniatura en grises normalizada para comparar imágenes."""
+    if img.mode in ("RGBA", "LA", "P"):
+        fondo = Image.new("RGBA", img.size, (255, 255, 255, 255))
+        img = Image.alpha_composite(fondo, img.convert("RGBA"))
+    gris = ImageOps.autocontrast(img.convert("L").resize((32, 24), Image.BILINEAR))
+    return list(gris.tobytes())
+
+
+def _imagen_de_pdf(info: dict) -> Image.Image | None:
+    stream = info.get("stream")
+    if stream is None:
+        return None
+    try:
+        return Image.open(io.BytesIO(stream.get_rawdata())).convert("RGB")   # JPEG / JPEG2000
+    except Exception:
+        pass
+    try:
+        w, h = (int(v) for v in info["srcsize"])
+        if w * h > 8_000_000:
+            return None
+        datos = stream.get_data()
+        for modo, n in (("RGB", 3), ("L", 1), ("CMYK", 4)):
+            if len(datos) == w * h * n:
+                return Image.frombytes(modo, (w, h), datos).convert("RGB")
+    except Exception:
+        pass
+    return None
+
+
+def sellos_presentes(pag: Pagina, firmas: RegistroFirmas, tipos: tuple[str, ...]) -> set[str]:
+    """Sellos que el plano ya trae: por texto, por anotación o por imagen parecida."""
+    presentes: set[str] = set()
+    texto = " ".join(sin_tildes(p.texto) for p in pag.palabras)
+    for tipo in tipos:
+        if any(clave in texto for clave in TEXTO_SELLO_EXISTENTE.get(tipo, ())):
+            presentes.add(tipo)
+    for subtipo, contenido in _anotaciones(pag):
+        if "STAMP" in subtipo.upper():
+            if "CIP" in contenido:
+                presentes.add("CIP")
+            elif "CLIENTE" in contenido:
+                presentes.add("CLIENTE")
+    faltan = [t for t in tipos if t not in presentes and t in firmas.sellos]
+    if not faltan:
+        return presentes
+    referencias: dict[str, list[tuple[float, list[int]]]] = {}
+    for t in faltan:
+        try:
+            with Image.open(firmas.sellos[t]) as original:      # tal cual se insertaría desde CAD
+                crudo = ImageOps.exif_transpose(original).convert("RGBA")
+            limpio = firmas.imagen(firmas.sellos[t])               # recortado
+            referencias[t] = [(i.width / i.height, _huella(i)) for i in (crudo, limpio)]
+        except Exception:
+            pass
+    for info in pag.pdf.images:
+        ancho, alto = info["x1"] - info["x0"], info["bottom"] - info["top"]
+        if ancho < 30 or alto < 15:
+            continue
+        try:
+            px_ancho, px_alto = (float(v) for v in info["srcsize"])   # proporción en píxeles (aunque se estire en CAD)
+            proporcion_img = px_ancho / px_alto
+        except Exception:
+            proporcion_img = ancho / alto
+        img = otra = None
+        for t, variantes in referencias.items():
+            for proporcion, huella in variantes:
+                if t in presentes or abs(proporcion_img - proporcion) > 0.15 * proporcion:
+                    continue
+                if img is None:
+                    img = _imagen_de_pdf(info)
+                    if img is None:
+                        break
+                    otra = _huella(img)
+                diferencia = sum(abs(a - b) for a, b in zip(huella, otra)) / len(huella)
+                if diferencia < DIFERENCIA_MAXIMA_SELLO:
+                    presentes.add(t)
+    return presentes
+
+
+def _anotaciones(pag: Pagina) -> list[tuple[str, str]]:
+    """(subtipo, contenido normalizado) de las anotaciones de la página."""
+    from pdfminer.pdftypes import resolve1
+    resultado = []
+    try:
+        for ref in resolve1(pag.pdf.page_obj.attrs.get("Annots")) or []:
+            datos = resolve1(ref) or {}
+            subtipo = str(resolve1(datos.get("Subtype", "")))
+            crudo = resolve1(datos.get("Contents", b"")) or b""
+            if isinstance(crudo, bytes):
+                if crudo[:2] in (b"\xfe\xff", b"\xff\xfe"):
+                    crudo = crudo.decode("utf-16", errors="ignore")
+                else:
+                    crudo = crudo.decode("latin-1", errors="ignore")
+            resultado.append((subtipo, sin_tildes(normalizar(str(crudo)))))
+    except Exception:
+        pass
+    return resultado
 
 
 # -----------------------------------------------------------------------------
@@ -795,7 +970,8 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
                 informe.agregar(entrada.name, "sin cajetín", pagina=numero)
                 continue
             if not op.solo_cajetin:
-                por_iniciales = {iniciales_de(c.persona): c.persona for c in casillas}
+                por_iniciales = firmas.iniciales_de_archivos()            # GC -> Giovanna Chumpitaz.jpg
+                por_iniciales.update({iniciales_de(c.persona): c.persona for c in casillas})
                 por_iniciales.update(firmas.personas_por_iniciales())
                 revision, avisos = casillas_revision(pag, por_iniciales)
                 casillas += revision
@@ -820,6 +996,13 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
                 plan.setdefault(numero, []).append((c, archivo, caja))
                 informe.agregar(entrada.name, "simulado" if op.simular else "firmado", c, archivo)
 
+            if sellos:
+                ya_tiene = sellos_presentes(pag, firmas, sellos)
+                for tipo in ya_tiene & set(sellos):
+                    nombre = "sello CIP" if tipo == "CIP" else "sello de revisión del cliente"
+                    CONSOLA.info(f"{entrada.name}: ya tiene el {nombre}; no se agrega otro")
+                    informe.agregar(entrada.name, f"ya tenía {nombre}", pagina=numero)
+                sellos = tuple(t for t in sellos if t not in ya_tiene)
             pedidos = []
             for tipo in (t for t in ORDEN_SELLOS if t in sellos):
                 archivo = firmas.sellos[tipo]
@@ -827,10 +1010,16 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
                     pedidos.append((tipo, archivo, firmas.imagen(archivo)))
                 except Exception as e:
                     CONSOLA.error(f"sello {archivo.name}: {e}")
-            for tipo, archivo, caja in ubicar_sellos(pag, pedidos):
-                c = Casilla(numero, "sello", tipo, "", caja, caja.alto)
+            colocados, en_su_lugar = ubicar_sellos(pag, pedidos)
+            if colocados and not en_su_lugar:
+                CONSOLA.aviso(f"{entrada.name}: no hay espacio bajo las notas/leyenda; sellos sobre el cajetín"
+                              + (" (movibles: revíselos al abrir el PDF)" if SELLOS_MOVIBLES else ""))
+            for tipo, archivo, caja in colocados:
+                c = Casilla(numero, "sello", tipo, "", caja, caja.alto,
+                            movible=SELLOS_MOVIBLES and not en_su_lugar)
                 plan.setdefault(numero, []).append((c, archivo, caja))
-                informe.agregar(entrada.name, "simulado" if op.simular else "sellado", c, archivo)
+                estado = "sellado" if en_su_lugar else "sellado (reubicado, movible)" if c.movible else "sellado (reubicado)"
+                informe.agregar(entrada.name, "simulado" if op.simular else estado, c, archivo)
     return plan
 
 
@@ -842,7 +1031,7 @@ def estampar(entrada: Path, salida: Path, plan: dict[int, list[tuple[Casilla, Pa
         pagina = escritor.pages[numero]
         mb = pagina.mediabox
         ancho, alto = float(mb.width), float(mb.height)
-        movibles = [e for e in firmas_pagina if SELLOS_MOVIBLES and e[0].zona == "sello"]
+        movibles = [e for e in firmas_pagina if e[0].movible]
         fijas = [e for e in firmas_pagina if e not in movibles]
         for casilla, archivo, caja in movibles:
             _anotacion_sello(escritor, numero, casilla, firmas.lector(archivo), caja, alto, mb)
