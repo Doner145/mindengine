@@ -177,12 +177,12 @@ ARCHIVO_EQUIVALENCIAS = "equivalencias.txt"
 # Sellos (opcionales; se pregunta en cada lote si se colocan)
 CARPETA_SELLOS = "sellos"            # dentro de la carpeta de firmas
 SELLOS = {    # tipo: (palabras en el nombre, alto pt, ancho máx pt, fondo blanco, se busca lugar desde)
-    "CIP": (("CIP", "YERIC"), 55.0, 170.0, False, "derecha"),        # transparente: se ve el plano debajo
+    "CIP": (("CIP", "YERIC"), 78.0, 170.0, False, "derecha"),        # ~47 x 28 mm, transparente
     "CLIENTE": (("CLIENTE",), 211.0, 290.0, True, "izquierda"),      # ~101 x 74 mm, formulario a llenar
 }
 ORDEN_SELLOS = ("CLIENTE", "CIP")    # orden: el del cliente arriba y el CIP debajo
 TITULOS_PANEL_SELLOS = ("NOTAS", "LEYENDA")   # los sellos van debajo de las notas; si no hay, de la leyenda
-SEPARACION_ENTRE_SELLOS = 6.0
+SEPARACION_ENTRE_SELLOS = 20.0
 TEXTO_SELLO_EXISTENTE = {            # texto que indica que el plano ya trae el sello
     "CLIENTE": ("SELLO DE REVISION DEL CLIENTE",),
     "CIP": ("YERIC YOLANDO", "SILVA ESPINOZA", "108147"),
@@ -718,10 +718,9 @@ def _choques(caja: Caja, obst) -> float:
     return total
 
 
-def _tamano_sello(tipo: str, img: Image.Image, ancho_disponible: float | None = None) -> tuple[float, float]:
+def _tamano_sello(tipo: str, img: Image.Image) -> tuple[float, float]:
+    """Tamaño fijo del sello (SELLOS); nunca se achica para que quepa."""
     _, alto, ancho_max, _, _ = SELLOS[tipo]
-    if ancho_disponible is not None:
-        ancho_max = min(ancho_max, ancho_disponible)
     ancho = alto * img.width / img.height
     if ancho > ancho_max:
         ancho, alto = ancho_max, ancho_max * img.height / img.width
@@ -751,7 +750,9 @@ def _sellos_en_panel(pag: Pagina, pedidos, tope: float | None) -> list[tuple[str
         x0, x1 = celda.x0 + MARGEN_SELLO, celda.x1 - MARGEN_SELLO
         limite = celda.bottom if tope is None else min(celda.bottom, tope)
         limite -= MARGEN_SELLO
-        tamanos = [_tamano_sello(t, img, x1 - x0) for t, _, img in pedidos]
+        tamanos = [_tamano_sello(t, img) for t, _, img in pedidos]
+        if max(w for w, _ in tamanos) > x1 - x0:      # la columna es más angosta que el sello
+            continue
         alto_total = sum(a for _, a in tamanos) + SEPARACION_ENTRE_SELLOS * (len(tamanos) - 1)
         cx = (x0 + x1) / 2
         ancho_grupo = max(w for w, _ in tamanos)

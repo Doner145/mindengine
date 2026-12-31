@@ -49,7 +49,7 @@ ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"
    - si encima de esa revisión hay una fila vacía (`.`), la firma va dentro de esa fila;
    - si la revisión ocupa la primera fila, la firma va encima del borde de la tabla.
 3. **Sellos (opcionales)**, siempre juntos: el sello de revisión del cliente (~101 × 74 mm) y
-   debajo el sello CIP, en la columna derecha **debajo de las NOTAS** (si no hay notas, debajo de
+   debajo el sello CIP (~47 × 28 mm), en la columna derecha **debajo de las NOTAS** (si no hay notas, debajo de
    la LEYENDA), centrados y fijos. Si no caben ahí, van juntos sobre el cajetín como sellos movibles.
 4. **Iniciales de la tabla de revisiones**: se buscan en el cajetín, en `equivalencias.txt` y en los
    nombres de los archivos de firma (`Firma Giovanna chumpitaz.jpg` → GC), así firma también a quien
@@ -72,7 +72,7 @@ pueda llenar sin que el dibujo de abajo estorbe.
 de la leyenda): el del cliente arriba y el CIP debajo. Ahí quedan **fijos** y no se pueden mover.
 Si no hay espacio libre suficiente, se reorganizan juntos sobre el cajetín como **sellos movibles**
 (anotación tipo sello): en Adobe Acrobat/Reader, Bluebeam o Foxit se arrastran con el mouse. La
-ventana avisa en qué planos pasó eso. El tamaño se ajusta en `SELLOS`, al inicio de la sección
+ventana avisa en qué planos pasó eso. Los sellos **siempre conservan su tamaño** (nunca se achican para caber). Ese tamaño se define en `SELLOS`, al inicio de la sección
 Python de `firmar.bat`.
 
 **Planos que ya traen sello.** Antes de sellar, el programa revisa si el plano ya tiene el sello
