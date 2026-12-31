@@ -44,8 +44,9 @@ ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"
 2. **Tabla de revisiones**: en la revisión más reciente, en las columnas POR, REV, ING y APRO:
    - si encima de esa revisión hay una fila vacía (`.`), la firma va dentro de esa fila;
    - si la revisión ocupa la primera fila, la firma va encima del borde de la tabla.
-3. **Sellos (opcionales)**: sello CIP y sello de revisión del cliente, en la franja libre justo
-   encima del cajetín, lo más a la derecha posible sin tapar texto ni dibujo.
+3. **Sellos (opcionales)**, justo encima del cajetín, en el primer lugar libre de texto y dibujo:
+   el sello de revisión del cliente (~101 × 74 mm) buscando desde la izquierda y el sello CIP
+   buscando desde la derecha.
 
 ## Sellos
 

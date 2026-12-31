@@ -171,12 +171,12 @@ ARCHIVO_EQUIVALENCIAS = "equivalencias.txt"
 
 # Sellos (opcionales; se pregunta en cada lote si se colocan)
 CARPETA_SELLOS = "sellos"            # dentro de la carpeta de firmas
-SELLOS = {    # tipo: (palabras en el nombre del archivo, alto pt, ancho máx pt, fondo blanco)
-    "CIP": (("CIP", "YERIC"), 55.0, 170.0, False),       # transparente: se ve el plano debajo
-    "CLIENTE": (("CLIENTE",), 95.0, 200.0, True),        # formulario a llenar: tapa lo de abajo
+SELLOS = {    # tipo: (palabras en el nombre, alto pt, ancho máx pt, fondo blanco, se busca lugar desde)
+    "CIP": (("CIP", "YERIC"), 55.0, 170.0, False, "derecha"),        # transparente: se ve el plano debajo
+    "CLIENTE": (("CLIENTE",), 211.0, 290.0, True, "izquierda"),      # ~101 x 74 mm, formulario a llenar
 }
-ORDEN_SELLOS = ("CLIENTE", "CIP")    # se ubican de derecha a izquierda en este orden
-SEPARACION_SELLO = 4.0               # sobre la línea superior del cajetín
+ORDEN_SELLOS = ("CLIENTE", "CIP")    # orden en que se ubican
+SEPARACION_SELLO = 8.0               # sobre la línea superior del cajetín
 MARGEN_SELLO = 8.0                   # con el marco y entre sellos
 PASO_BUSQUEDA_SELLO = 5.0
 ANCHO_MAXIMO_SELLO_PX = 1200
@@ -696,10 +696,10 @@ def _choques(caja: Caja, obst) -> float:
 
 
 def ubicar_sellos(pag: Pagina, pedidos: list[tuple[str, Path, Image.Image]]) -> list[tuple[str, Path, Caja]]:
-    """Sellos en la franja libre sobre el cajetín, lo más a la derecha posible.
+    """Sellos en la franja sobre el cajetín.
 
-    Se prueba cada posición de derecha a izquierda y se usa la primera sin
-    texto ni dibujo debajo; si no hay ninguna libre, la que menos tapa.
+    Cada sello se prueba desde su lado preferido (SELLOS) y se usa la primera
+    posición sin texto ni dibujo debajo; si no hay ninguna libre, la que menos tapa.
     """
     referencia = next((p for cargo in CARGOS for p in pag.buscar(cargo)), None)
     if referencia is None or not pedidos:
@@ -712,21 +712,25 @@ def ubicar_sellos(pag: Pagina, pedidos: list[tuple[str, Path, Image.Image]]) -> 
     obst = _obstaculos(pag, tope - SEPARACION_SELLO - alto_max, tope - SEPARACION_SELLO)
     colocados = []
     for tipo, archivo, img in pedidos:
-        _, alto, ancho_max, _ = SELLOS[tipo]
+        _, alto, ancho_max, _, desde = SELLOS[tipo]
         ancho = alto * img.width / img.height
         if ancho > ancho_max:
             ancho, alto = ancho_max, ancho_max * img.height / img.width
         y1 = tope - SEPARACION_SELLO
         mejor = None
-        x = derecha - MARGEN_SELLO - ancho
-        while x >= izquierda + MARGEN_SELLO:
+        xs, x_fin = izquierda + MARGEN_SELLO, derecha - MARGEN_SELLO - ancho
+        paso = PASO_BUSQUEDA_SELLO
+        if desde == "derecha":
+            xs, x_fin, paso = x_fin, xs, -paso
+        x = xs
+        while (x <= x_fin) if paso > 0 else (x >= x_fin):
             caja = Caja(x, y1 - alto, x + ancho, y1)
             puntos = _choques(caja, obst)
             if mejor is None or puntos < mejor[0]:
                 mejor = (puntos, caja)
             if puntos == 0:
                 break
-            x -= PASO_BUSQUEDA_SELLO
+            x += paso
         if mejor is None:
             continue
         caja = mejor[1]
