@@ -56,7 +56,9 @@ Copie las imágenes en `firmas\sellos\`:
 
 Como no van en todos los planos, en cada lote el programa pregunta por cada sello:
 `[S]` en todos, `[N]` en ninguno (Enter) o `[P]` preguntar plano por plano.
-El sello se limpia conservando sus colores.
+El sello CIP se limpia conservando sus colores y con fondo transparente. El sello de revisión del
+cliente (el formulario Aprobado / Atender comentarios) se coloca con su fondo blanco, para que se
+pueda llenar sin que el dibujo de abajo estorbe.
 
 Como casi nunca hay un espacio en blanco, revise el sello al abrir el PDF: va como **sello
 movible** (anotación tipo sello). En Adobe Acrobat/Reader, Bluebeam o Foxit basta con hacer clic

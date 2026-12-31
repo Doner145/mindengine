@@ -171,9 +171,9 @@ ARCHIVO_EQUIVALENCIAS = "equivalencias.txt"
 
 # Sellos (opcionales; se pregunta en cada lote si se colocan)
 CARPETA_SELLOS = "sellos"            # dentro de la carpeta de firmas
-SELLOS = {                           # tipo: (palabras en el nombre del archivo, alto pt, ancho máx pt)
-    "CIP": (("CIP", "YERIC"), 55.0, 170.0),
-    "CLIENTE": (("CLIENTE",), 70.0, 200.0),
+SELLOS = {    # tipo: (palabras en el nombre del archivo, alto pt, ancho máx pt, fondo blanco)
+    "CIP": (("CIP", "YERIC"), 55.0, 170.0, False),       # transparente: se ve el plano debajo
+    "CLIENTE": (("CLIENTE",), 95.0, 200.0, True),        # formulario a llenar: tapa lo de abajo
 }
 ORDEN_SELLOS = ("CLIENTE", "CIP")    # se ubican de derecha a izquierda en este orden
 SEPARACION_SELLO = 4.0               # sobre la línea superior del cajetín
@@ -319,7 +319,7 @@ def limpiar_firma(ruta: Path) -> Image.Image:
     return img
 
 
-def limpiar_sello(ruta: Path) -> Image.Image:
+def limpiar_sello(ruta: Path, fondo_blanco: bool = False) -> Image.Image:
     """Sello con fondo transparente conservando sus colores.
 
     Cada píxel se "despega" del papel: la transparencia sale del canal más
@@ -331,6 +331,16 @@ def limpiar_sello(ruta: Path) -> Image.Image:
     if img.width > ANCHO_MAXIMO_SELLO_PX:
         img = img.resize((ANCHO_MAXIMO_SELLO_PX, round(img.height * ANCHO_MAXIMO_SELLO_PX / img.width)),
                          Image.LANCZOS)
+    if fondo_blanco:
+        # Se recorta al borde exterior y se deja opaco (el blanco tapa el dibujo de abajo).
+        fondo = Image.new("RGBA", img.size, (255, 255, 255, 255))
+        img = Image.alpha_composite(fondo, img)
+        gris = img.convert("L")
+        papel = _percentil(gris.histogram(), 0.30, desde_claro=True)
+        caja = gris.point(lambda v: 255 if v < papel - 40 else 0).getbbox()
+        if caja is None:
+            raise ValueError("no se detectó el sello")
+        return img.crop(caja)
     if img.getchannel("A").getextrema()[0] <= 250:
         alfa = img.getchannel("A")             # ya trae transparencia
     else:
@@ -372,7 +382,7 @@ def buscar_sellos(carpeta_firmas: Path) -> dict[str, Path]:
     encontrados: dict[str, Path] = {}
     for p in candidatos:
         nombre = sin_tildes(normalizar(decodificar_nombre(p.stem)))
-        for tipo, (claves, _, _) in SELLOS.items():
+        for tipo, (claves, *_) in SELLOS.items():
             if tipo not in encontrados and any(c in nombre for c in claves):
                 encontrados[tipo] = p
                 break
@@ -450,8 +460,11 @@ class RegistroFirmas:
 
     def imagen(self, ruta: Path) -> Image.Image:
         if ruta not in self._imagenes:
-            es_sello = ruta in self.sellos.values()
-            self._imagenes[ruta] = limpiar_sello(ruta) if es_sello else limpiar_firma(ruta)
+            tipo = next((t for t, r in self.sellos.items() if r == ruta), None)
+            if tipo is None:
+                self._imagenes[ruta] = limpiar_firma(ruta)
+            else:
+                self._imagenes[ruta] = limpiar_sello(ruta, fondo_blanco=SELLOS[tipo][3])
         return self._imagenes[ruta]
 
     def lector(self, ruta: Path) -> ImageReader:
@@ -699,7 +712,7 @@ def ubicar_sellos(pag: Pagina, pedidos: list[tuple[str, Path, Image.Image]]) -> 
     obst = _obstaculos(pag, tope - SEPARACION_SELLO - alto_max, tope - SEPARACION_SELLO)
     colocados = []
     for tipo, archivo, img in pedidos:
-        _, alto, ancho_max = SELLOS[tipo]
+        _, alto, ancho_max, _ = SELLOS[tipo]
         ancho = alto * img.width / img.height
         if ancho > ancho_max:
             ancho, alto = ancho_max, ancho_max * img.height / img.width
