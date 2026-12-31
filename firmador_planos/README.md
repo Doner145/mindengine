@@ -10,6 +10,10 @@ lee los nombres del cajetín y coloca la firma de cada persona en sus casillas.
    (o pegue la ruta) y presione Enter. Puede firmar varios lotes seguidos; Enter sin nada para salir.
    También puede arrastrar los PDF o la carpeta directamente sobre `firmar.bat`.
 3. El resultado queda en `firmados\` y esa carpeta se abre al terminar.
+   - De una carpeta se firman **solo los PDF que están directamente en ella**; los de sus
+     subcarpetas no se tocan (la ventana indica cuántos se omitieron).
+   - La ventana muestra una barra de progreso animada con porcentaje, tiempo y tiempo restante,
+     una línea por plano (`[ OK ]` firmado, `[ !! ]` falta alguna firma, `[ERROR]`) y un resumen.
 
 La primera vez descarga un Python portable (unos 50 MB) en `python\`. No instala nada en Windows
 ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"*, pulse
@@ -73,7 +77,7 @@ en AutoCAD use *Capture fonts used in the drawing*, no *Convert all text to geom
 
 ## Resultado (`firmados\`)
 
-- Los planos firmados, con el **mismo nombre** del original, respetando las subcarpetas de origen.
+- Los planos firmados, con el **mismo nombre** del original.
 - `informe_firmas.csv` (se abre en Excel): una fila por casilla, con la persona, el archivo de firma
   usado y el estado (`firmado`, `sellado`, `falta firma`, aviso o error).
 - `revision_firmas.png`: todas las firmas ya limpias y el nombre de cajetín que se les asignó,

@@ -16,7 +16,8 @@ r"""
    firmas\sellos\  sellos opcionales; el programa pregunta si se colocan:
                "Sello CIP Yeric.png" (nombre con CIP) y
                "Sello cliente.png"   (nombre con CLIENTE).
-   firmados\   planos firmados + informe_firmas.csv + revision_firmas.png
+   firmados\   planos firmados (mismo nombre) + informe_firmas.csv + revision_firmas.png
+ De una carpeta se firman solo los PDF que estan en ella, no los de sus subcarpetas.
    python\     Python portable (se descarga solo la primera vez, ~50 MB)
 
  Este archivo es a la vez script de Windows (esta parte) y programa Python
@@ -127,9 +128,13 @@ import csv
 import io
 import os
 import re
+import shutil
 import sys
+import threading
+import time
 import traceback
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -454,8 +459,8 @@ class RegistroFirmas:
                       and pal[0][0] == inicial and apellido in pal[1:]]
         distintos = {p.read_bytes() for p in candidatos}
         if len(distintos) > 1:
-            print(f"AVISO varias firmas posibles para {persona}: {', '.join(p.name for p in candidatos)}; "
-                  f"se usa {candidatos[0].name} (defina cuál en {ARCHIVO_EQUIVALENCIAS})")
+            CONSOLA.aviso(f"varias firmas posibles para {persona}: {', '.join(p.name for p in candidatos)}; "
+                          f"se usa {candidatos[0].name} (defina cuál en {ARCHIVO_EQUIVALENCIAS})")
         return candidatos[0] if candidatos else None
 
     def imagen(self, ruta: Path) -> Image.Image:
@@ -786,7 +791,7 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
             pag = Pagina(numero, pagina_pdf)
             casillas = casillas_cajetin(pag)
             if not casillas:
-                print(f"  pág {numero + 1}: sin cajetín de responsables")
+                CONSOLA.aviso(f"{entrada.name} pág {numero + 1}: sin cajetín de responsables")
                 informe.agregar(entrada.name, "sin cajetín", pagina=numero)
                 continue
             if not op.solo_cajetin:
@@ -795,7 +800,7 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
                 revision, avisos = casillas_revision(pag, por_iniciales)
                 casillas += revision
                 for aviso in avisos:
-                    print(f"  pág {numero + 1}: AVISO {aviso}")
+                    CONSOLA.aviso(f"{entrada.name} pág {numero + 1}: {aviso}")
                     informe.agregar(entrada.name, f"aviso: {aviso}", pagina=numero)
             if op.personas is not None:
                 casillas = [c for c in casillas if c.persona in op.personas]
@@ -803,19 +808,17 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
             for c in casillas:
                 archivo = firmas.buscar(c.persona)
                 if archivo is None:
-                    print(f"  pág {numero + 1}: FALTA firma de {c.persona} ({c.zona} {c.etiqueta})")
                     informe.agregar(entrada.name, "falta firma", c)
                     continue
                 try:
                     img = firmas.imagen(archivo)
                 except Exception as e:
-                    print(f"  pág {numero + 1}: ERROR en la imagen {archivo.name}: {e}")
+                    CONSOLA.error(f"imagen {archivo.name}: {e}")
                     informe.agregar(entrada.name, f"imagen inválida: {e}", c, archivo)
                     continue
                 caja = c.ubicar(*img.size)
                 plan.setdefault(numero, []).append((c, archivo, caja))
                 informe.agregar(entrada.name, "simulado" if op.simular else "firmado", c, archivo)
-                print(f"  pág {numero + 1}: {c.zona:8s} {c.etiqueta:12s} {c.persona:14s} <- {archivo.name}")
 
             pedidos = []
             for tipo in (t for t in ORDEN_SELLOS if t in sellos):
@@ -823,12 +826,11 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
                 try:
                     pedidos.append((tipo, archivo, firmas.imagen(archivo)))
                 except Exception as e:
-                    print(f"  pág {numero + 1}: ERROR en el sello {archivo.name}: {e}")
+                    CONSOLA.error(f"sello {archivo.name}: {e}")
             for tipo, archivo, caja in ubicar_sellos(pag, pedidos):
                 c = Casilla(numero, "sello", tipo, "", caja, caja.alto)
                 plan.setdefault(numero, []).append((c, archivo, caja))
                 informe.agregar(entrada.name, "simulado" if op.simular else "sellado", c, archivo)
-                print(f"  pág {numero + 1}: sello    {tipo:12s} {'':14s} <- {archivo.name}")
     return plan
 
 
@@ -926,22 +928,220 @@ def lamina_de_firmas(firmas: RegistroFirmas, destino: Path):
 
 
 # -----------------------------------------------------------------------------
+#  Consola: colores, barra de progreso animada y mensajes
+# -----------------------------------------------------------------------------
+LOGO = r"""
+ ███████╗██╗██████╗ ███╗   ███╗ █████╗ ██████╗  ██████╗ ██████╗
+ ██╔════╝██║██╔══██╗████╗ ████║██╔══██╗██╔══██╗██╔═══██╗██╔══██╗
+ █████╗  ██║██████╔╝██╔████╔██║███████║██║  ██║██║   ██║██████╔╝
+ ██╔══╝  ██║██╔══██╗██║╚██╔╝██║██╔══██║██║  ██║██║   ██║██╔══██╗
+ ██║     ██║██║  ██║██║ ╚═╝ ██║██║  ██║██████╔╝╚██████╔╝██║  ██║
+ ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚═════╝  ╚═════╝ ╚═╝  ╚═╝""".strip("\n")
+
+
+def _mmss(segundos: float) -> str:
+    segundos = int(segundos)
+    return f"{segundos // 60:02d}:{segundos % 60:02d}"
+
+
+class Consola:
+    """Salida en pantalla: colores, barra de progreso animada y mensajes con etiqueta."""
+    ESTILOS = {"cian": "96", "azul": "94", "verde": "92", "amarillo": "93", "rojo": "91",
+               "gris": "90", "blanco": "97", "magenta": "95", "negrita": "1"}
+    GIRO = "░▒▓█▓▒"
+
+    def __init__(self):
+        self.interactiva = sys.stdout.isatty()
+        self.ansi = self.interactiva and self._activar_ansi()
+        self._lock = threading.RLock()
+        self._barra: dict | None = None
+        self._cuadro = 0
+        self._en_pausa = False
+
+    @staticmethod
+    def _activar_ansi() -> bool:
+        if os.name != "nt":
+            return True
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            h = k.GetStdHandle(-11)
+            modo = ctypes.c_uint32()
+            if not k.GetConsoleMode(h, ctypes.byref(modo)):
+                return False
+            return bool(k.SetConsoleMode(h, modo.value | 0x0004))   # colores ANSI
+        except Exception:
+            return False
+
+    def c(self, texto: str, *estilos: str) -> str:
+        if not self.ansi or not estilos:
+            return texto
+        return f"\x1b[{';'.join(self.ESTILOS[e] for e in estilos)}m{texto}\x1b[0m"
+
+    def _ancho(self) -> int:
+        return max(50, shutil.get_terminal_size((100, 30)).columns - 1)
+
+    def _limpiar_linea(self):
+        sys.stdout.write("\r\x1b[2K" if self.ansi else "\r" + " " * self._ancho() + "\r")
+
+    def _pausa_breve(self, segundos: float):
+        if self.interactiva:
+            time.sleep(segundos)
+
+    # --- mensajes -------------------------------------------------------------
+    def escribir(self, texto: str = ""):
+        with self._lock:
+            barra_visible = self._barra is not None and self.interactiva and not self._en_pausa
+            if barra_visible:
+                self._limpiar_linea()
+            print(texto, flush=True)
+            if barra_visible:
+                self._dibujar()
+
+    def _etiqueta(self, marca: str, color: str, texto: str, sangria: str = " "):
+        self.escribir(f"{sangria}{self.c(f'[{marca}]', color, 'negrita')} {texto}")
+
+    def ok(self, texto: str, sangria: str = " "):
+        self._etiqueta(" OK ", "verde", texto, sangria)
+
+    def info(self, texto: str, sangria: str = " "):
+        self._etiqueta(" >> ", "cian", texto, sangria)
+
+    def aviso(self, texto: str, sangria: str = " "):
+        self._etiqueta(" !! ", "amarillo", texto, sangria)
+
+    def error(self, texto: str, sangria: str = " "):
+        self._etiqueta("ERROR", "rojo", texto, sangria)
+
+    def titulo(self, texto: str):
+        ancho = min(self._ancho(), 78)
+        relleno = max(ancho - len(texto) - 6, 4)
+        izq = relleno // 2
+        self.escribir("\n " + self.c("═" * izq + f"╡ {texto} ╞" + "═" * (relleno - izq), "cian"))
+
+    def portada(self, version: str):
+        if self.ansi:
+            sys.stdout.write("\x1b[2J\x1b[H")
+        colores = ("cian", "cian", "azul", "azul", "magenta", "magenta")
+        for linea, color in zip(LOGO.splitlines(), colores):
+            self.escribir(" " + self.c(linea, color, "negrita"))
+            self._pausa_breve(0.04)
+        self.escribir(self.c(f"  P L A N O S   ·   firma automática de cajetín, revisiones y sellos   ·   {version}",
+                             "gris"))
+        self.escribir()
+
+    def paso(self, texto: str, valor: str, color: str = "verde", marca: str = " OK "):
+        """Línea de arranque: [ OK ] Texto ............ valor"""
+        puntos = "." * max(3, 28 - len(texto))
+        self._pausa_breve(0.07)
+        self.escribir(f" {self.c(f'[{marca}]', color, 'negrita')} {texto} {self.c(puntos, 'gris')} "
+                      f"{self.c(valor, 'blanco')}")
+
+    # --- barra de progreso ----------------------------------------------------
+    def barra_inicio(self, total: int):
+        with self._lock:
+            self._barra = {"total": max(total, 1), "valor": 0.0, "texto": "", "inicio": time.monotonic()}
+        if self.interactiva:
+            threading.Thread(target=self._animar, daemon=True).start()
+
+    def barra(self, valor: float, texto: str):
+        with self._lock:
+            if self._barra is None:
+                return
+            self._barra["valor"], self._barra["texto"] = valor, texto
+            if self.interactiva and not self._en_pausa:
+                self._dibujar()
+
+    def barra_fin(self):
+        with self._lock:
+            if self._barra is not None and self.interactiva:
+                self._barra["valor"] = self._barra["total"]
+                self._barra["texto"] = "listo"
+                self._dibujar()
+                sys.stdout.write("\n")
+                sys.stdout.flush()
+            self._barra = None
+
+    def _animar(self):
+        while True:
+            time.sleep(0.12)
+            with self._lock:
+                if self._barra is None:
+                    return
+                if not self._en_pausa:
+                    self._cuadro += 1
+                    self._dibujar()
+
+    def _dibujar(self):
+        b = self._barra
+        ancho = self._ancho()
+        fraccion = min(1.0, b["valor"] / b["total"])
+        transcurrido = time.monotonic() - b["inicio"]
+        largo = max(12, min(36, ancho - 62))
+        llenos = int(fraccion * largo)
+        frente = "" if llenos >= largo else self.GIRO[self._cuadro % len(self.GIRO)]
+        vacios = largo - llenos - len(frente)
+        resto = ""
+        if 0.03 < fraccion < 1:
+            resto = f" · faltan {_mmss(transcurrido / fraccion * (1 - fraccion))}"
+        hechos = min(int(b["valor"] + 1e-9), b["total"])
+        izquierda = f" [{'█' * llenos}{frente}{'·' * vacios}] {fraccion * 100:5.1f}%  {hechos}/{b['total']}  "
+        tiempo = f"{_mmss(transcurrido)}{resto}  "
+        texto = b["texto"][: max(0, ancho - len(izquierda) - len(tiempo) - 1)]
+        linea = (" " + self.c("[", "gris") + self.c("█" * llenos, "cian") + self.c(frente, "azul")
+                 + self.c("·" * vacios, "gris") + self.c("]", "gris")
+                 + self.c(f" {fraccion * 100:5.1f}%", "blanco", "negrita") + f"  {hechos}/{b['total']}  "
+                 + self.c(tiempo, "gris") + self.c(texto, "cian"))
+        self._limpiar_linea()
+        sys.stdout.write(linea)
+        sys.stdout.flush()
+
+    @contextmanager
+    def pausa(self):
+        """Detiene la animación mientras se pide algo por teclado."""
+        with self._lock:
+            self._en_pausa = True
+            if self._barra is not None and self.interactiva:
+                self._limpiar_linea()
+                sys.stdout.flush()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._en_pausa = False
+                if self._barra is not None and self.interactiva:
+                    self._dibujar()
+
+
+CONSOLA = Consola()
+VERSION = "v5"
+
+
+# -----------------------------------------------------------------------------
 #  Programa principal
 # -----------------------------------------------------------------------------
 def recolectar(rutas: list[str], excluir: Path) -> list[tuple[Path, Path]]:
-    """(pdf, ruta relativa para la salida); busca en subcarpetas."""
+    """(pdf, nombre para la salida). De una carpeta toma solo los PDF que están
+    directamente en ella; las subcarpetas no se revisan."""
     pdfs = []
     for texto in rutas:
         ruta = Path(texto)
         if ruta.is_dir():
-            for p in sorted(ruta.rglob("*")):
-                if (p.suffix.lower() == ".pdf" and not p.stem.endswith("_firmado")
-                        and excluir not in p.resolve().parents):
-                    pdfs.append((p, p.relative_to(ruta)))
+            if ruta.resolve() == excluir:
+                CONSOLA.aviso(f"se ignora la carpeta de salida: {ruta}")
+                continue
+            internos = 0
+            for p in sorted(ruta.iterdir(), key=lambda x: x.name.lower()):
+                if p.is_file() and p.suffix.lower() == ".pdf" and not p.stem.endswith("_firmado"):
+                    pdfs.append((p, Path(p.name)))
+                elif p.is_dir() and p.resolve() != excluir:
+                    internos += sum(1 for q in p.rglob("*.pdf"))
+            if internos:
+                CONSOLA.info(f"{internos} PDF en subcarpetas de {ruta.name} no se firman (solo la carpeta principal)")
         elif ruta.is_file() and ruta.suffix.lower() == ".pdf":
             pdfs.append((ruta, Path(ruta.name)))
         else:
-            print(f"AVISO: se ignora {texto}")
+            CONSOLA.aviso(f"se ignora {texto}")
     return pdfs
 
 
@@ -966,17 +1166,22 @@ def rutas_de_texto(linea: str) -> list[str]:
 
 def preguntar(texto: str, opciones: str, defecto: str) -> str:
     """Pregunta en la consola; devuelve la letra elegida (sin consola: el defecto)."""
-    while True:
-        try:
-            r = input(texto).strip().upper()[:1]
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return defecto
-        if not r:
-            return defecto
-        if r in opciones:
-            return r
-        print(f"  Responda {' / '.join(opciones)}.")
+    with CONSOLA.pausa():
+        while True:
+            try:
+                r = input(texto).strip().upper()[:1]
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return defecto
+            if not r:
+                return defecto
+            if r in opciones:
+                return r
+            print(f"  Responda {' / '.join(opciones)}.")
+
+
+def _boton(letra: str, texto: str) -> str:
+    return f"{CONSOLA.c(f'[{letra}]', 'cian', 'negrita')} {texto}"
 
 
 def elegir_sellos(firmas: RegistroFirmas, op: Opciones, cantidad: int) -> dict[str, str]:
@@ -991,12 +1196,14 @@ def elegir_sellos(firmas: RegistroFirmas, op: Opciones, cantidad: int) -> dict[s
             modos[tipo] = elegidos[tipo]
             continue
         nombre = "sello CIP" if tipo == "CIP" else "sello de revisión del cliente"
+        CONSOLA.escribir(f"\n {CONSOLA.c('?', 'magenta', 'negrita')} ¿Colocar el {CONSOLA.c(nombre, 'blanco', 'negrita')}"
+                         f" {CONSOLA.c(f'({archivo.name})', 'gris')}"
+                         + (f" en estos {cantidad} planos?" if cantidad > 1 else "?"))
         if cantidad == 1:
-            r = preguntar(f"\n¿Colocar el {nombre} ({archivo.name})?  [S] sí  [N] no (Enter = no): ", "SN", "N")
+            r = preguntar(f"   {_boton('S', 'sí')}   {_boton('N', 'no')}   (Enter = no) ► ", "SN", "N")
         else:
-            r = preguntar(f"\n¿Colocar el {nombre} ({archivo.name}) en estos {cantidad} planos?\n"
-                          "  [S] en todos   [N] en ninguno   [P] preguntar en cada plano   (Enter = ninguno): ",
-                          "SNP", "N")
+            r = preguntar(f"   {_boton('S', 'en todos')}   {_boton('N', 'en ninguno')}   "
+                          f"{_boton('P', 'preguntar en cada plano')}   (Enter = ninguno) ► ", "SNP", "N")
         modos[tipo] = {"S": "si", "N": "no", "P": "preguntar"}[r]
     return modos
 
@@ -1007,7 +1214,9 @@ def sellos_del_plano(modos: dict[str, str], relativa: Path) -> tuple[str, ...]:
         modo = modos.get(tipo, "no")
         if modo == "preguntar":
             nombre = "sello CIP" if tipo == "CIP" else "sello del cliente"
-            modo = "si" if preguntar(f"  ¿{nombre} en {relativa.name}? [S/N] (Enter = no): ", "SN", "N") == "S" else "no"
+            r = preguntar(f" {CONSOLA.c('?', 'magenta', 'negrita')} ¿{nombre} en "
+                          f"{CONSOLA.c(relativa.name, 'blanco')}? [S/N] (Enter = no) ► ", "SN", "N")
+            modo = "si" if r == "S" else "no"
         if modo == "si":
             elegidos.append(tipo)
     return tuple(elegidos)
@@ -1016,42 +1225,75 @@ def sellos_del_plano(modos: dict[str, str], relativa: Path) -> tuple[str, ...]:
 def firmar_lote(entradas: list[str], firmas: RegistroFirmas, salida: Path, op: Opciones,
                 informe: Informe | None = None) -> int:
     """Firma un lote. El informe se acumula si se pasa uno (modo interactivo)."""
+    CONSOLA.titulo("ANÁLISIS")
     pdfs = recolectar(entradas, excluir=salida)
     if not pdfs:
-        print("No se encontraron planos PDF en lo indicado.")
+        CONSOLA.aviso("No se encontraron planos PDF en lo indicado (solo se revisa la carpeta principal).")
         return 2
+    CONSOLA.ok(f"{len(pdfs)} plano(s) PDF encontrados")
 
     informe = informe if informe is not None else Informe()
     previas = len(informe.filas)
     modos = elegir_sellos(firmas, op, len(pdfs))
-    firmados = 0
-    for pdf, relativa in pdfs:
-        print(f"\n== {relativa}")
+    CONSOLA.titulo("FIRMANDO" if not op.simular else "SIMULACIÓN")
+    firmados = total_firmas = total_sellos = 0
+    inicio = time.monotonic()
+    CONSOLA.barra_inicio(len(pdfs))
+    for i, (pdf, relativa) in enumerate(pdfs):
+        t0 = time.monotonic()
         try:
             sellos = sellos_del_plano(modos, relativa)
+            CONSOLA.barra(i + 0.05, f"analizando {pdf.name}")
+            filas_antes = len(informe.filas)
             plan = detectar(pdf, firmas, op, informe, sellos)
             destino = salida / relativa
             if destino.resolve() == pdf.resolve():
                 raise ValueError("el plano ya está en la carpeta de salida; no se sobrescribe el original")
             if plan and not op.simular:
+                CONSOLA.barra(i + 0.7, f"estampando {pdf.name}")
                 estampar(pdf, destino, plan, firmas)   # mismo nombre que el original, en la carpeta de salida
+            entradas_plan = [e for lista in plan.values() for e in lista]
+            n_sellos = sum(1 for c, _, _ in entradas_plan if c.zona == "sello")
+            n_firmas = len(entradas_plan) - n_sellos
+            total_firmas += n_firmas
+            total_sellos += n_sellos
             firmados += bool(plan)
+            faltan_plano = sorted({f["persona"] for f in informe.filas[filas_antes:] if f["estado"] == "falta firma"})
+            detalle = (f"{CONSOLA.c(pdf.name, 'blanco')}  {CONSOLA.c('·', 'gris')} {n_firmas} firmas"
+                       + (f" {CONSOLA.c('·', 'gris')} {n_sellos} sello(s)" if n_sellos else "")
+                       + CONSOLA.c(f"  {time.monotonic() - t0:.1f} s", "gris"))
+            if not plan:
+                CONSOLA.aviso(f"{CONSOLA.c(pdf.name, 'blanco')}  sin firmas colocadas")
+            elif faltan_plano:
+                CONSOLA.aviso(detalle + CONSOLA.c(f"  faltan: {', '.join(faltan_plano)}", "amarillo"))
+            else:
+                CONSOLA.ok(detalle)
         except Exception as e:   # un plano dañado no detiene el lote
-            print(f"  ERROR: {e}")
+            CONSOLA.error(f"{pdf.name}: {e}")
             informe.agregar(pdf.name, f"error: {e}")
+        CONSOLA.barra(i + 1, pdf.name)
+    CONSOLA.barra_fin()
 
     informe.guardar(salida / "informe_firmas.csv")
     lamina_de_firmas(firmas, salida / "revision_firmas.png")
 
-    print("\n" + "=" * 70)
-    print(f"{firmados}/{len(pdfs)} plano(s) {'revisados' if op.simular else 'firmados'} -> {salida}")
     faltan = sorted({f["persona"] for f in informe.filas[previas:] if f["estado"] == "falta firma"})
+    color = "verde" if firmados == len(pdfs) and not faltan else "amarillo"
+    CONSOLA.titulo("RESUMEN")
+    def fila(nombre, valor, col="blanco"):
+        CONSOLA.escribir(f"  {CONSOLA.c(nombre.ljust(16), 'gris')} {CONSOLA.c(str(valor), col, 'negrita')}")
+    fila("Planos", f"{firmados}/{len(pdfs)} {'revisados' if op.simular else 'firmados'}", color)
+    fila("Firmas", total_firmas)
+    if total_sellos:
+        fila("Sellos", f"{total_sellos}  (movibles: revíselos al abrir el PDF)" if SELLOS_MOVIBLES else total_sellos)
+    fila("Tiempo", _mmss(time.monotonic() - inicio))
+    fila("Salida", salida, "cian")
     if faltan:
-        print("Faltan firmas de: " + ", ".join(faltan))
-        print(f'Agregue la imagen en "firmas" o una línea en firmas\\{ARCHIVO_EQUIVALENCIAS}, p. ej.:')
-        print(f"    {faltan[0]} = Nombre Apellido.png")
-    print("Detalle en informe_firmas.csv; firmas reconocidas en revision_firmas.png")
-    print("=" * 70)
+        fila("Faltan firmas", ", ".join(faltan), "amarillo")
+        CONSOLA.escribir(CONSOLA.c(f'  Agregue la imagen en "firmas" o una línea en firmas\\{ARCHIVO_EQUIVALENCIAS}, '
+                                   f"p. ej.:  {faltan[0]} = Nombre Apellido.png", "gris"))
+    CONSOLA.escribir(CONSOLA.c("  Detalle: informe_firmas.csv  ·  firmas reconocidas: revision_firmas.png", "gris"))
+    CONSOLA.escribir(" " + CONSOLA.c("═" * min(CONSOLA._ancho(), 78), "cian"))
     return 0 if firmados == len(pdfs) and not faltan else 1
 
 
@@ -1059,14 +1301,17 @@ def modo_interactivo(firmas: RegistroFirmas, salida: Path, op: Opciones) -> int:
     """Pide rutas en la consola hasta que se presione Enter sin escribir nada."""
     resultado, hubo_lote, informe = 0, False, Informe()
     while True:
-        print("\nArrastre aquí los PDF o la carpeta de planos (o pegue la ruta) y presione Enter.")
-        print("Enter sin nada para salir.")
+        CONSOLA.escribir()
+        CONSOLA.escribir(f" {CONSOLA.c('┌─', 'cian')} Arrastre aquí los PDF o la {CONSOLA.c('carpeta', 'blanco', 'negrita')}"
+                         " de planos (o pegue la ruta) y presione Enter")
+        CONSOLA.escribir(f" {CONSOLA.c('│', 'cian')}  {CONSOLA.c('De una carpeta se firman solo los PDF de esa carpeta, no los de sus subcarpetas.', 'gris')}")
+        CONSOLA.escribir(f" {CONSOLA.c('└─', 'cian')} {CONSOLA.c('Enter vacío para salir', 'gris')}")
         try:
-            linea = input("> ")
+            linea = input(" " + CONSOLA.c("► ", "cian", "negrita"))
         except KeyboardInterrupt:
             break
         except EOFError:
-            print("No se pudo leer lo escrito en la ventana.")
+            CONSOLA.error("No se pudo leer lo escrito en la ventana.")
             return 1
         entradas = rutas_de_texto(linea)
         if not entradas:
@@ -1093,25 +1338,33 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"colocar el sello {tipo} sin preguntar por el lote")
     args = ap.parse_args(argv)
 
+    CONSOLA.portada(VERSION)
+    CONSOLA.paso("Motor PDF", "listo")
     args.firmas.mkdir(parents=True, exist_ok=True)
     firmas = RegistroFirmas(args.firmas)
     if not firmas.archivos:
-        print(f"No hay imágenes en la carpeta de firmas:\n  {args.firmas}\n"
-              "Copie ahí una imagen por persona, con nombre y apellido en el nombre del archivo\n"
-              '(p. ej. "Christopher Coica.jpg") y vuelva a ejecutar.')
+        CONSOLA.paso("Firmas", "ninguna", "rojo", "ERROR")
+        CONSOLA.escribir(f"   Copie en {args.firmas} una imagen por persona, con nombre y apellido en el\n"
+                         '   nombre del archivo (p. ej. "Christopher Coica.jpg") y vuelva a ejecutar.')
         abrir_carpeta(args.firmas)
         if not args.entradas:
             input("Presione Enter para salir.")
         return 2
+    CONSOLA.paso("Firmas cargadas", f"{len(firmas.archivos)}")
+    equivalencias = len(firmas.equivalencias)
+    if equivalencias:
+        CONSOLA.paso("Equivalencias", f"{equivalencias}")
+    for tipo in SELLOS:
+        nombre = "Sello CIP" if tipo == "CIP" else "Sello del cliente"
+        if tipo in firmas.sellos:
+            CONSOLA.paso(nombre, firmas.sellos[tipo].name)
+        else:
+            CONSOLA.paso(nombre, f"no encontrado (copie la imagen en firmas\\{CARPETA_SELLOS})", "amarillo", " !! ")
     salida = args.salida.resolve()
+    CONSOLA.paso("Carpeta de salida", str(salida))
     op = Opciones(solo_cajetin=args.solo_cajetin, simular=args.simular,
                   personas={normalizar(p) for p in args.persona} if args.persona else None,
                   sellos={t: v for t in SELLOS if (v := getattr(args, f"sello_{t.lower()}"))})
-    faltan_sellos = [t for t in SELLOS if t not in firmas.sellos]
-    if faltan_sellos:
-        print(f"Sellos opcionales no encontrados ({', '.join(faltan_sellos)}): copie la imagen en\n"
-              f"  {args.firmas / CARPETA_SELLOS}\n"
-              '  con "CIP" o "CLIENTE" en el nombre, p. ej. "Sello CIP Yeric.png", "Sello cliente.png".')
     if not args.entradas:
         return modo_interactivo(firmas, salida, op)
     resultado = firmar_lote(args.entradas, firmas, salida, op)
@@ -1123,6 +1376,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception:
+        CONSOLA.barra_fin()
         traceback.print_exc()
-        print("\nError inesperado. Envíe una captura de esta ventana.")
+        CONSOLA.error("Error inesperado. Envíe una captura de esta ventana.")
         sys.exit(1)
