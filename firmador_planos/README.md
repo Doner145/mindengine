@@ -56,7 +56,13 @@ Copie las imágenes en `firmas\sellos\`:
 
 Como no van en todos los planos, en cada lote el programa pregunta por cada sello:
 `[S]` en todos, `[N]` en ninguno (Enter) o `[P]` preguntar plano por plano.
-El sello se limpia conservando sus colores. Su tamaño se ajusta en `SELLOS`, al inicio de la
+El sello se limpia conservando sus colores.
+
+Como casi nunca hay un espacio en blanco, revise el sello al abrir el PDF: va como **sello
+movible** (anotación tipo sello). En Adobe Acrobat/Reader, Bluebeam o Foxit basta con hacer clic
+sobre él y arrastrarlo; también se puede agrandar desde las esquinas o borrar. Se ve e imprime como
+parte del plano. Para dejarlo fijo, aplane el PDF (p. ej. Imprimir > Microsoft Print to PDF, o
+*Flatten* en Bluebeam), o cambie `SELLOS_MOVIBLES = False` en `firmar.bat`. Su tamaño se ajusta en `SELLOS`, al inicio de la
 sección Python de `firmar.bat`.
 
 El plano no se modifica: la firma se agrega como una capa encima. El PDF debe conservar el texto:
@@ -64,7 +70,7 @@ en AutoCAD use *Capture fonts used in the drawing*, no *Convert all text to geom
 
 ## Resultado (`firmados\`)
 
-- `<plano>_firmado.pdf`, respetando las subcarpetas de origen.
+- Los planos firmados, con el **mismo nombre** del original, respetando las subcarpetas de origen.
 - `informe_firmas.csv` (se abre en Excel): una fila por casilla, con la persona, el archivo de firma
   usado y el estado (`firmado`, `sellado`, `falta firma`, aviso o error).
 - `revision_firmas.png`: todas las firmas ya limpias y el nombre de cajetín que se les asignó,

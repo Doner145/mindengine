@@ -136,6 +136,8 @@ from pathlib import Path
 import pdfplumber
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 from pypdf import PdfReader, PdfWriter, Transformation
+from pypdf.generic import (ArrayObject, DictionaryObject, FloatObject, NameObject, NumberObject,
+                           StreamObject, TextStringObject)
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
@@ -178,6 +180,8 @@ SEPARACION_SELLO = 4.0               # sobre la línea superior del cajetín
 MARGEN_SELLO = 8.0                   # con el marco y entre sellos
 PASO_BUSQUEDA_SELLO = 5.0
 ANCHO_MAXIMO_SELLO_PX = 1200
+SELLOS_MOVIBLES = True               # True: el sello se puede arrastrar al abrir el PDF (anotación tipo sello)
+                                     # False: queda fijo en el plano, como las firmas
 
 
 # -----------------------------------------------------------------------------
@@ -819,9 +823,15 @@ def estampar(entrada: Path, salida: Path, plan: dict[int, list[tuple[Casilla, Pa
         pagina = escritor.pages[numero]
         mb = pagina.mediabox
         ancho, alto = float(mb.width), float(mb.height)
+        movibles = [e for e in firmas_pagina if SELLOS_MOVIBLES and e[0].zona == "sello"]
+        fijas = [e for e in firmas_pagina if e not in movibles]
+        for casilla, archivo, caja in movibles:
+            _anotacion_sello(escritor, numero, casilla, firmas.lector(archivo), caja, alto, mb)
+        if not fijas:
+            continue
         buffer = io.BytesIO()
         lienzo = canvas.Canvas(buffer, pagesize=(ancho, alto))
-        for _, archivo, caja in firmas_pagina:
+        for _, archivo, caja in fijas:
             lienzo.drawImage(firmas.lector(archivo), caja.x0, alto - caja.bottom,
                              caja.ancho, caja.alto, mask="auto")
         lienzo.save()
@@ -832,6 +842,40 @@ def estampar(entrada: Path, salida: Path, plan: dict[int, list[tuple[Casilla, Pa
     salida.parent.mkdir(parents=True, exist_ok=True)
     with open(salida, "wb") as f:
         escritor.write(f)
+
+
+def _anotacion_sello(escritor: PdfWriter, numero: int, casilla: Casilla, imagen: ImageReader,
+                     caja: Caja, alto_pagina: float, mb):
+    """Sello como anotación tipo "sello" (stamp): se ve e imprime como parte del
+    plano, y en Adobe Acrobat/Reader, Bluebeam o Foxit se puede arrastrar."""
+    buffer = io.BytesIO()
+    lienzo = canvas.Canvas(buffer, pagesize=(caja.ancho, caja.alto))
+    lienzo.drawImage(imagen, 0, 0, caja.ancho, caja.alto, mask="auto")
+    lienzo.save()
+    origen = PdfReader(buffer).pages[0]
+    apariencia = StreamObject()
+    apariencia.set_data(origen.get_contents().get_data())
+    apariencia.update({
+        NameObject("/Type"): NameObject("/XObject"),
+        NameObject("/Subtype"): NameObject("/Form"),
+        NameObject("/BBox"): ArrayObject([FloatObject(0), FloatObject(0),
+                                          FloatObject(caja.ancho), FloatObject(caja.alto)]),
+        NameObject("/Resources"): origen["/Resources"].clone(escritor),
+    })
+    x0, y0 = float(mb.left) + caja.x0, float(mb.bottom) + alto_pagina - caja.bottom
+    nombre = "Sello CIP" if casilla.etiqueta == "CIP" else "Sello de revisión del cliente"
+    anotacion = DictionaryObject({
+        NameObject("/Type"): NameObject("/Annot"),
+        NameObject("/Subtype"): NameObject("/Stamp"),
+        NameObject("/Rect"): ArrayObject([FloatObject(x0), FloatObject(y0),
+                                          FloatObject(x0 + caja.ancho), FloatObject(y0 + caja.alto)]),
+        NameObject("/AP"): DictionaryObject({NameObject("/N"): escritor._add_object(apariencia)}),
+        NameObject("/F"): NumberObject(4),                     # se imprime
+        NameObject("/T"): TextStringObject("Firmador"),
+        NameObject("/Contents"): TextStringObject(nombre),
+        NameObject("/Subj"): TextStringObject(nombre),
+    })
+    escritor.add_annotation(numero, anotacion)
 
 
 def lamina_de_firmas(firmas: RegistroFirmas, destino: Path):
@@ -969,8 +1013,11 @@ def firmar_lote(entradas: list[str], firmas: RegistroFirmas, salida: Path, op: O
         try:
             sellos = sellos_del_plano(modos, relativa)
             plan = detectar(pdf, firmas, op, informe, sellos)
+            destino = salida / relativa
+            if destino.resolve() == pdf.resolve():
+                raise ValueError("el plano ya está en la carpeta de salida; no se sobrescribe el original")
             if plan and not op.simular:
-                estampar(pdf, salida / relativa.parent / f"{pdf.stem}_firmado.pdf", plan, firmas)
+                estampar(pdf, destino, plan, firmas)   # mismo nombre que el original, en la carpeta de salida
             firmados += bool(plan)
         except Exception as e:   # un plano dañado no detiene el lote
             print(f"  ERROR: {e}")
