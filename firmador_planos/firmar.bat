@@ -13,6 +13,9 @@ r"""
                "Christopher Coica.jpg", "Firma de Juan Alvarado.png"...
                Se reconoce por inicial + apellido: C. COICA, J. ALVARADO.
                Opcional: firmas\equivalencias.txt (ver ayuda en pantalla).
+   firmas\sellos\  sellos opcionales; el programa pregunta si se colocan:
+               "Sello CIP Yeric.png" (nombre con CIP) y
+               "Sello cliente.png"   (nombre con CLIENTE).
    firmados\   planos firmados + informe_firmas.csv + revision_firmas.png
    python\     Python portable (se descarga solo la primera vez, ~50 MB)
 
@@ -131,7 +134,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pdfplumber
-from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
@@ -163,6 +166,18 @@ TRAZO_MINIMO = 1 / 55          # grosor mínimo del trazo respecto del alto de l
 ALTO_MINIMO_FIRMA_PX = 300     # imágenes más chicas (capturas) se amplían antes de limpiarlas
 OPACIDAD_TIPICA_TRAZO = 220    # opacidad que debe alcanzar la mitad del trazo (0-255)
 ARCHIVO_EQUIVALENCIAS = "equivalencias.txt"
+
+# Sellos (opcionales; se pregunta en cada lote si se colocan)
+CARPETA_SELLOS = "sellos"            # dentro de la carpeta de firmas
+SELLOS = {                           # tipo: (palabras en el nombre del archivo, alto pt, ancho máx pt)
+    "CIP": (("CIP", "YERIC"), 55.0, 170.0),
+    "CLIENTE": (("CLIENTE",), 70.0, 200.0),
+}
+ORDEN_SELLOS = ("CLIENTE", "CIP")    # se ubican de derecha a izquierda en este orden
+SEPARACION_SELLO = 4.0               # sobre la línea superior del cajetín
+MARGEN_SELLO = 8.0                   # con el marco y entre sellos
+PASO_BUSQUEDA_SELLO = 5.0
+ANCHO_MAXIMO_SELLO_PX = 1200
 
 
 # -----------------------------------------------------------------------------
@@ -300,6 +315,71 @@ def limpiar_firma(ruta: Path) -> Image.Image:
     return img
 
 
+def limpiar_sello(ruta: Path) -> Image.Image:
+    """Sello con fondo transparente conservando sus colores.
+
+    Cada píxel se "despega" del papel: la transparencia sale del canal más
+    oscuro y el color se recupera como si el sello estuviera sobre blanco,
+    así los bordes no quedan aclarados ni el sello pierde su color.
+    """
+    with Image.open(ruta) as original:
+        img = ImageOps.exif_transpose(original).convert("RGBA")
+    if img.width > ANCHO_MAXIMO_SELLO_PX:
+        img = img.resize((ANCHO_MAXIMO_SELLO_PX, round(img.height * ANCHO_MAXIMO_SELLO_PX / img.width)),
+                         Image.LANCZOS)
+    if img.getchannel("A").getextrema()[0] <= 250:
+        alfa = img.getchannel("A")             # ya trae transparencia
+    else:
+        r, g, b, _ = img.split()
+        minimo = ImageChops.darker(ImageChops.darker(r, g), b)
+        papel = _percentil(img.convert("L").histogram(), 0.30, desde_claro=True)
+        limite = papel - 20                       # más claro que esto: papel
+        tinta = _percentil(minimo.histogram(), 0.05, desde_claro=False)
+        if tinta >= limite:
+            raise ValueError("no se detectó el sello")
+        rango = limite - tinta
+        tabla_alfa = [0 if m >= limite else min(255, round((limite - m) * 255 / rango)) for m in range(256)]
+        origen = img.tobytes()
+        destino = bytearray(len(origen))
+        for i, m in enumerate(minimo.tobytes()):
+            a = tabla_alfa[m]
+            if a:
+                j = 4 * i
+                k = 255 / a
+                for c in range(3):
+                    destino[j + c] = max(0, min(255, round(papel - (papel - origen[j + c]) * k)))
+                destino[j + 3] = a
+        img = Image.frombytes("RGBA", img.size, bytes(destino))
+        alfa = img.getchannel("A")
+    caja = alfa.point(lambda v: 0 if v < 25 else 255).getbbox()
+    if caja is None:
+        raise ValueError("no se detectó el sello")
+    m = 4
+    return img.crop((max(caja[0] - m, 0), max(caja[1] - m, 0),
+                     min(caja[2] + m, img.width), min(caja[3] + m, img.height)))
+
+
+def buscar_sellos(carpeta_firmas: Path) -> dict[str, Path]:
+    """Sellos disponibles: {tipo: archivo}, en firmas\\sellos o en firmas (nombre con SELLO)."""
+    carpeta = carpeta_firmas / CARPETA_SELLOS
+    carpeta.mkdir(parents=True, exist_ok=True)
+    candidatos = [p for p in sorted(carpeta.iterdir()) if p.is_file() and p.suffix.lower() in EXTENSIONES_IMAGEN]
+    candidatos += [p for p in sorted(carpeta_firmas.iterdir()) if es_archivo_sello(p)]
+    encontrados: dict[str, Path] = {}
+    for p in candidatos:
+        nombre = sin_tildes(normalizar(decodificar_nombre(p.stem)))
+        for tipo, (claves, _, _) in SELLOS.items():
+            if tipo not in encontrados and any(c in nombre for c in claves):
+                encontrados[tipo] = p
+                break
+    return encontrados
+
+
+def es_archivo_sello(p: Path) -> bool:
+    return (p.is_file() and p.suffix.lower() in EXTENSIONES_IMAGEN
+            and sin_tildes(normalizar(p.stem)).startswith("SELLO"))
+
+
 class RegistroFirmas:
     """Encuentra la firma de cada persona en la carpeta de firmas.
 
@@ -313,7 +393,9 @@ class RegistroFirmas:
     def __init__(self, carpeta: Path):
         self.carpeta = carpeta
         self.archivos = sorted(p for p in carpeta.iterdir()
-                               if p.is_file() and p.suffix.lower() in EXTENSIONES_IMAGEN)
+                               if p.is_file() and p.suffix.lower() in EXTENSIONES_IMAGEN
+                               and not es_archivo_sello(p))
+        self.sellos = buscar_sellos(carpeta)
         self.equivalencias = self._leer_equivalencias(carpeta / ARCHIVO_EQUIVALENCIAS)
         self._busquedas: dict[str, Path | None] = {}
         self._imagenes: dict[Path, Image.Image] = {}
@@ -364,7 +446,8 @@ class RegistroFirmas:
 
     def imagen(self, ruta: Path) -> Image.Image:
         if ruta not in self._imagenes:
-            self._imagenes[ruta] = limpiar_firma(ruta)
+            es_sello = ruta in self.sellos.values()
+            self._imagenes[ruta] = limpiar_sello(ruta) if es_sello else limpiar_firma(ruta)
         return self._imagenes[ruta]
 
     def lector(self, ruta: Path) -> ImageReader:
@@ -436,6 +519,7 @@ class Pagina:
 
     def __init__(self, numero: int, pagina):
         self.numero = numero
+        self.pdf = pagina
         self.palabras = [
             Palabra(normalizar(w["text"]), Caja(w["x0"], w["top"], w["x1"], w["bottom"]))
             for w in pagina.extract_words(keep_blank_chars=True, x_tolerance=2)
@@ -569,6 +653,71 @@ def casillas_revision(pag: Pagina, por_iniciales: dict[str, str]) -> tuple[list[
     return casillas, avisos
 
 
+def _obstaculos(pag: Pagina, arriba: float, abajo: float) -> list[tuple[float, float, float, float, float]]:
+    """Texto, líneas e imágenes de una franja: (x0, top, x1, bottom, peso)."""
+    obst = []
+    for c in pag.pdf.chars:
+        if c["bottom"] > arriba and c["top"] < abajo:
+            obst.append((c["x0"], c["top"], c["x1"], c["bottom"], 5.0))
+    for e in pag.pdf.edges:
+        if e["bottom"] > arriba and e["top"] < abajo:
+            obst.append((e["x0"] - 0.5, e["top"] - 0.5, e["x1"] + 0.5, e["bottom"] + 0.5, 1.0))
+    for i in pag.pdf.images:
+        if i["bottom"] > arriba and i["top"] < abajo:
+            obst.append((i["x0"], i["top"], i["x1"], i["bottom"], 1.0))
+    return obst
+
+
+def _choques(caja: Caja, obst) -> float:
+    total = 0.0
+    for x0, t, x1, b, peso in obst:
+        w = min(x1, caja.x1) - max(x0, caja.x0)
+        h = min(b, caja.bottom) - max(t, caja.top)
+        if w > 0 and h > 0:
+            total += peso * max(w * h, w, h)
+    return total
+
+
+def ubicar_sellos(pag: Pagina, pedidos: list[tuple[str, Path, Image.Image]]) -> list[tuple[str, Path, Caja]]:
+    """Sellos en la franja libre sobre el cajetín, lo más a la derecha posible.
+
+    Se prueba cada posición de derecha a izquierda y se usa la primera sin
+    texto ni dibujo debajo; si no hay ninguna libre, la que menos tapa.
+    """
+    referencia = next((p for cargo in CARGOS for p in pag.buscar(cargo)), None)
+    if referencia is None or not pedidos:
+        return []
+    tope, _ = pag.limites_fila(referencia.caja.x0, referencia.caja.cy, alto_defecto=28.35)
+    linea = max((e for e in pag.horizontales if abs(e["top"] - tope) < 1),
+                key=lambda e: e["x1"] - e["x0"], default=None)
+    izquierda, derecha = (linea["x0"], linea["x1"]) if linea else (0.0, float(pag.pdf.width))
+    alto_max = max(SELLOS[t][1] for t, _, _ in pedidos)
+    obst = _obstaculos(pag, tope - SEPARACION_SELLO - alto_max, tope - SEPARACION_SELLO)
+    colocados = []
+    for tipo, archivo, img in pedidos:
+        _, alto, ancho_max = SELLOS[tipo]
+        ancho = alto * img.width / img.height
+        if ancho > ancho_max:
+            ancho, alto = ancho_max, ancho_max * img.height / img.width
+        y1 = tope - SEPARACION_SELLO
+        mejor = None
+        x = derecha - MARGEN_SELLO - ancho
+        while x >= izquierda + MARGEN_SELLO:
+            caja = Caja(x, y1 - alto, x + ancho, y1)
+            puntos = _choques(caja, obst)
+            if mejor is None or puntos < mejor[0]:
+                mejor = (puntos, caja)
+            if puntos == 0:
+                break
+            x -= PASO_BUSQUEDA_SELLO
+        if mejor is None:
+            continue
+        caja = mejor[1]
+        colocados.append((tipo, archivo, caja))
+        obst.append((caja.x0 - MARGEN_SELLO, caja.top, caja.x1 + MARGEN_SELLO, caja.bottom, 1000.0))
+    return colocados
+
+
 # -----------------------------------------------------------------------------
 #  Firma de un PDF
 # -----------------------------------------------------------------------------
@@ -577,6 +726,7 @@ class Opciones:
     solo_cajetin: bool = False
     simular: bool = False
     personas: set[str] | None = None
+    sellos: dict[str, str] | None = None   # tipo -> "si" / "no" / "preguntar" (None: se pregunta)
 
 
 class Informe:
@@ -606,8 +756,9 @@ class Informe:
             escritor.writerows(self.filas)
 
 
-def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Informe) -> dict[int, list[tuple[Casilla, Path, Caja]]]:
-    """Devuelve, por página, las firmas a estampar: (casilla, archivo, caja)."""
+def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Informe,
+             sellos: tuple[str, ...] = ()) -> dict[int, list[tuple[Casilla, Path, Caja]]]:
+    """Devuelve, por página, las firmas y sellos a estampar: (casilla, archivo, caja)."""
     plan: dict[int, list[tuple[Casilla, Path, Caja]]] = {}
     with pdfplumber.open(entrada) as pdf:
         for numero, pagina_pdf in enumerate(pdf.pages):
@@ -644,6 +795,19 @@ def detectar(entrada: Path, firmas: RegistroFirmas, op: Opciones, informe: Infor
                 plan.setdefault(numero, []).append((c, archivo, caja))
                 informe.agregar(entrada.name, "simulado" if op.simular else "firmado", c, archivo)
                 print(f"  pág {numero + 1}: {c.zona:8s} {c.etiqueta:12s} {c.persona:14s} <- {archivo.name}")
+
+            pedidos = []
+            for tipo in (t for t in ORDEN_SELLOS if t in sellos):
+                archivo = firmas.sellos[tipo]
+                try:
+                    pedidos.append((tipo, archivo, firmas.imagen(archivo)))
+                except Exception as e:
+                    print(f"  pág {numero + 1}: ERROR en el sello {archivo.name}: {e}")
+            for tipo, archivo, caja in ubicar_sellos(pag, pedidos):
+                c = Casilla(numero, "sello", tipo, "", caja, caja.alto)
+                plan.setdefault(numero, []).append((c, archivo, caja))
+                informe.agregar(entrada.name, "simulado" if op.simular else "sellado", c, archivo)
+                print(f"  pág {numero + 1}: sello    {tipo:12s} {'':14s} <- {archivo.name}")
     return plan
 
 
@@ -739,6 +903,55 @@ def rutas_de_texto(linea: str) -> list[str]:
     return [a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', linea)]
 
 
+def preguntar(texto: str, opciones: str, defecto: str) -> str:
+    """Pregunta en la consola; devuelve la letra elegida (sin consola: el defecto)."""
+    while True:
+        try:
+            r = input(texto).strip().upper()[:1]
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return defecto
+        if not r:
+            return defecto
+        if r in opciones:
+            return r
+        print(f"  Responda {' / '.join(opciones)}.")
+
+
+def elegir_sellos(firmas: RegistroFirmas, op: Opciones, cantidad: int) -> dict[str, str]:
+    """Para cada sello disponible: "si", "no" o "preguntar" (plano por plano)."""
+    elegidos = dict(op.sellos or {})
+    modos = {}
+    for tipo in ORDEN_SELLOS[::-1]:
+        archivo = firmas.sellos.get(tipo)
+        if archivo is None:
+            continue
+        if tipo in elegidos:
+            modos[tipo] = elegidos[tipo]
+            continue
+        nombre = "sello CIP" if tipo == "CIP" else "sello de revisión del cliente"
+        if cantidad == 1:
+            r = preguntar(f"\n¿Colocar el {nombre} ({archivo.name})?  [S] sí  [N] no (Enter = no): ", "SN", "N")
+        else:
+            r = preguntar(f"\n¿Colocar el {nombre} ({archivo.name}) en estos {cantidad} planos?\n"
+                          "  [S] en todos   [N] en ninguno   [P] preguntar en cada plano   (Enter = ninguno): ",
+                          "SNP", "N")
+        modos[tipo] = {"S": "si", "N": "no", "P": "preguntar"}[r]
+    return modos
+
+
+def sellos_del_plano(modos: dict[str, str], relativa: Path) -> tuple[str, ...]:
+    elegidos = []
+    for tipo in ORDEN_SELLOS[::-1]:
+        modo = modos.get(tipo, "no")
+        if modo == "preguntar":
+            nombre = "sello CIP" if tipo == "CIP" else "sello del cliente"
+            modo = "si" if preguntar(f"  ¿{nombre} en {relativa.name}? [S/N] (Enter = no): ", "SN", "N") == "S" else "no"
+        if modo == "si":
+            elegidos.append(tipo)
+    return tuple(elegidos)
+
+
 def firmar_lote(entradas: list[str], firmas: RegistroFirmas, salida: Path, op: Opciones,
                 informe: Informe | None = None) -> int:
     """Firma un lote. El informe se acumula si se pasa uno (modo interactivo)."""
@@ -749,11 +962,13 @@ def firmar_lote(entradas: list[str], firmas: RegistroFirmas, salida: Path, op: O
 
     informe = informe if informe is not None else Informe()
     previas = len(informe.filas)
+    modos = elegir_sellos(firmas, op, len(pdfs))
     firmados = 0
     for pdf, relativa in pdfs:
         print(f"\n== {relativa}")
         try:
-            plan = detectar(pdf, firmas, op, informe)
+            sellos = sellos_del_plano(modos, relativa)
+            plan = detectar(pdf, firmas, op, informe, sellos)
             if plan and not op.simular:
                 estampar(pdf, salida / relativa.parent / f"{pdf.stem}_firmado.pdf", plan, firmas)
             firmados += bool(plan)
@@ -809,6 +1024,9 @@ def main(argv: list[str] | None = None) -> int:
                     help='firmar solo las casillas de esta persona, p. ej. --persona "A. CALLUPE"')
     ap.add_argument("--solo-cajetin", action="store_true", help="no firmar la tabla de revisiones")
     ap.add_argument("--simular", action="store_true", help="solo informar, sin generar PDFs")
+    for tipo in SELLOS:
+        ap.add_argument(f"--sello-{tipo.lower()}", choices=("si", "no", "preguntar"),
+                        help=f"colocar el sello {tipo} sin preguntar por el lote")
     args = ap.parse_args(argv)
 
     args.firmas.mkdir(parents=True, exist_ok=True)
@@ -823,7 +1041,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     salida = args.salida.resolve()
     op = Opciones(solo_cajetin=args.solo_cajetin, simular=args.simular,
-                  personas={normalizar(p) for p in args.persona} if args.persona else None)
+                  personas={normalizar(p) for p in args.persona} if args.persona else None,
+                  sellos={t: v for t in SELLOS if (v := getattr(args, f"sello_{t.lower()}"))})
+    faltan_sellos = [t for t in SELLOS if t not in firmas.sellos]
+    if faltan_sellos:
+        print(f"Sellos opcionales no encontrados ({', '.join(faltan_sellos)}): copie la imagen en\n"
+              f"  {args.firmas / CARPETA_SELLOS}\n"
+              '  con "CIP" o "CLIENTE" en el nombre, p. ej. "Sello CIP Yeric.png", "Sello cliente.png".')
     if not args.entradas:
         return modo_interactivo(firmas, salida, op)
     resultado = firmar_lote(args.entradas, firmas, salida, op)

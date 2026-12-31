@@ -44,6 +44,20 @@ ni pide permisos de administrador. Si Windows muestra *"Windows protegió su PC"
 2. **Tabla de revisiones**: en la revisión más reciente, en las columnas POR, REV, ING y APRO:
    - si encima de esa revisión hay una fila vacía (`.`), la firma va dentro de esa fila;
    - si la revisión ocupa la primera fila, la firma va encima del borde de la tabla.
+3. **Sellos (opcionales)**: sello CIP y sello de revisión del cliente, en la franja libre justo
+   encima del cajetín, lo más a la derecha posible sin tapar texto ni dibujo.
+
+## Sellos
+
+Copie las imágenes en `firmas\sellos\`:
+
+- sello CIP: un nombre que contenga `CIP` o `YERIC`, p. ej. `Sello CIP Yeric.png`;
+- sello del cliente: un nombre que contenga `CLIENTE`, p. ej. `Sello cliente.png`.
+
+Como no van en todos los planos, en cada lote el programa pregunta por cada sello:
+`[S]` en todos, `[N]` en ninguno (Enter) o `[P]` preguntar plano por plano.
+El sello se limpia conservando sus colores. Su tamaño se ajusta en `SELLOS`, al inicio de la
+sección Python de `firmar.bat`.
 
 El plano no se modifica: la firma se agrega como una capa encima. El PDF debe conservar el texto:
 en AutoCAD use *Capture fonts used in the drawing*, no *Convert all text to geometry*.
@@ -52,7 +66,7 @@ en AutoCAD use *Capture fonts used in the drawing*, no *Convert all text to geom
 
 - `<plano>_firmado.pdf`, respetando las subcarpetas de origen.
 - `informe_firmas.csv` (se abre en Excel): una fila por casilla, con la persona, el archivo de firma
-  usado y el estado (`firmado`, `falta firma`, aviso o error).
+  usado y el estado (`firmado`, `sellado`, `falta firma`, aviso o error).
 - `revision_firmas.png`: todas las firmas ya limpias y el nombre de cajetín que se les asignó,
   para revisarlas de un vistazo.
 
@@ -60,11 +74,13 @@ en AutoCAD use *Capture fonts used in the drawing*, no *Convert all text to geom
 
 ```
 firmar.bat CARPETA [--persona "A. CALLUPE"] [--solo-cajetin] [--simular]
+           [--sello-cip si|no|preguntar] [--sello-cliente si|no|preguntar]
 ```
 
 - `--persona`: firma solo las casillas de esa persona. Se puede repetir.
 - `--solo-cajetin`: no firma la tabla de revisiones.
 - `--simular`: genera el informe sin crear los PDF.
+- `--sello-cip`, `--sello-cliente`: deciden el sello sin preguntar.
 
 ## Cómo funciona
 
